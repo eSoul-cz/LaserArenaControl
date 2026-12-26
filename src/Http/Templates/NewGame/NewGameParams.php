@@ -21,10 +21,12 @@ class NewGameParams extends TemplateParameters
     public HookedTemplates $addedTemplates;
     public FeatureConfig $featureConfig;
     /**
-     * @var Game|null
+     * The legacy model; with the unified tables its legacy JSON.
+     *
+     * @var Game|array<string,mixed>|null
      * @phpstan-ignore missingType.generics
      */
-    public ?Game $loadGame = null;
+    public Game|array|null $loadGame = null;
     public ?System $system = null;
     /** @var System[] */
     public array $systems = [];

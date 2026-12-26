@@ -8,8 +8,11 @@ namespace App\Http\Controllers;
 
 use App\Arena\Tables\Models\Table;
 use App\Core\Info;
-use App\GameModels\Factory\GameFactory;
+use App\Game\Application\LegacyFormat\LegacyGameData;
+use App\Game\Application\Query\GameReader;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameModeFactory;
+use App\GameModels\Game\Game;
 use App\GameModels\Game\GameModes\AbstractMode;
 use App\GameModels\Game\Lasermaxx\Evo6\GameModes\Gladiator;
 use App\GameModels\Game\Lasermaxx\GameModes\Barvicky;
@@ -62,11 +65,14 @@ class NewGame extends VuePageController
     public function __construct(
         FeatureConfig              $featureConfig,
         SessionInterface           $session,
+        UnifiedGamesSwitch         $unified,
+        GameReader                 $reader,
+        LegacyGameData             $legacyData,
+        SerializerInterface        $serializer,
         private readonly PackBoard $packs,
         private readonly Cache     $cache,
-        private readonly SerializerInterface $serializer,
     ) {
-        $this->constructBase($featureConfig, $session);
+        $this->constructBase($featureConfig, $session, $unified, $reader, $legacyData, $serializer);
     }
 
     public function init(RequestInterface $request): void {
@@ -371,13 +377,7 @@ class NewGame extends VuePageController
      * @throws Throwable
      */
     private function gameData(?string $code): ?array {
-        $game = empty($code) ? null : GameFactory::getByCode($code);
-        if ($game === null) {
-            return null;
-        }
-        // As the Latte page wrote it (`|json`): the serializer cuts the cycle of a player and his game, json_encode does not.
-        /** @var array<string, mixed> $data */
-        $data = json_decode($this->serializer->serialize($game, 'json'), true, flags: JSON_THROW_ON_ERROR);
-        return $data;
+        $game = $this->storedGame($code);
+        return $game instanceof Game ? $this->decoded($game) : $game;
     }
 }

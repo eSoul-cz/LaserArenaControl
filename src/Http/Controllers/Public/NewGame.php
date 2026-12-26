@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Public;
 
 use App\Exceptions\GameModeNotFoundException;
 use App\Exceptions\NoActiveSystemsException;
-use App\GameModels\Factory\GameFactory;
 use App\GameModels\Factory\GameModeFactory;
 use App\Http\Controllers\NewGameTrait;
 use App\Http\Templates\NewGame\NewGameParams;
@@ -58,7 +57,7 @@ class NewGame extends Controller
         /** @var string|null $game */
         $game = $request->getGet('game');
 
-        $this->params->loadGame = ! empty($game) ? GameFactory::getByCode($game) : null;
+        $this->params->loadGame = $this->storedGame($game);
 
         foreach ($this->decorators as $decorator) {
             if ($decorator->decorates('public') && method_exists($decorator, 'decoratePublic')) {

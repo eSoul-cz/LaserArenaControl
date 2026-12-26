@@ -9,15 +9,17 @@ use Lsr\Core\App;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Serializer;
-use Tests\Support\InProcessClient;
+use Tests\Support\Pages\PageProbe;
 use Tests\Support\Pages\UsesPageWorld;
 
 /**
- * `GET /?game=<code>` (the "+" of the Games list): the stored game the form imports, with a registered player, a group and a
- * table. The Latte page wrote it with the application's serializer (`|json`), so the form's fields must read as that did.
+ * `?game=<code>` (the "+" of the Games list): the stored game the new game forms import, with a registered player, a
+ * group and a table. The Latte page wrote it with the application's serializer (`|json`), so the form's fields must read
+ * as that did, of the legacy tables and, in the second run, of the unified ones.
  *
  * Needs a throwaway database without games, Redis and the built frontend; run with `composer test:integration`.
  */
@@ -44,19 +46,31 @@ final class NewGameImportTest extends TestCase
         }
     }
 
+    /** @var array{system:string,code:string,group:int,table:int,user:int}|null What registered() added */
+    private ?array $registered = null;
+
     protected function setUp(): void {
         if ( ! is_file(ROOT . 'dist/vite/.vite/manifest.json')) {
             self::markTestSkipped('The page needs the built frontend (pnpm build).');
         }
         $this->world();
-        DB::getConnection()->begin();
     }
 
     protected function tearDown(): void {
-        DB::getConnection()->rollback();
+        if ($this->registered !== null) {
+            ['system' => $system, 'code' => $code, 'group' => $group, 'table' => $table, 'user' => $user] = $this->registered;
+            DB::update($system . '_games', ['id_group' => null, 'id_table' => null], ['[code] = %s', $code]);
+            DB::update($system . '_players', ['id_user' => null], ['[id_user] = %i', $user]);
+            DB::delete('table_games', ['[code] = %s', $code]);
+            DB::delete('players', ['[id_user] = %i', $user]);
+            DB::delete('tables', ['[id_table] = %i', $table]);
+            DB::delete('game_groups', ['[id_group] = %i', $group]);
+            $this->registered = null;
+        }
         ModelRepository::clearInstances();
     }
 
+    #[Group('golden')]
     #[Test]
     #[DataProvider('stored')]
     public function a_stored_game_reaches_the_form_as_the_old_page_wrote_it(string $name): void {
@@ -64,9 +78,9 @@ final class NewGameImportTest extends TestCase
         $system = str_starts_with($name, 'evo6') ? 'evo6' : 'evo5';
         [$group, $table] = $this->registered($system, $code);
 
-        $response = InProcessClient::send('GET', '/?game=' . $code, headers: ['X-Requested-With' => null, 'Accept' => 'text/html']);
-        self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
-        self::assertSame(1, preg_match('~type="application/json">(.*?)</script>~s', (string) $response->getBody(), $script));
+        $page = PageProbe::get('/?game=' . $code);
+        self::assertSame(200, $page->status, $page->body);
+        self::assertSame(1, preg_match('~type="application/json">(.*?)</script>~s', $page->body, $script));
         $game = json_decode($script[1], true, flags: JSON_THROW_ON_ERROR)['props']['game'];
 
         ModelRepository::clearInstances();
@@ -80,6 +94,24 @@ final class NewGameImportTest extends TestCase
         self::assertContains('1-ABCDE', array_column($game['players'], 'code'));
         self::assertSame($group, $game['group']['id']);
         self::assertSame($table, $game['table']['id']);
+
+        // The public page writes the same game into its form
+        $public = PageProbe::get('/public?game=' . $code);
+        self::assertSame(200, $public->status, $public->body);
+        self::assertSame(1, preg_match('~const gameData = (.*);$~m', $public->body, $data));
+        $shown = json_decode($data[1], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($this->lineup($before), $this->lineup($shown));
+    }
+
+    /**
+     * @param array<string, mixed> $game
+     *
+     * @return array{string, array<array-key, string>} The code and the player of each vest
+     */
+    private function lineup(array $game): array {
+        $players = array_column($game['players'], 'name', 'vest');
+        ksort($players);
+        return [$game['code'], $players];
     }
 
     /**
@@ -98,6 +130,8 @@ final class NewGameImportTest extends TestCase
         $game = DB::select($system . '_games', '[id_game]')->where('[code] = %s', $code)->fetchSingle(false);
         $player = DB::select($system . '_players', '[id_player]')->where('[id_game] = %i', $game)->fetchSingle(false);
         DB::update($system . '_players', ['id_user' => $user], ['[id_player] = %i', $player]);
+        DB::insert('table_games', ['code' => $code, 'id_table' => $table]);
+        $this->registered = ['system' => $system, 'code' => $code, 'group' => $group, 'table' => $table, 'user' => $user];
         ModelRepository::clearInstances();
         return [$group, $table];
     }

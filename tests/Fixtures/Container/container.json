@@ -2146,6 +2146,10 @@
             "type": "App\\DataObjects\\Theme",
             "tags": []
         },
+        "tournament.apiData": {
+            "type": "App\\Competition\\Services\\TournamentApiData",
+            "tags": []
+        },
         "tournament.entrantNumbers": {
             "type": "App\\Competition\\Services\\EntrantNumbers",
             "tags": []
@@ -2686,6 +2690,11 @@
         "App\\Competition\\Services\\TeamDataExtension": [
             [
                 "tournament.teamData"
+            ]
+        ],
+        "App\\Competition\\Services\\TournamentApiData": [
+            [
+                "tournament.apiData"
             ]
         ],
         "App\\Competition\\Services\\TournamentProvider": [

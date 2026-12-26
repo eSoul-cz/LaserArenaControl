@@ -28,6 +28,7 @@ services:
 			- ligaApiExtension
 	tournamentProvider: App\Competition\Services\TournamentProvider
 	tournament.matchGames: App\Competition\Services\MatchGames
+	tournament.apiData: App\Competition\Services\TournamentApiData
 	tournament.entrantNumbers: App\Competition\Services\EntrantNumbers
 	randomTeamNames: App\Competition\Services\RandomTeamNames
 

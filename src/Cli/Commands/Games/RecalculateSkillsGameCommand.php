@@ -6,9 +6,14 @@ namespace App\Cli\Commands\Games;
 
 use App\Cli\Colors;
 use App\Cli\Enums\ForegroundColors;
+use App\CQRS\Commands\RecalculateStoredSkillCommand;
+use App\Game\Application\Query\GameFilter;
+use App\Game\Application\Query\GameIndex;
+use App\Game\Application\Query\GameSort;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use App\Services\GameSaver;
+use Lsr\CQRS\CommandBus;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -16,7 +21,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class RecalculateSkillsGameCommand extends Command
 {
-    public function __construct(private readonly UnifiedGamesSwitch $unifiedGames) {
+    public function __construct(
+        private readonly UnifiedGamesSwitch $unifiedGames,
+        private readonly GameIndex          $games,
+        private readonly CommandBus         $commands,
+    ) {
         parent::__construct('regression:skills');
     }
 
@@ -34,16 +43,12 @@ class RecalculateSkillsGameCommand extends Command
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
-        // It reads and saves the legacy games, which nothing shows once the switch is on
-        if ($this->unifiedGames->enabled) {
-            $output->writeln(
-                '<error>Skills cannot be recalculated with LAC_UNIFIED_GAMES on yet: this command works with the legacy game tables only. Nothing was changed.</error>',
-            );
-            return self::FAILURE;
-        }
-
         $limit = (int) $input->getArgument('limit');
         $offset = (int) $input->getArgument('offset');
+
+        if ($this->unifiedGames->enabled) {
+            return $this->recalculateStored($output, max(0, $limit), max(0, $offset));
+        }
 
         $games = GameFactory::queryGames(true)
             ->orderBy('start')
@@ -72,5 +77,27 @@ class RecalculateSkillsGameCommand extends Command
             Colors::color(ForegroundColors::GREEN) . 'Done' . Colors::reset(),
         );
         return self::SUCCESS;
+    }
+
+    /**
+     * The games of the unified tables, each through the change a recalculation by hand makes. A game whose skill stays
+     * is left alone; a changed one is sent by the next synchronisation.
+     *
+     * @param int<0,max> $limit
+     * @param int<0,max> $offset
+     */
+    private function recalculateStored(OutputInterface $output, int $limit, int $offset): int {
+        $result = self::SUCCESS;
+        foreach ($this->games->rows(new GameFilter(finished: true), GameSort::Start, true, $limit, $offset) as $row) {
+            $output->writeln(sprintf('Calculating game %s (%s)', $row->start->format('d.m.Y H:i'), $row->code));
+            $edit = $this->commands->dispatch(new RecalculateStoredSkillCommand($row->code, always: false));
+            if ( ! $edit->success) {
+                $output->writeln(Colors::color(ForegroundColors::RED) . $edit->message . Colors::reset());
+                $result = self::FAILURE;
+            }
+        }
+        $output->writeln(Colors::color(ForegroundColors::GREEN) . 'Done' . Colors::reset());
+
+        return $result;
     }
 }

@@ -21,6 +21,13 @@
                 "cqrs.commandHandler": true
             }
         },
+        "#App\\CQRS\\CommandHandlers\\ChangeStoredGameModeCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\ChangeStoredGameModeCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
         "#App\\CQRS\\CommandHandlers\\ClearGroupsCommandHandler": {
             "type": "App\\CQRS\\CommandHandlers\\ClearGroupsCommandHandler",
             "tags": {
@@ -30,6 +37,13 @@
         },
         "#App\\CQRS\\CommandHandlers\\ImportResultFileCommandHandler": {
             "type": "App\\CQRS\\CommandHandlers\\ImportResultFileCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
+        "#App\\CQRS\\CommandHandlers\\PairStoredMatchCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\PairStoredMatchCommandHandler",
             "tags": {
                 "cqrs": true,
                 "cqrs.commandHandler": true
@@ -56,6 +70,27 @@
                 "cqrs.commandHandler": true
             }
         },
+        "#App\\CQRS\\CommandHandlers\\RecalculateStoredScoresCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\RecalculateStoredScoresCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
+        "#App\\CQRS\\CommandHandlers\\RecalculateStoredSkillCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\RecalculateStoredSkillCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
+        "#App\\CQRS\\CommandHandlers\\ResetMatchCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\ResetMatchCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
         "#App\\CQRS\\CommandHandlers\\ScanResultsDirectoryCommandHandler": {
             "type": "App\\CQRS\\CommandHandlers\\ScanResultsDirectoryCommandHandler",
             "tags": {
@@ -63,8 +98,29 @@
                 "cqrs.commandHandler": true
             }
         },
+        "#App\\CQRS\\CommandHandlers\\SendStoredGameCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\SendStoredGameCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
         "#App\\CQRS\\CommandHandlers\\SetGameGroupCommandHandler": {
             "type": "App\\CQRS\\CommandHandlers\\SetGameGroupCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
+        "#App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
+        "#App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler",
             "tags": {
                 "cqrs": true,
                 "cqrs.commandHandler": true
@@ -1021,12 +1077,20 @@
             "type": "Lsr\\Logging\\FsHelper",
             "tags": []
         },
+        "game.caches": {
+            "type": "App\\Game\\Application\\Edit\\StoredGameCaches",
+            "tags": []
+        },
         "game.domainImport": {
             "type": "App\\Game\\Application\\DomainImport",
             "tags": []
         },
         "game.domainImportShadow": {
             "type": "App\\Game\\Application\\DomainImportShadow",
+            "tags": []
+        },
+        "game.edits": {
+            "type": "App\\Game\\Application\\Edit\\StoredGameEdits",
             "tags": []
         },
         "game.filterSql": {
@@ -1043,6 +1107,10 @@
         },
         "game.guns": {
             "type": "App\\Game\\Infrastructure\\LacGuns",
+            "tags": []
+        },
+        "game.handModes": {
+            "type": "App\\Game\\Application\\Edit\\HandModes",
             "tags": []
         },
         "game.index": {
@@ -1101,6 +1169,14 @@
             "type": "Lsr\\LgDomain\\Db\\DibiGameRepository",
             "tags": []
         },
+        "game.scores": {
+            "type": "App\\Game\\Application\\Edit\\GameScores",
+            "tags": []
+        },
+        "game.staffChoices": {
+            "type": "App\\Game\\Application\\StaffChoices",
+            "tags": []
+        },
         "game.statistics": {
             "type": "App\\Game\\Infrastructure\\DibiGameStatistics",
             "tags": []
@@ -1119,6 +1195,10 @@
         },
         "game.views": {
             "type": "App\\Game\\Application\\View\\GameViews",
+            "tags": []
+        },
+        "game.writeLock": {
+            "type": "App\\Game\\Application\\GameWriteLock",
             "tags": []
         },
         "gameHighlight": {
@@ -2196,6 +2276,10 @@
                 "resultParserExtension": true
             }
         },
+        "tournament.storedMatchResults": {
+            "type": "App\\Competition\\Services\\StoredMatchResults",
+            "tags": []
+        },
         "tournament.teamData": {
             "type": "App\\Competition\\Services\\TeamDataExtension",
             "tags": {
@@ -2393,6 +2477,11 @@
                 "#App\\CQRS\\CommandHandlers\\AssignGameModeCommandHandler"
             ]
         ],
+        "App\\CQRS\\CommandHandlers\\ChangeStoredGameModeCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\ChangeStoredGameModeCommandHandler"
+            ]
+        ],
         "App\\CQRS\\CommandHandlers\\ClearGroupsCommandHandler": [
             [
                 "#App\\CQRS\\CommandHandlers\\ClearGroupsCommandHandler"
@@ -2401,6 +2490,11 @@
         "App\\CQRS\\CommandHandlers\\ImportResultFileCommandHandler": [
             [
                 "#App\\CQRS\\CommandHandlers\\ImportResultFileCommandHandler"
+            ]
+        ],
+        "App\\CQRS\\CommandHandlers\\PairStoredMatchCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\PairStoredMatchCommandHandler"
             ]
         ],
         "App\\CQRS\\CommandHandlers\\PrepareGameCommandHandler": [
@@ -2418,14 +2512,44 @@
                 "#App\\CQRS\\CommandHandlers\\RecalculateSkillsCommandHandler"
             ]
         ],
+        "App\\CQRS\\CommandHandlers\\RecalculateStoredScoresCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\RecalculateStoredScoresCommandHandler"
+            ]
+        ],
+        "App\\CQRS\\CommandHandlers\\RecalculateStoredSkillCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\RecalculateStoredSkillCommandHandler"
+            ]
+        ],
+        "App\\CQRS\\CommandHandlers\\ResetMatchCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\ResetMatchCommandHandler"
+            ]
+        ],
         "App\\CQRS\\CommandHandlers\\ScanResultsDirectoryCommandHandler": [
             [
                 "#App\\CQRS\\CommandHandlers\\ScanResultsDirectoryCommandHandler"
             ]
         ],
+        "App\\CQRS\\CommandHandlers\\SendStoredGameCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\SendStoredGameCommandHandler"
+            ]
+        ],
         "App\\CQRS\\CommandHandlers\\SetGameGroupCommandHandler": [
             [
                 "#App\\CQRS\\CommandHandlers\\SetGameGroupCommandHandler"
+            ]
+        ],
+        "App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler"
+            ]
+        ],
+        "App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler"
             ]
         ],
         "App\\CQRS\\CommandHandlers\\SyncGameCommandHandler": [
@@ -2695,6 +2819,11 @@
                 "tournament.resultParser"
             ]
         ],
+        "App\\Competition\\Services\\StoredMatchResults": [
+            [
+                "tournament.storedMatchResults"
+            ]
+        ],
         "App\\Competition\\Services\\TeamDataExtension": [
             [
                 "tournament.teamData"
@@ -2876,9 +3005,34 @@
                 "game.domainImportShadow"
             ]
         ],
+        "App\\Game\\Application\\Edit\\GameScores": [
+            [
+                "game.scores"
+            ]
+        ],
+        "App\\Game\\Application\\Edit\\HandModes": [
+            [
+                "game.handModes"
+            ]
+        ],
+        "App\\Game\\Application\\Edit\\StoredGameCaches": [
+            [
+                "game.caches"
+            ]
+        ],
+        "App\\Game\\Application\\Edit\\StoredGameEdits": [
+            [
+                "game.edits"
+            ]
+        ],
         "App\\Game\\Application\\GameMigration": [
             [
                 "game.migration"
+            ]
+        ],
+        "App\\Game\\Application\\GameWriteLock": [
+            [
+                "game.writeLock"
             ]
         ],
         "App\\Game\\Application\\LegacyFormat\\LegacyGameData": [
@@ -2919,6 +3073,11 @@
         "App\\Game\\Application\\Query\\RegressionData": [
             [
                 "game.regressionData"
+            ]
+        ],
+        "App\\Game\\Application\\StaffChoices": [
+            [
+                "game.staffChoices"
             ]
         ],
         "App\\Game\\Application\\SwitchedRegressionStatCalculator": [
@@ -3913,13 +4072,21 @@
         "Lsr\\CQRS\\CommandHandlerInterface": [
             [
                 "#App\\CQRS\\CommandHandlers\\AssignGameModeCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\ChangeStoredGameModeCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\ClearGroupsCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\ImportResultFileCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\PairStoredMatchCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\PrepareGameCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\RecalculateScoresCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\RecalculateSkillsCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\RecalculateStoredScoresCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\RecalculateStoredSkillCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\ResetMatchCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\ScanResultsDirectoryCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\SendStoredGameCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\SetGameGroupCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\SyncGameCommandHandler"
             ]
         ],

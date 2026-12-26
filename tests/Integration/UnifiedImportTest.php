@@ -582,6 +582,9 @@ final class UnifiedImportTest extends TestCase
         $expected = self::approved($expected, $actual);
         // The places follow the new scores. After a change by hand they follow the old ones: a known fault of that edit.
         $key = array_key_first($actual);
+        // A file made solo again keeps what it had as a team game, for a change back by hand
+        self::assertSame($type === 'SOLO' ? 'TEAM' : null, $actual[$key]['meta']['legacy']['staff']['type'] ?? null);
+        unset($actual[$key]['meta']['legacy']);
         foreach (['players', 'teams'] as $of) {
             $scores = array_column($actual[$key][$of], 'score', 'position');
             ksort($scores);

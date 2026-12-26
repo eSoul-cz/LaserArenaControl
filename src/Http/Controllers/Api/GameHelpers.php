@@ -6,8 +6,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Core\Info;
 use App\CQRS\Commands\AssignGameModeCommand;
+use App\CQRS\Commands\ChangeStoredGameModeCommand;
 use App\CQRS\Commands\RecalculateScoresCommand;
 use App\CQRS\Commands\RecalculateSkillsCommand;
+use App\CQRS\Commands\RecalculateStoredScoresCommand;
+use App\CQRS\Commands\RecalculateStoredSkillCommand;
 use App\Exceptions\GameModeNotFoundException;
 use App\Game\Application\LegacyFormat\LegacyGameData;
 use App\Game\Application\UnifiedGamesSwitch;
@@ -34,6 +37,7 @@ use Throwable;
  */
 class GameHelpers extends ApiController
 {
+    use RespondsToGameEdits;
     use WithGameCodeParam;
 
     public function __construct(
@@ -189,6 +193,9 @@ class GameHelpers extends ApiController
      * @throws Throwable
      */
     public function recalcSkill(string $code = ''): ResponseInterface {
+        if ($this->unified->enabled) {
+            return $this->respondEdit($this->commandBus->dispatch(new RecalculateStoredSkillCommand($code)));
+        }
         $game = $this->getGameFromCode($code);
         if ($game instanceof ErrorResponse) {
             return $this->respond($game, $game->type->httpCode());
@@ -211,6 +218,9 @@ class GameHelpers extends ApiController
      * @throws Throwable
      */
     public function changeGameMode(string $code, Request $request): ResponseInterface {
+        if ($this->unified->enabled) {
+            return $this->respondEdit($this->commandBus->dispatch(new ChangeStoredGameModeCommand($code, $request->getPost('mode', 0))));
+        }
         $game = $this->getGameFromCode($code);
         if ($game instanceof ErrorResponse) {
             return $this->respond($game, $game->type->httpCode());
@@ -250,6 +260,9 @@ class GameHelpers extends ApiController
      * @throws Throwable
      */
     public function recalcScores(string $code): ResponseInterface {
+        if ($this->unified->enabled) {
+            return $this->respondEdit($this->commandBus->dispatch(new RecalculateStoredScoresCommand($code)));
+        }
         $game = $this->getGameFromCode($code);
         if ($game instanceof ErrorResponse) {
             return $this->respond($game, $game->type->httpCode());

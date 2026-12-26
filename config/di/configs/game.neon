@@ -53,3 +53,10 @@ services:
 	game.domainImportShadow: App\Game\Application\DomainImportShadow(logger: @domainImport.logger, enabled: %domainImport.shadow%)
 	# The import into the unified tables (LAC_UNIFIED_GAMES)
 	game.unifiedImport: App\Game\Application\UnifiedImport(logger: @domainImport.logger, mappingFile: %modeSnapshot.mappingFile%)
+	# Changes of a finished game by hand (LAC_UNIFIED_GAMES)
+	game.writeLock: App\Game\Application\GameWriteLock
+	game.scores: App\Game\Application\Edit\GameScores
+	game.handModes: App\Game\Application\Edit\HandModes(logger: @domainImport.logger, mappingFile: %modeSnapshot.mappingFile%)
+	game.staffChoices: App\Game\Application\StaffChoices(logger: @domainImport.logger)
+	game.caches: App\Game\Application\Edit\StoredGameCaches
+	game.edits: App\Game\Application\Edit\StoredGameEdits

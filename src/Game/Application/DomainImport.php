@@ -37,8 +37,18 @@ final readonly class DomainImport
     public function build(LaserMaxxGame $parsed, ?Closure $settle = null): Game {
         $game = $this->mapper->map($parsed);
         $settle?->__invoke($game);
+        $this->skills($game, $parsed->mode instanceof AbstractMode ? $parsed->mode : null);
+
+        return $game;
+    }
+
+    /**
+     * The skill of the players of a game and their relative hits and deaths: what the import gives a game, and a
+     * calculation asked for by hand.
+     */
+    public function skills(Game $game, ?AbstractMode $mode): void {
         $skill = new SkillCalculator(
-            new LacRegressionModels($this->regression, $parsed->mode instanceof AbstractMode ? $parsed->mode : null),
+            new LacRegressionModels($this->regression, $mode),
             $this->guns,
         );
         $skill->apply($game);
@@ -52,7 +62,5 @@ final readonly class DomainImport
                 $stats->relativeDeaths = $deaths === null ? null : round($deaths, 4);
             }
         }
-
-        return $game;
     }
 }

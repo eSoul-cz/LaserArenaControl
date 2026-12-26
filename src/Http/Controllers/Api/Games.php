@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\CQRS\Commands\SetGameGroupCommand;
+use App\CQRS\Commands\SetStoredGameGroupCommand;
 use App\CQRS\Queries\Games\GameListQuery;
 use App\CQRS\Queries\Games\GameRowListQuery;
 use App\DataObjects\Db\Games\MinimalGameRow;
@@ -45,6 +46,7 @@ use Throwable;
  */
 class Games extends ApiController
 {
+    use RespondsToGameEdits;
     use WithGameCodeParam;
 
     public function __construct(
@@ -275,6 +277,9 @@ class Games extends ApiController
      * @throws Throwable
      */
     public function setGroup(string $code, Request $request): ResponseInterface {
+        if ($this->unified->enabled) {
+            return $this->respondEdit($this->commandBus->dispatch(new SetStoredGameGroupCommand($code, $request->getPost('groupId', 0))));
+        }
         $game = $this->getGameFromCode($code);
         if ($game instanceof ErrorResponse) {
             return $this->respond($game, $game->type->httpCode());

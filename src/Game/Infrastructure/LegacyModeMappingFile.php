@@ -7,6 +7,9 @@ namespace App\Game\Infrastructure;
 use InvalidArgumentException;
 use JsonException;
 use Lsr\LgDomain\Migration\ArrayLegacyModeMapping;
+use Lsr\LgDomain\Migration\LegacyModeMapping;
+use Lsr\LgDomain\Migration\NoLegacyModeMapping;
+use Psr\Log\LoggerInterface;
 
 /**
  * The owner's approved mapping of the legacy modes to the catalogue modes (`game-modes.md` §11), in the format of the
@@ -52,6 +55,23 @@ final class LegacyModeMappingFile
         }
 
         return new ArrayLegacyModeMapping($byTitle, $byId);
+    }
+
+    /**
+     * The mapping of the application (`LAC_MODE_MAPPING`, empty for none). A file that cannot be read is logged and
+     * maps nothing, so that it stops neither an import nor a change of a game.
+     */
+    public static function loadOrNone(string $path, LoggerInterface $logger): LegacyModeMapping {
+        if ($path === '') {
+            return new NoLegacyModeMapping();
+        }
+        try {
+            return self::load($path);
+        } catch (InvalidArgumentException $e) {
+            $logger->warning('Games are stored without the mode mapping.', ['exception' => $e]);
+
+            return new NoLegacyModeMapping();
+        }
     }
 
     /**

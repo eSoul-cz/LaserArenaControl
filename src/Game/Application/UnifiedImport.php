@@ -15,9 +15,7 @@ use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\GameModels\Game\Player as LegacyPlayer;
 use App\GameModels\Game\Team as LegacyTeam;
 use App\Models\GameGroup;
-use App\Services\GameSaver;
 use DateTimeImmutable;
-use InvalidArgumentException;
 use Lsr\Caching\Cache;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\DibiGameRepository;
@@ -36,7 +34,6 @@ use Lsr\LgDomain\Migration\Legacy\LegacyRow;
 use Lsr\LgDomain\Migration\LegacyModeMapping;
 use Lsr\LgDomain\Migration\LegacyModeStage;
 use Lsr\LgDomain\Migration\MappedGame;
-use Lsr\LgDomain\Migration\NoLegacyModeMapping;
 use Lsr\LgDomain\Mode\ObservedSettings;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use Nette\Caching\Cache as NetteCache;
@@ -57,9 +54,6 @@ use Throwable;
  */
 class UnifiedImport
 {
-    /** Appended to the name of the database: the names of such locks are the server's */
-    private const string LOCK = ':unified-game-import';
-
     private ?LegacyModeMapping $mapping = null;
 
     public function __construct(
@@ -72,8 +66,9 @@ class UnifiedImport
         private readonly Connection         $db,
         private readonly Cache              $cache,
         private readonly LoggerInterface    $logger,
+        private readonly StaffChoices       $choices,
         private readonly string             $mappingFile = '',
-        /** Well under the time an import of one file may take, so that it gives up before it has written anything */
+        /** Seconds to wait for the other write of a game, see {@see GameWriteLock} */
         private readonly int                $lockWaitSeconds = 20,
     ) {
     }
@@ -85,16 +80,10 @@ class UnifiedImport
      * @throws Throwable When nothing of the game was stored
      */
     public function store(LaserMaxxGame $parsed): void {
-        // A lock of the database connection: a process that dies while it holds it leaves nothing behind.
-        $locked = $this->db->query('SELECT GET_LOCK(CONCAT(DATABASE(), %s), %i)', self::LOCK, $this->lockWaitSeconds)->fetchSingle();
-        if ((int) $locked !== 1) {
-            throw new RuntimeException('Another import holds the games; this one was not stored.');
-        }
         $id = null;
         try {
-            $id = GameSaver::whole(fn (): int => $this->write($parsed));
+            $id = new GameWriteLock($this->db, $this->lockWaitSeconds)->write(fn (): int => $this->write($parsed));
         } finally {
-            $this->db->query('SELECT RELEASE_LOCK(CONCAT(DATABASE(), %s))', self::LOCK);
             // A process that read the game while the transaction was open may have cached the old one.
             $parsed->clearCache();
             $tags = [...GameIndex::CACHE_TAGS, 'games/' . $parsed::SYSTEM];
@@ -124,7 +113,7 @@ class UnifiedImport
             }
         } else {
             $parsed->code = $stored->game->code;
-            StaffChoices::keep($parsed, $stored);
+            $this->choices->keep($parsed, $stored);
         }
 
         $snapshot = null;
@@ -210,19 +199,7 @@ class UnifiedImport
      * The mapping of the legacy modes (`LAC_MODE_MAPPING`); a file that cannot be read stops no import.
      */
     private function mapping(): LegacyModeMapping {
-        if ($this->mapping === null) {
-            try {
-                $this->mapping = $this->mappingFile === ''
-                    ? new NoLegacyModeMapping()
-                    : LegacyModeMappingFile::load($this->mappingFile);
-            } catch (InvalidArgumentException $e) {
-                $this->logger->warning('Games are imported without the mode mapping.', ['exception' => $e]);
-
-                return new NoLegacyModeMapping();
-            }
-        }
-
-        return $this->mapping;
+        return $this->mapping ??= LegacyModeMappingFile::loadOrNone($this->mappingFile, $this->logger);
     }
 
     /**

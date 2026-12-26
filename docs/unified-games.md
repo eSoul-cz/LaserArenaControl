@@ -2,7 +2,8 @@
 
 The application is switching from the per-system game tables (`evo5_*`, `evo6_*`) to the unified tables of
 `lsr/lg-domain`. One switch chooses for the whole application: `LAC_UNIFIED_GAMES`, off by default. With it on, the
-games must have been migrated (`games:migrate --write`). The old code and the switch go away once every screen and
+games must have been moved and verified by `games:cutover` (a database without legacy games needs nothing): otherwise
+pages, the API and the import refuse. `games:way-back` prepares the return to the old version. The old code and the switch go away once every screen and
 writer has moved.
 
 ## 1. Switch

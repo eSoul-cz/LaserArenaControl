@@ -7,6 +7,7 @@ namespace App\Game\Application;
 use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Services\StoredMatchResults;
 use App\Core\Extensions\GameDataExtensionInterface;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\StoredGame;
@@ -68,6 +69,7 @@ class UnifiedImport
         private readonly DibiLoadSnapshots  $loads,
         private readonly Connection         $db,
         private readonly Cache              $cache,
+        private readonly CutoverState       $cutover,
         private readonly LoggerInterface    $logger,
         private readonly StaffChoices       $choices,
         private readonly ParsedScores       $scores,
@@ -85,6 +87,10 @@ class UnifiedImport
      * @throws Throwable When nothing of the game was stored
      */
     public function store(LaserMaxxGame $parsed): void {
+        // Stored now, a game would be beside the ones not moved yet; the import tries the file again later
+        if ( ! $this->cutover->verified()) {
+            throw new RuntimeException('The games of this database are not moved to the unified tables yet (games:cutover).');
+        }
         $id = null;
         $match = null;
         try {

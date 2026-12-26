@@ -12,9 +12,18 @@ declare(strict_types=1);
 
 use App\Core\Di\EnvironmentParameters;
 use App\Core\Telemetry\Telemetry;
+use App\Game\Application\Cutover\CutoverPreflight;
 
 $env = EnvironmentParameters::reader(ROOT);
 $parameters = EnvironmentParameters::collect($env);
+// With the switch to the unified game tables on, the import takes the mode mapping the cutover kept for the arena
+if (
+    ($parameters['unifiedGames']['enabled'] ?? false) === true
+    && ! isset($parameters['modeSnapshot']['mappingFile'])
+    && is_file(CutoverPreflight::MAPPING)
+) {
+    $parameters['modeSnapshot']['mappingFile'] = CutoverPreflight::MAPPING;
+}
 $config = ['parameters' => $parameters];
 if (Telemetry::isEnabled($env)) {
     // A branch, not a value: the variables of OpenTelemetry switch the export (config/di/extensions/otel.neon)

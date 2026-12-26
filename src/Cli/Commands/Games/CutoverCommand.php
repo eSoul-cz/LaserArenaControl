@@ -1,0 +1,519 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Cli\Commands\Games;
+
+use App\Arena\Tables\Services\TableGameLinks;
+use App\Core\App;
+use App\Cron\ResultsImportJob;
+use App\Game\Application\Cutover\CutoverBaseline;
+use App\Game\Application\Cutover\CutoverMapping;
+use App\Game\Application\Cutover\CutoverPreflight;
+use App\Game\Application\Cutover\CutoverReport;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\Cutover\ResultFiles;
+use App\Game\Application\GameMigration;
+use App\Game\Application\GameMigrationOptions;
+use App\Game\Infrastructure\LegacyGamesWithoutSecondCopies;
+use App\Game\Infrastructure\MigrationLock;
+use App\Game\Infrastructure\MigrationStopped;
+use App\Game\Infrastructure\ReadOnlyRun;
+use App\Install\Install;
+use Closure;
+use InvalidArgumentException;
+use Lsr\Db\Connection;
+use Lsr\LgDomain\Db\QueryRows;
+use Lsr\LgDomain\Game\System;
+use Lsr\LgDomain\Migration\DeathOwnTable;
+use Lsr\LgDomain\Migration\Verify\LegacyKey;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Command\SignalableCommandInterface;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Lock\LockFactory;
+use Throwable;
+
+/**
+ * Moves an arena's copy of the old database to the unified game tables, and verifies it: check, install the schema,
+ * migrate, verify, record. Only a verified database may run with `LAC_UNIFIED_GAMES` on ({@see CutoverState}).
+ *
+ * Run by hand only, before the new application starts on the copy. Stopped, it continues where it ended.
+ */
+class CutoverCommand extends Command implements SignalableCommandInterface
+{
+    /** Exit codes: done and verified; moved but not verified; nothing verified, safe to run again */
+    private const int NOT_VERIFIED = 1;
+    private const int ABORTED = 2;
+    private const array LANGUAGES = ['cs' => 'cs_CZ', 'en' => 'en_US'];
+    /** The table of the `deathOwn` found in the result files, kept beside the report */
+    private const string DEATH_OWN = ROOT . 'private/cutover-death-own.json';
+    private const int HEARTBEAT_SECONDS = 10;
+    private const int SHOWN = 20;
+    /** The second copies of an arena's games are read at once: about 320 MB for the biggest arena. The images set 512 MB. */
+    private const string MEMORY = '512M';
+
+    private bool $stopRequested = false;
+    private CutoverReport $report;
+    private int $shown = 0;
+    private string $lang = 'cs_CZ';
+    private OutputInterface $output;
+
+    public function __construct(
+        private readonly CutoverPreflight $preflight,
+        private readonly CutoverState     $state,
+        private readonly CutoverBaseline  $baseline,
+        private readonly ResultFiles      $resultFiles,
+        private readonly GameMigration    $migration,
+        private readonly MigrationLock    $lock,
+        private readonly ReadOnlyRun      $readOnly,
+        private readonly LockFactory      $locks,
+        private readonly Connection       $db,
+    ) {
+        parent::__construct();
+    }
+
+    public static function getDefaultName(): ?string {
+        return 'games:cutover';
+    }
+
+    public static function getDefaultDescription(): ?string {
+        return 'Move a copy of the old database of an arena to the unified game tables, verify it and record it.';
+    }
+
+    protected function configure(): void {
+        $this->addOption('check', null, InputOption::VALUE_NONE, 'Only check what has to hold before the games are moved; stores nothing.');
+        $this->addOption('mode-mapping', null, InputOption::VALUE_REQUIRED, 'The mapping of the legacy modes (JSON). Default: LAC_MODE_MAPPING, else private/mode-mapping.json, else a proposal written there.');
+        $this->addOption('death-own', null, InputOption::VALUE_REQUIRED, 'Table of the deathOwn values the old rows lost (JSON). Default: read from the result files.');
+        $this->addOption('accept-unmapped', null, InputOption::VALUE_NONE, 'Go on although more than 5 % of the games get no mode.');
+        $this->addOption('accept-left-out', null, InputOption::VALUE_NONE, 'Count the move as verified although some games cannot be moved (the report lists them).');
+        $this->addOption('without-result-files', null, InputOption::VALUE_NONE, 'Go on without the result files of the console.');
+        $this->addOption('take-over', null, InputOption::VALUE_NONE, 'Run although another run holds the lock, for example one that was killed.');
+        $this->addOption('lang', null, InputOption::VALUE_REQUIRED, 'Language of the report: cs or en.', 'cs');
+        $this->setHelp(
+            <<<'HELP'
+            Run it on a copy of the old database, loaded into an empty database of the new stack, before the new
+            application starts; the steps of the move are in docker/README.md. It refuses a database that already holds
+            games the old one does not have.
+
+            Exit code: <info>0</info> moved and verified (or already was): turn <info>LAC_UNIFIED_GAMES</info> on.
+            <info>1</info> moved, but not verified: do not turn it on. <info>2</info> not moved (a failed check, stopped,
+            or an error); run again once fixed, it continues where it ended.
+            HELP,
+        );
+    }
+
+    /** @return list<int> */
+    public function getSubscribedSignals(): array {
+        return defined('SIGINT') ? [SIGINT, SIGTERM, SIGHUP] : [];
+    }
+
+    /** The first signal stops before the next game, a second one at once. */
+    public function handleSignal(int $signal, int | false $previousExitCode = 0): int | false {
+        if ($this->stopRequested) {
+            $this->lock->release();
+            return 128 + $signal;
+        }
+        $this->stopRequested = true;
+
+        return false;
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int {
+        $lang = self::LANGUAGES[(string) $input->getOption('lang')] ?? null;
+        if ($lang === null) {
+            $output->writeln('<error>--lang is cs or en.</error>');
+            return self::ABORTED;
+        }
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+        if ($limit >= 0 && $limit < ini_parse_quantity(self::MEMORY)) {
+            ini_set('memory_limit', self::MEMORY);
+        }
+        $this->lang = $lang;
+        $this->output = $output;
+        $this->report = new CutoverReport();
+        $this->shown = 0;
+        $check = (bool) $input->getOption('check');
+
+        $scan = $this->locks->createLock(ResultsImportJob::LOCK, MigrationLock::TTL);
+        try {
+            $record = $this->state->record();
+            if ($record !== null && $record['fingerprint'] === $this->state->fingerprint()) {
+                $at = $record['verifiedAt']->format('j. n. Y H:i');
+                $this->report->ok(
+                    static fn (): string => sprintf(
+                        lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
+                        $at,
+                    ),
+                );
+                $this->flush();
+                return self::SUCCESS;
+            }
+
+            $mapping = $this->preflight->run(
+                $this->report,
+                $this->option($input, 'mode-mapping'),
+                (bool) $input->getOption('accept-unmapped'),
+                (bool) $input->getOption('without-result-files'),
+            );
+            $deathOwnFile = $this->option($input, 'death-own');
+            if ($deathOwnFile !== null && ! is_file($deathOwnFile)) {
+                $this->report->fail(static fn (): string => sprintf(lang('Soubor %s neexistuje.', context: 'cutover'), $deathOwnFile));
+            }
+            $this->flush();
+            if ($mapping === null || $this->report->failed()) {
+                return $this->refuse();
+            }
+            if ($check) {
+                $this->report->section(static fn (): string => lang('Vše připraveno, nic jsem neměnil.', context: 'cutover'));
+                $this->flush();
+                return self::SUCCESS;
+            }
+
+            if ( ! $this->lock->acquire((bool) $input->getOption('take-over'))) {
+                $holder = (string) $this->lock->holder();
+                $this->report->fail(
+                    static fn (): string => sprintf(
+                        lang('Jiný převod právě běží (%s). Pokud ne, spusťte znovu s --take-over.', context: 'cutover'),
+                        $holder,
+                    ),
+                );
+                return $this->refuse();
+            }
+            if ( ! $scan->acquire()) {
+                $this->report->fail(
+                    static fn (): string => lang(
+                        'Aplikace právě prochází výsledkové soubory. Zastavte ji (kromě databáze a Redisu) a zkuste to znovu.',
+                        context: 'cutover',
+                    ),
+                );
+                return $this->refuse();
+            }
+
+            return $this->cutover($input, $mapping, $deathOwnFile, $scan->refresh(...));
+        } catch (MigrationStopped) {
+            $this->report->fail(
+                static fn (): string => lang('Zastaveno. Spusťte znovu, převod bude pokračovat.', context: 'cutover'),
+            );
+            return $this->refuse();
+        } catch (Throwable $e) {
+            $message = $e->getMessage();
+            $this->report->fail(static fn (): string => sprintf(lang('Chyba: %s', context: 'cutover'), $message));
+            if ($output->isVerbose()) {
+                $output->writeln(OutputFormatter::escape((string) $e));
+            }
+            return $this->refuse();
+        } finally {
+            $this->stopRequested = false;
+            $scan->release();
+            $this->lock->release();
+        }
+    }
+
+    /**
+     * @param Closure(float|null): void $refreshScan
+     *
+     * @throws Throwable
+     */
+    private function cutover(InputInterface $input, CutoverMapping $mapping, ?string $deathOwnFile, Closure $refreshScan): int {
+        $started = hrtime(true);
+        $beat = hrtime(true);
+        $heartbeat = function () use (&$beat, $refreshScan): void {
+            if ($this->stopRequested) {
+                throw new MigrationStopped('Stopped by a signal.');
+            }
+            if (hrtime(true) - $beat >= self::HEARTBEAT_SECONDS * 1_000_000_000) {
+                $beat = hrtime(true);
+                $this->lock->renew();
+                $refreshScan(null);
+                $this->output->write('.');
+            }
+        };
+
+        $this->section(static fn (): string => lang('Úprava databáze', context: 'cutover'));
+        $log = new BufferedOutput();
+        if ( ! Install::install(false, $log)) {
+            $this->output->writeln(OutputFormatter::escape($log->fetch()));
+            $this->report->fail(static fn (): string => lang('Instalace databáze selhala.', context: 'cutover'));
+            return $this->refuse();
+        }
+        // The installer skips this step with the switch on; links of games stored before the move
+        (new TableGameLinks())->reconcile();
+        $heartbeat();
+        $this->report->ok(static fn (): string => lang('Schéma databáze je aktuální, stoly u her propojené.', context: 'cutover'));
+        $mapping->store();
+
+        $deathOwn = $this->deathOwn($deathOwnFile);
+        $before = $this->state->fingerprint();
+        $options = new GameMigrationOptions($mapping->mapping, $deathOwn, true, heartbeat: $heartbeat);
+
+        $this->section(static fn (): string => lang('Převod her', context: 'cutover'));
+        $sources = [];
+        $leftOut = [];
+        foreach ([System::Evo5, System::Evo6] as $system) {
+            $source = $sources[$system->value] = $this->migration->source($system);
+            $leftOut[$system->value] = $this->migrate($source, $options);
+        }
+
+        $this->section(static fn (): string => lang('Kontrola převedených her', context: 'cutover'));
+        $clean = true;
+        $accepted = (bool) $input->getOption('accept-left-out');
+        $verifyOptions = new GameMigrationOptions($mapping->mapping, $deathOwn, heartbeat: $heartbeat);
+        $summary = ['systems' => []];
+        foreach ($sources as $system => $source) {
+            [$report, $snapshots, $numbers] = ($this->readOnly)(
+                fn (Connection $db): array => $this->migration->on($db)->verify($source, $verifyOptions),
+            );
+            // Games the new tables cannot hold are not stored, so the verification misses them
+            $unstorable = $leftOut[$system]['unstorable'];
+            $missing = array_values(array_diff(array_map(static fn (LegacyKey $key): int => $key->legacyId, $report->missing), $unstorable));
+            $differences = [
+                ...array_map(static fn (array $mismatch): string => (string) $mismatch['legacyId'], $report->mismatches),
+                ...array_map(strval(...), $missing),
+                ...array_map(static fn (LegacyKey $key): string => (string) $key->legacyId, $report->gone),
+                ...$snapshots,
+                ...$numbers,
+            ];
+            $summary['systems'][$system] = $this->counts(System::from($system), $source, count($leftOut[$system]['games']));
+            $checked = $report->checked;
+            if ($differences !== []) {
+                $clean = false;
+                $this->report->fail(
+                    static fn (): string => sprintf(
+                        lang('%s: %d her se liší od staré databáze. Čísla her:', context: 'cutover'),
+                        strtoupper($system),
+                        count($differences),
+                    ),
+                );
+                $this->report->items($differences, self::SHOWN);
+            } elseif ($checked > 0) {
+                $this->report->ok(
+                    static fn (): string => sprintf(
+                        lang('%s: zkontrolováno %d her, všechny převedené odpovídají staré databázi.', context: 'cutover'),
+                        strtoupper($system),
+                        $checked,
+                    ),
+                );
+            }
+            $this->flush();
+        }
+
+        $lost = array_merge(...array_values(array_map(static fn (array $result): array => $result['games'], $leftOut)));
+        if ($lost !== []) {
+            $text = static fn (): string => sprintf(lang('Nepřevedené hry (%d), v nové verzi nebudou:', context: 'cutover'), count($lost));
+            $accepted ? $this->report->warn($text) : $this->report->fail($text);
+            $this->report->items($lost, self::SHOWN);
+            $clean = $clean && $accepted;
+        }
+        $matches = $this->migration->matchesWithoutGame();
+        if ($matches !== []) {
+            $this->report->info(
+                static fn (): string => sprintf(
+                    lang('Zápasy turnajů, jejichž hra v databázi chybí (i dříve): %d', context: 'cutover'),
+                    count($matches),
+                ),
+            );
+        }
+        if ($this->state->fingerprint() !== $before) {
+            $clean = false;
+            $this->report->fail(
+                static fn (): string => lang(
+                    'Během převodu někdo zapsal do starých tabulek. Zastavte aplikaci a spusťte převod znovu.',
+                    context: 'cutover',
+                ),
+            );
+        }
+
+        $seconds = (int) ((hrtime(true) - $started) / 1_000_000_000);
+        if ( ! $clean) {
+            $this->section(static fn (): string => lang('Převod NEPROŠEL kontrolou. Přepínač nezapínejte.', context: 'cutover'));
+            if ($lost !== [] && ! $accepted) {
+                $this->report->info(
+                    static fn (): string => lang(
+                        'Pokud nepřevedené hry nevadí, spusťte znovu s --accept-left-out.',
+                        context: 'cutover',
+                    ),
+                );
+            }
+            $this->report->info(
+                static fn (): string => lang(
+                    'Stará databáze se nezměnila: spusťte starou verzi a pošlete tento výpis vývojáři.',
+                    context: 'cutover',
+                ),
+            );
+            $this->finish();
+            return self::NOT_VERIFIED;
+        }
+
+        $this->baseline->capture();
+        $summary += ['mapping' => $mapping->file, 'leftOut' => count($lost), 'seconds' => $seconds];
+        $this->state->markVerified($summary, $before);
+        $this->section(
+            static fn (): string => sprintf(
+                lang('Převod je hotový a zkontrolovaný (%s).', context: 'cutover'),
+                sprintf('%d min %d s', intdiv($seconds, 60), $seconds % 60),
+            ),
+        );
+        $this->report->info(static fn (): string => lang('Teď v .env nastavte LAC_UNIFIED_GAMES=true', context: 'cutover'));
+        if ($mapping->file !== CutoverPreflight::MAPPING) {
+            $this->report->info(static fn (): string => sprintf(lang('a LAC_MODE_MAPPING=%s', context: 'cutover'), $mapping->file));
+        }
+        $this->report->info(
+            static fn (): string => lang(
+                'a spusťte novou verzi. Zkontrolujte seznam her, zahrajte zkušební hru a vytiskněte ji.',
+                context: 'cutover',
+            ),
+        );
+        $this->finish();
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @return array{games: list<string>, unstorable: list<int>} The games left out, described, and the ids of the ones
+     *                                                          the new tables cannot hold
+     * @throws Throwable
+     */
+    private function migrate(LegacyGamesWithoutSecondCopies $source, GameMigrationOptions $options): array {
+        $system = $source->system;
+        $changed = $this->migration->refresh($source, $options, $this->migration->changedGames($source));
+        $result = $this->migration->backfill($source, $options);
+        $this->output->writeln('');
+
+        $reasons = [];
+        foreach ([$changed, $result] as $run) {
+            foreach ($run->report->anomalies as $anomaly) {
+                $reasons[$anomaly->legacyId] = $anomaly->kind->value;
+            }
+        }
+        $unstorable = [];
+        foreach ([...$changed->unstorable, ...$result->unstorable] as $message) {
+            if (preg_match('/ game (\d+) cannot be stored: (.*)$/', $message, $match) === 1) {
+                $unstorable[] = (int) $match[1];
+                $reasons[(int) $match[1]] = $match[2];
+            }
+        }
+
+        $games = [];
+        if ($reasons !== []) {
+            foreach (
+                QueryRows::fetch(
+                    $this->db,
+                    'SELECT [id_game], [code], [start] FROM %n WHERE [id_game] IN %in ORDER BY [start]',
+                    $system->value . '_games',
+                    array_keys($reasons),
+                ) as $row
+            ) {
+                $games[] = strtoupper($system->value) . ' ' . $row->string('start') . ' ' . $row->string('code')
+                    . ' (' . $reasons[$row->int('id_game')] . ')';
+            }
+        }
+
+        return ['games' => $games, 'unstorable' => $unstorable];
+    }
+
+    /**
+     * @return array{legacy: int, moved: int, secondCopies: int, deathOwnUnknown: int}
+     * @throws Throwable
+     */
+    private function counts(System $system, LegacyGamesWithoutSecondCopies $source, int $leftOut): array {
+        $count = fn (string $sql, mixed ...$args): int => QueryRows::fetch($this->db, $sql, ...$args)[0]->int('n');
+        $counts = [
+            'legacy'          => $count('SELECT COUNT(*) AS [n] FROM %n', $system->value . '_games'),
+            'moved'           => $count("SELECT COUNT(*) AS [n] FROM [game_legacy_ids] WHERE [entity] = 'game' AND [system] = %s", $system->value),
+            'secondCopies'    => count($source->secondCopies),
+            'deathOwnUnknown' => $count(
+                'SELECT COUNT(*) AS [n] FROM %n WHERE [scoring_death_own] IS NULL AND [scoring_hit_own] IS NOT NULL',
+                'game_settings_' . $system->value,
+            ),
+        ];
+        if ($counts['legacy'] > 0) {
+            $this->report->info(
+                static fn (): string => sprintf(
+                    lang('%s: %d her ve staré databázi, převedeno %d, druhých kopií vynecháno %d, nepřevedeno %d.', context: 'cutover'),
+                    strtoupper($system->value),
+                    $counts['legacy'],
+                    $counts['moved'],
+                    $counts['secondCopies'],
+                    $leftOut,
+                ),
+            );
+            $this->report->info(
+                static fn (): string => sprintf(
+                    lang('%s: u %d her neznáme body za zásah spoluhráče; přepočet skóre je u nich nezmění.', context: 'cutover'),
+                    strtoupper($system->value),
+                    $counts['deathOwnUnknown'],
+                ),
+            );
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    private function deathOwn(?string $file): DeathOwnTable {
+        if ($file === null) {
+            $found = $this->resultFiles->deathOwn();
+            $file = self::DEATH_OWN;
+            if (file_put_contents($file, json_encode($found['table'], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) === false) {
+                throw new InvalidArgumentException('Cannot write ' . $file);
+            }
+            $this->report->ok(
+                static fn (): string => sprintf(
+                    lang('Body za zásah spoluhráče z %d výsledkových souborů: %d dní a módů.', context: 'cutover'),
+                    $found['files'],
+                    count($found['table']),
+                ),
+            );
+        }
+
+        return DeathOwnTable::fromArray(json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    private function option(InputInterface $input, string $name): ?string {
+        $value = $input->getOption($name);
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /** @param Closure(): string $text */
+    private function section(Closure $text): void {
+        $this->report->section($text);
+        $this->flush();
+    }
+
+    private function flush(): void {
+        $this->output->write(OutputFormatter::escape($this->report->render(App::getInstance()->translations, $this->lang, $this->shown)));
+        $this->shown = $this->report->count();
+    }
+
+    private function refuse(): int {
+        $this->report->info(
+            static fn (): string => lang('Databáze nebyla zkontrolovaná jako převedená. Přepínač nezapínejte.', context: 'cutover'),
+        );
+        $this->finish();
+
+        return self::ABORTED;
+    }
+
+    /** Shows the rest of the report and keeps the whole of it, in both languages, with the logs. */
+    private function finish(): void {
+        $this->flush();
+        $folder = LOG_DIR . 'cutover/';
+        if ( ! is_dir($folder) && ! mkdir($folder, 0o775, true) && ! is_dir($folder)) {
+            return;
+        }
+        $name = $folder . date('Y-m-d-His') . '-cutover-';
+        $translations = App::getInstance()->translations;
+        foreach (self::LANGUAGES as $short => $lang) {
+            file_put_contents($name . $short . '.txt', $this->report->render($translations, $lang));
+        }
+        $translations->setLang($this->lang);
+        $this->output->writeln("\n" . $name . '{cs,en}.txt');
+    }
+}

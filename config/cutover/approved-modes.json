@@ -1,0 +1,696 @@
+{
+	"byTitle": {
+		"0-TEAM_Turnaj": [
+			"tdm",
+			"turnaj"
+		],
+		"00-S-TURNAJ": [
+			"dm",
+			"turnaj"
+		],
+		"00-T-TURNAJ": [
+			"tdm",
+			"turnaj"
+		],
+		"01-T-DM": [
+			"tdm",
+			null
+		],
+		"01-T-DM-10": [
+			"tdm",
+			"10min"
+		],
+		"01-T-DM-10-BM": [
+			"tdm",
+			"10min-bm"
+		],
+		"01-T-DM-10-BM-H3S": [
+			"tdm",
+			"10min-bm-h3s"
+		],
+		"01-T-DM-10-BM-H5S": [
+			"tdm",
+			"10min-bm-h5s"
+		],
+		"01-T-DM-10-H3S": [
+			"tdm",
+			"10min-h3s"
+		],
+		"01-T-DM-10-H5S": [
+			"tdm",
+			"10min-h5s"
+		],
+		"01-T-DM-12": [
+			"tdm",
+			"12min"
+		],
+		"01-T-DM-12-BM": [
+			"tdm",
+			"12min-bm"
+		],
+		"01-T-DM-12-BM-H3S": [
+			"tdm",
+			"12min-bm-h3s"
+		],
+		"01-T-DM-12-BM-H5S": [
+			"tdm",
+			"12min-bm-h5s"
+		],
+		"01-T-DM-12-H3S": [
+			"tdm",
+			"12min-h3s"
+		],
+		"01-T-DM-12-H5S": [
+			"tdm",
+			"12min-h5s"
+		],
+		"01-T-DM-13": [
+			"tdm",
+			"13min"
+		],
+		"01-T-DM-13-BM": [
+			"tdm",
+			"13min-bm"
+		],
+		"01-T-DM-13-BM-H3S": [
+			"tdm",
+			"13min-bm-h3s"
+		],
+		"01-T-DM-13-BM-H5S": [
+			"tdm",
+			"13min-bm-h5s"
+		],
+		"01-T-DM-13-H3S": [
+			"tdm",
+			"13min-h3s"
+		],
+		"01-T-DM-13-H5S": [
+			"tdm",
+			"13min-h5s"
+		],
+		"01-T-DM-BM": [
+			"tdm",
+			"bm"
+		],
+		"01-T-DM-BM-H3S": [
+			"tdm",
+			"bm-h3s"
+		],
+		"01-T-DM-BM-H5S": [
+			"tdm",
+			"bm-h5s"
+		],
+		"01-T-DM-H3S": [
+			"tdm",
+			"h3s"
+		],
+		"01-T-DM-H5S": [
+			"tdm",
+			"h5s"
+		],
+		"01-T-TMA": [
+			"tma-team",
+			null
+		],
+		"01-T-TMA-10": [
+			"tma-team",
+			"10min"
+		],
+		"01-T-TMA-10-BM": [
+			"tma-team",
+			"10min-bm"
+		],
+		"01-T-TMA-13": [
+			"tma-team",
+			"13min"
+		],
+		"01-T-TMA-13-BM": [
+			"tma-team",
+			"13min-bm"
+		],
+		"01-T-TMA-BM": [
+			"tma-team",
+			"bm"
+		],
+		"02-S-DM": [
+			"dm",
+			null
+		],
+		"02-S-DM-10": [
+			"dm",
+			"10min"
+		],
+		"02-S-DM-10-BM": [
+			"dm",
+			"10min-bm"
+		],
+		"02-S-DM-10-BM-H3S": [
+			"dm",
+			"10min-bm-h3s"
+		],
+		"02-S-DM-10-BM-H5S": [
+			"dm",
+			"10min-bm-h5s"
+		],
+		"02-S-DM-10-H3S": [
+			"dm",
+			"10min-h3s"
+		],
+		"02-S-DM-10-H5S": [
+			"dm",
+			"10min-h5s"
+		],
+		"02-S-DM-12": [
+			"dm",
+			"12min"
+		],
+		"02-S-DM-12-BM": [
+			"dm",
+			"12min-bm"
+		],
+		"02-S-DM-12-BM-H3S": [
+			"dm",
+			"12min-bm-h3s"
+		],
+		"02-S-DM-12-BM-H5S": [
+			"dm",
+			"12min-bm-h5s"
+		],
+		"02-S-DM-12-H3S": [
+			"dm",
+			"12min-h3s"
+		],
+		"02-S-DM-12-H5S": [
+			"dm",
+			"12min-h5s"
+		],
+		"02-S-DM-13": [
+			"dm",
+			"13min"
+		],
+		"02-S-DM-13-BM": [
+			"dm",
+			"13min-bm"
+		],
+		"02-S-DM-13-BM-H3S": [
+			"dm",
+			"13min-bm-h3s"
+		],
+		"02-S-DM-13-BM-H5S": [
+			"dm",
+			"13min-bm-h5s"
+		],
+		"02-S-DM-13-H3S": [
+			"dm",
+			"13min-h3s"
+		],
+		"02-S-DM-13-H5S": [
+			"dm",
+			"13min-h5s"
+		],
+		"02-S-DM-BM": [
+			"dm",
+			"bm"
+		],
+		"02-S-DM-BM-H3S": [
+			"dm",
+			"bm-h3s"
+		],
+		"02-S-DM-BM-H5S": [
+			"dm",
+			"bm-h5s"
+		],
+		"02-S-DM-H3S": [
+			"dm",
+			"h3s"
+		],
+		"02-S-DM-H5S": [
+			"dm",
+			"h5s"
+		],
+		"02-S-TMA": [
+			"tma-solo",
+			null
+		],
+		"02-S-TMA-10": [
+			"tma-solo",
+			"10min"
+		],
+		"02-S-TMA-10-BM": [
+			"tma-solo",
+			"10min-bm"
+		],
+		"02-S-TMA-13": [
+			"tma-solo",
+			"13min"
+		],
+		"02-S-TMA-13-BM": [
+			"tma-solo",
+			"13min-bm"
+		],
+		"02-S-TMA-BM": [
+			"tma-solo",
+			"bm"
+		],
+		"03-S-NABOJU100": [
+			"naboje-solo",
+			"ammo100"
+		],
+		"03-S-NABOJU100-BM": [
+			"naboje-solo",
+			"ammo100-bm"
+		],
+		"03-S-NABOJU150": [
+			"naboje-solo",
+			"ammo150"
+		],
+		"03-S-NABOJU150-BM": [
+			"naboje-solo",
+			"ammo150-bm"
+		],
+		"03-S-NABOJU200": [
+			"naboje-solo",
+			"ammo200"
+		],
+		"03-S-NABOJU200-BM": [
+			"naboje-solo",
+			"ammo200-bm"
+		],
+		"04-S-SURVIVAL": [
+			"survival-solo",
+			null
+		],
+		"04-S-SURVIVAL-BM": [
+			"survival-solo",
+			"bm"
+		],
+		"04-T-SURVIVAL": [
+			"survival-team",
+			null
+		],
+		"04-T-SURVIVAL-BM": [
+			"survival-team",
+			"bm"
+		],
+		"05-ZAKLADNY-MZ": [
+			"zakladny",
+			"mz"
+		],
+		"05-ZAKLADNY-ZM": [
+			"zakladny",
+			"zm"
+		],
+		"06-CSGO": [
+			"csgo",
+			null
+		],
+		"07-APOKALYPSA": [
+			"apokalypsa",
+			null
+		],
+		"08-BARVICKY": [
+			"barvicky",
+			null
+		],
+		"09-KNP": [
+			"knp",
+			null
+		],
+		"09-KNP-10": [
+			"knp",
+			"10min"
+		],
+		"09-KNP-10-BM": [
+			"knp",
+			"10min-bm"
+		],
+		"09-KNP-BM": [
+			"knp",
+			"bm"
+		],
+		"10-S-REVOLVER-10": [
+			"revolver-solo",
+			"clip10"
+		],
+		"10-S-REVOLVER-10-BM": [
+			"revolver-solo",
+			"clip10-bm"
+		],
+		"10-S-REVOLVER-6": [
+			"revolver-solo",
+			"clip6"
+		],
+		"10-S-REVOLVER-6-BM": [
+			"revolver-solo",
+			"clip6-bm"
+		],
+		"10-T-REVOLVER-10": [
+			"revolver-team",
+			"clip10"
+		],
+		"10-T-REVOLVER-10-BM": [
+			"revolver-team",
+			"clip10-bm"
+		],
+		"10-T-REVOLVER-6": [
+			"revolver-team",
+			"clip6"
+		],
+		"10-T-REVOLVER-6-BM": [
+			"revolver-team",
+			"clip6-bm"
+		],
+		"12-GLADIATOR": [
+			"gladiator",
+			null
+		],
+		"12-GLADIATOR-10": [
+			"gladiator",
+			"10min"
+		],
+		"12-GLADIATOR-10-BM": [
+			"gladiator",
+			"10min-bm"
+		],
+		"12-GLADIATOR-13": [
+			"gladiator",
+			"13min"
+		],
+		"12-GLADIATOR-13-BM": [
+			"gladiator",
+			"13min-bm"
+		],
+		"12-GLADIATOR-BM": [
+			"gladiator",
+			"bm"
+		],
+		"3-SOLO-NABOJU100": [
+			"naboje-solo",
+			"ammo100"
+		],
+		"3-SOLO-NABOJU100BM": [
+			"naboje-solo",
+			"ammo100-bm"
+		],
+		"3-SOLO-NABOJU150": [
+			"naboje-solo",
+			"ammo150"
+		],
+		"3-SOLO-NABOJU150BM": [
+			"naboje-solo",
+			"ammo150-bm"
+		],
+		"3-SOLO-NABOJU200": [
+			"naboje-solo",
+			"ammo200"
+		],
+		"3-SOLO-NABOJU200BM": [
+			"naboje-solo",
+			"ammo200-bm"
+		],
+		"3-SOLO-SURVIVAL": [
+			"survival-solo",
+			null
+		],
+		"3-SOLO-SURVIVALBM": [
+			"survival-solo",
+			"bm"
+		],
+		"3-SOLO-TMA": [
+			"tma-solo",
+			null
+		],
+		"3-TEAM-Apokalypsa": [
+			"apokalypsa",
+			null
+		],
+		"3-TEAM-Barvicky": [
+			"barvicky",
+			null
+		],
+		"3-TEAM-CSGO": [
+			"csgo",
+			null
+		],
+		"3-TEAM-SURVIVAL": [
+			"survival-team",
+			null
+		],
+		"3-TEAM-SURVIVALBM": [
+			"survival-team",
+			"bm"
+		],
+		"3-TEAM-TMA": [
+			"tma-team",
+			null
+		],
+		"3-TEAM-Zakladny-MZ": [
+			"zakladny",
+			"mz"
+		],
+		"3-TEAM-Zakladny-ZM": [
+			"zakladny",
+			"zm"
+		],
+		"9-S-DM": [
+			"dm",
+			null
+		],
+		"9-S-DM10": [
+			"dm",
+			"10min"
+		],
+		"9-S-DM10BM": [
+			"dm",
+			"10min-bm"
+		],
+		"9-S-DM10BMH3S": [
+			"dm",
+			"10min-bm-h3s"
+		],
+		"9-S-DM10BMH5S": [
+			"dm",
+			"10min-bm-h5s"
+		],
+		"9-S-DM10H3S": [
+			"dm",
+			"10min-h3s"
+		],
+		"9-S-DM10H5S": [
+			"dm",
+			"10min-h5s"
+		],
+		"9-S-DM12": [
+			"dm",
+			"12min"
+		],
+		"9-S-DM12BM": [
+			"dm",
+			"12min-bm"
+		],
+		"9-S-DM12BMH3S": [
+			"dm",
+			"12min-bm-h3s"
+		],
+		"9-S-DM12BMH5S": [
+			"dm",
+			"12min-bm-h5s"
+		],
+		"9-S-DM12H3S": [
+			"dm",
+			"12min-h3s"
+		],
+		"9-S-DM12H5S": [
+			"dm",
+			"12min-h5s"
+		],
+		"9-S-DM13": [
+			"dm",
+			"13min"
+		],
+		"9-S-DM13BM": [
+			"dm",
+			"13min-bm"
+		],
+		"9-S-DM13BMH3S": [
+			"dm",
+			"13min-bm-h3s"
+		],
+		"9-S-DM13BMH5S": [
+			"dm",
+			"13min-bm-h5s"
+		],
+		"9-S-DM13H3S": [
+			"dm",
+			"13min-h3s"
+		],
+		"9-S-DM13H5S": [
+			"dm",
+			"13min-h5s"
+		],
+		"9-S-DM7": [
+			"dm",
+			"7min"
+		],
+		"9-S-DM7BM": [
+			"dm",
+			"7min-bm"
+		],
+		"9-S-DM7BMH3S": [
+			"dm",
+			"7min-bm-h3s"
+		],
+		"9-S-DM7BMH5S": [
+			"dm",
+			"7min-bm-h5s"
+		],
+		"9-S-DM7H3S": [
+			"dm",
+			"7min-h3s"
+		],
+		"9-S-DM7H5S": [
+			"dm",
+			"7min-h5s"
+		],
+		"9-S-DMBM": [
+			"dm",
+			"bm"
+		],
+		"9-S-DMBMH3S": [
+			"dm",
+			"bm-h3s"
+		],
+		"9-S-DMBMH5S": [
+			"dm",
+			"bm-h5s"
+		],
+		"9-S-DMH3S": [
+			"dm",
+			"h3s"
+		],
+		"9-S-DMH5S": [
+			"dm",
+			"h5s"
+		],
+		"9-T-DM": [
+			"tdm",
+			null
+		],
+		"9-T-DM10": [
+			"tdm",
+			"10min"
+		],
+		"9-T-DM10BM": [
+			"tdm",
+			"10min-bm"
+		],
+		"9-T-DM10BMH3S": [
+			"tdm",
+			"10min-bm-h3s"
+		],
+		"9-T-DM10BMH5S": [
+			"tdm",
+			"10min-bm-h5s"
+		],
+		"9-T-DM10H3S": [
+			"tdm",
+			"10min-h3s"
+		],
+		"9-T-DM10H5S": [
+			"tdm",
+			"10min-h5s"
+		],
+		"9-T-DM12": [
+			"tdm",
+			"12min"
+		],
+		"9-T-DM12BM": [
+			"tdm",
+			"12min-bm"
+		],
+		"9-T-DM12BMH3S": [
+			"tdm",
+			"12min-bm-h3s"
+		],
+		"9-T-DM12BMH5S": [
+			"tdm",
+			"12min-bm-h5s"
+		],
+		"9-T-DM12H3S": [
+			"tdm",
+			"12min-h3s"
+		],
+		"9-T-DM12H5S": [
+			"tdm",
+			"12min-h5s"
+		],
+		"9-T-DM13": [
+			"tdm",
+			"13min"
+		],
+		"9-T-DM13BM": [
+			"tdm",
+			"13min-bm"
+		],
+		"9-T-DM13BMH3S": [
+			"tdm",
+			"13min-bm-h3s"
+		],
+		"9-T-DM13BMH5S": [
+			"tdm",
+			"13min-bm-h5s"
+		],
+		"9-T-DM13H3S": [
+			"tdm",
+			"13min-h3s"
+		],
+		"9-T-DM13H5S": [
+			"tdm",
+			"13min-h5s"
+		],
+		"9-T-DM7": [
+			"tdm",
+			"7min"
+		],
+		"9-T-DM7BM": [
+			"tdm",
+			"7min-bm"
+		],
+		"9-T-DM7BMH3S": [
+			"tdm",
+			"7min-bm-h3s"
+		],
+		"9-T-DM7BMH5S": [
+			"tdm",
+			"7min-bm-h5s"
+		],
+		"9-T-DM7H3S": [
+			"tdm",
+			"7min-h3s"
+		],
+		"9-T-DM7H5S": [
+			"tdm",
+			"7min-h5s"
+		],
+		"9-T-DMBM": [
+			"tdm",
+			"bm"
+		],
+		"9-T-DMBMH3S": [
+			"tdm",
+			"bm-h3s"
+		],
+		"9-T-DMBMH5S": [
+			"tdm",
+			"bm-h5s"
+		],
+		"9-T-DMH3S": [
+			"tdm",
+			"h3s"
+		],
+		"9-T-DMH5S": [
+			"tdm",
+			"h5s"
+		]
+	}
+}

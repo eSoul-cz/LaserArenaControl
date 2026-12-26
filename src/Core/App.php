@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Game\Application\Cutover\UnverifiedSwitchPage;
+use App\Game\Application\UnifiedGamesSwitch;
 use Lsr\Caching\Cache;
 use Lsr\Core\DataObjects\PageInfoDto;
 use Lsr\Core\Menu\MenuBuilder;
+use Lsr\Core\Requests\Request;
 use Lsr\Core\Routing\Exceptions\MethodNotAllowedException;
 use Override;
+use Psr\Http\Message\ResponseInterface;
 
 class App extends \Lsr\Core\App
 {
@@ -24,6 +28,27 @@ class App extends \Lsr\Core\App
             $request = $this->getRequest();
             return new PageInfoDto($request->getType(), null, $request->getPath(), $request->getAttributes());
         }
+    }
+
+    /**
+     * With the switch to the unified game tables on and the database not moved to them, a page says so
+     * ({@see UnverifiedSwitchPage}) instead of showing games that are not there.
+     */
+    #[Override]
+    public function run(): ResponseInterface {
+        $switch = self::getServiceByType(UnifiedGamesSwitch::class);
+        $request = $this->getRequest();
+        if ($switch?->enabled === true && ! ($request instanceof Request && $request->getStaticFilePath() !== null)) {
+            $page = self::getServiceByType(UnverifiedSwitchPage::class);
+            assert($page instanceof UnverifiedSwitchPage);
+            $this->translations->setLang($this->getDesiredLanguageCode());
+            $blocked = $page->response($request);
+            if ($blocked !== null) {
+                return $blocked;
+            }
+        }
+
+        return parent::run();
     }
 
     /**

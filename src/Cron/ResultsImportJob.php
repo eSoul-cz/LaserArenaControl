@@ -29,7 +29,8 @@ use Throwable;
  */
 final readonly class ResultsImportJob extends CronJob
 {
-    private const string LOCK = 'results-directory-scan';
+    /** One scan of the result folders at a time; the cutover holds it while it moves the games */
+    public const string LOCK = 'results-directory-scan';
 
     private Logger $logger;
 

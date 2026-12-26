@@ -10,6 +10,7 @@ use App\Game\Application\Query\GameReader;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Infrastructure\DibiLigaState;
 use App\Http\Controllers\Api\Games;
+use App\Http\Controllers\Api\Tasks;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
 use App\Services\LaserLiga\Outbox\OutboxDelivery;
 use App\Services\LaserLiga\Outbox\OutboxRepository;
@@ -20,6 +21,7 @@ use DateTimeInterface;
 use Lsr\Core\Config;
 use Lsr\Db\DB;
 use Lsr\LgDomain\Game\Game;
+use Lsr\Roadrunner\Tasks\TaskProducer;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
@@ -43,7 +45,7 @@ final class LigaStoredGamesTest extends TestCase
     use UsesPageWorld;
 
     /** Services that keep the switch they were built with */
-    private const array HOLD_THE_SWITCH = [LaserLigaOutbox::class, OutboxDelivery::class, StoredGameSender::class, SyncGameCommandHandler::class, Games::class];
+    private const array HOLD_THE_SWITCH = [LaserLigaOutbox::class, OutboxDelivery::class, StoredGameSender::class, SyncGameCommandHandler::class, Games::class, Tasks::class];
 
     private LigaStub $stub;
     private UnifiedGamesSwitch $previousSwitch;
@@ -222,6 +224,28 @@ final class LigaStoredGamesTest extends TestCase
 
         self::assertSame([], $state->markSynced([$sent], new DateTimeImmutable()));
         self::assertNull($this->syncedAt('evo5'));
+    }
+
+    #[Test]
+    public function the_api_queues_tasks_for_a_game_of_the_unified_tables(): void {
+        $code = $this->world()->code('evo5');
+        $container = App::getContainer();
+        $name = $container->findByType(TaskProducer::class)[0];
+        $producer = $container->getService($name);
+        $queued = $this->createMock(TaskProducer::class);
+        $queued->expects($this->exactly(2))->method('push');
+        $container->removeService($name);
+        $container->addService($name, $queued);
+
+        try {
+            foreach (['precache', 'highlights'] as $task) {
+                $response = InProcessClient::send('POST', '/api/tasks/' . $task, json_encode(['game' => $code], JSON_THROW_ON_ERROR), ['Content-Type' => 'application/json']);
+                self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+            }
+        } finally {
+            $container->removeService($name);
+            $container->addService($name, $producer);
+        }
     }
 
     #[Test]

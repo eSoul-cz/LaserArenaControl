@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Game\Application\Query\GameReader;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use App\Tasks\GameHighlightsTask;
 use App\Tasks\GamePrecacheTask;
@@ -21,7 +23,9 @@ use Spiral\RoadRunner\Jobs\Exception\JobsException;
 class Tasks extends ApiController
 {
     public function __construct(
-        private readonly TaskProducer $taskProducer,
+        private readonly TaskProducer       $taskProducer,
+        private readonly UnifiedGamesSwitch $unified,
+        private readonly GameReader         $games,
     ) {
     }
 
@@ -84,8 +88,7 @@ class Tasks extends ApiController
                 400,
             );
         }
-        $game = GameFactory::getByCode($code);
-        if ( ! isset($game)) {
+        if ( ! $this->exists($code)) {
             return $this->respond(
                 new ErrorResponse('Game not found', ErrorType::NOT_FOUND),
                 404,
@@ -171,8 +174,7 @@ class Tasks extends ApiController
                 400,
             );
         }
-        $game = GameFactory::getByCode($code);
-        if ( ! isset($game)) {
+        if ( ! $this->exists($code)) {
             return $this->respond(
                 new ErrorResponse('Game not found', ErrorType::NOT_FOUND),
                 404,
@@ -189,5 +191,9 @@ class Tasks extends ApiController
         }
 
         return $this->respond('');
+    }
+
+    private function exists(string $code): bool {
+        return $this->unified->enabled ? $this->games->byCode($code) !== null : GameFactory::getByCode($code) !== null;
     }
 }

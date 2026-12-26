@@ -87,14 +87,10 @@ class UnifiedImport
      * @throws Throwable When nothing of the game was stored
      */
     public function store(LaserMaxxGame $parsed): void {
-        // Stored now, a game would be beside the ones not moved yet; the import tries the file again later
-        if ( ! $this->cutover->verified()) {
-            throw new RuntimeException('The games of this database are not moved to the unified tables yet (games:cutover).');
-        }
         $id = null;
         $match = null;
         try {
-            $id = new GameWriteLock($this->db, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
+            $id = new GameWriteLock($this->db, $this->cutover, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
                 return $this->write($parsed, $match);
             });
         } finally {

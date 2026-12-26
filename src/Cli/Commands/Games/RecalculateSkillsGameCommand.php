@@ -7,6 +7,7 @@ namespace App\Cli\Commands\Games;
 use App\Cli\Colors;
 use App\Cli\Enums\ForegroundColors;
 use App\CQRS\Commands\RecalculateStoredSkillCommand;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameSort;
@@ -25,6 +26,7 @@ class RecalculateSkillsGameCommand extends Command
         private readonly UnifiedGamesSwitch $unifiedGames,
         private readonly GameIndex          $games,
         private readonly CommandBus         $commands,
+        private readonly CutoverState       $cutover,
     ) {
         parent::__construct('regression:skills');
     }
@@ -47,6 +49,7 @@ class RecalculateSkillsGameCommand extends Command
         $offset = (int) $input->getArgument('offset');
 
         if ($this->unifiedGames->enabled) {
+            $this->cutover->assertVerified();
             return $this->recalculateStored($output, max(0, $limit), max(0, $offset));
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Game\Application;
 
+use App\Game\Application\Cutover\CutoverState;
 use App\Services\GameSaver;
 use Closure;
 use Lsr\Db\Connection;
@@ -19,9 +20,10 @@ final readonly class GameWriteLock
     private const string LOCK = ':unified-game-import';
 
     public function __construct(
-        private Connection $db,
+        private Connection   $db,
+        private CutoverState $cutover,
         /** Well under the time an import of one file may take, so that it gives up before it has written anything */
-        private int        $waitSeconds = 20,
+        private int          $waitSeconds = 20,
     ) {
     }
 
@@ -34,6 +36,8 @@ final readonly class GameWriteLock
      * @throws Throwable When it failed; then nothing of it is stored
      */
     public function write(Closure $write): mixed {
+        // A game written beside the ones not moved yet would be lost to the move
+        $this->cutover->assertVerified();
         // A lock of the database connection: a process that dies while it holds it leaves nothing behind.
         $locked = $this->db->query('SELECT GET_LOCK(CONCAT(DATABASE(), %s), %i)', self::LOCK, $this->waitSeconds)->fetchSingle();
         if ((int) $locked !== 1) {

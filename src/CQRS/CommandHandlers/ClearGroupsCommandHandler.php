@@ -7,6 +7,7 @@ namespace App\CQRS\CommandHandlers;
 use App\Core\Telemetry\Telemetry;
 use App\CQRS\CommandResponses\ClearGroupsCommandResponse;
 use App\CQRS\Commands\ClearGroupsCommand;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\UnifiedGamesSwitch;
@@ -22,6 +23,7 @@ class ClearGroupsCommandHandler implements CommandHandlerInterface
     public function __construct(
         private readonly UnifiedGamesSwitch $unifiedGames,
         private readonly GameIndex          $games,
+        private readonly CutoverState       $cutover,
     ) {
     }
 
@@ -39,6 +41,10 @@ class ClearGroupsCommandHandler implements CommandHandlerInterface
         $hourAgo = new DateTimeImmutable('-1 hour');
         $twoDaysAgo = new DateTimeImmutable('-2 days');
         // With the unified tables: when the finished games of every active group started, read at once
+        if ($this->unifiedGames->enabled) {
+            // Groups whose games were not moved would look empty and be removed
+            $this->cutover->assertVerified();
+        }
         $starts = $this->unifiedGames->enabled ? $this->startsOfActiveGroups() : null;
         foreach ($groups as $row) {
             $group = GameGroup::get($row->id_group, $row);

@@ -56,6 +56,22 @@ final class CutoverState
     }
 
     /**
+     * For whatever writes the new tables with the switch on, outside the cutover itself.
+     *
+     * @throws RuntimeException When this database is not verified
+     * @throws Exception
+     * @throws JsonException
+     */
+    public function assertVerified(): void {
+        if ( ! $this->verified()) {
+            throw new RuntimeException(
+                'LAC_UNIFIED_GAMES is on, but the games of this database were not moved and verified: run '
+                . 'bin/console games:cutover, or turn the switch off. Nothing was written.',
+            );
+        }
+    }
+
+    /**
      * @return array{verifiedAt: DateTimeImmutable, fingerprint: string, summary: array<array-key, mixed>}|null Null
      *         when this database was never verified, or a dump was loaded over it since
      * @throws Exception

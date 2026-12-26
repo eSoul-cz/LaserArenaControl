@@ -4,24 +4,35 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Cli\Commands\Games\AssignGameModesCommand;
+use App\Cli\Commands\Games\ClearGroupsCommand;
 use App\Cli\Commands\Games\CutoverCommand;
+use App\Cli\Commands\Games\ImportGameCommand;
+use App\Cli\Commands\Games\RecalculateSkillsGameCommand;
+use App\Cli\Commands\Games\SyncGameCommand;
 use App\Cli\Commands\Games\WayBackCommand;
 use App\Core\App;
+use App\CQRS\CommandHandlers\ClearGroupsCommandHandler;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Cutover\UnverifiedSwitchPage;
+use App\Game\Application\GameWriteLock;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\UnifiedImport;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\Services\GameSaver;
 use DateTimeImmutable;
 use Lsr\Caching\Cache;
+use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Lg\Results\AbstractResultsParser;
 use Nette\Caching\Cache as NetteCache;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Redis;
+use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\DisposableDatabase;
 use Tests\Support\InProcessClient;
@@ -113,6 +124,54 @@ final class CutoverTest extends TestCase
         self::assertSame(3, $this->count_('games'));
     }
 
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function writingCommands(): iterable {
+        yield 'mode assignment' => ['games:game-modes', []];
+        yield 'skills' => ['regression:skills', []];
+        yield 'group clean-up' => ['games:clear-groups', []];
+        yield 'synchronisation' => ['games:sync', []];
+        yield 'import' => ['games:import', ['directory' => __DIR__ . '/../Golden/games/']];
+    }
+
+    /** @param array<string, string> $arguments */
+    #[Test]
+    #[DataProvider('writingCommands')]
+    public function a_command_that_writes_the_new_tables_refuses_an_unverified_database(string $name, array $arguments): void {
+        $this->switchGames(true);
+        DB::insert('game_groups', ['name' => 'Empty in the new tables', 'created_at' => new DateTimeImmutable('-1 year')]);
+        $group = DB::getInsertId();
+        $command = App::getContainer()->createInstance(match ($name) {
+            'games:game-modes'   => AssignGameModesCommand::class,
+            'regression:skills'  => RecalculateSkillsGameCommand::class,
+            'games:clear-groups' => ClearGroupsCommand::class,
+            'games:sync'         => SyncGameCommand::class,
+            default              => ImportGameCommand::class,
+        });
+        assert($command instanceof Command);
+        $application = new Application();
+        $application->setAutoExit(false);
+        $application->addCommand($command);
+        $tester = new ApplicationTester($application);
+
+        try {
+            $exit = $tester->run(['command' => $name] + $arguments);
+
+            self::assertNotSame(Command::SUCCESS, $exit, $tester->getDisplay());
+            self::assertStringContainsString('games:cutover', $tester->getDisplay());
+            self::assertSame(1, $this->count_('game_groups', 'id_group', $group));
+            self::assertSame(0, $this->count_('games'));
+        } finally {
+            DB::delete('game_groups', ['[id_group] = %i', $group]);
+        }
+    }
+
+    #[Test]
+    public function no_write_of_a_stored_game_passes_on_an_unverified_database(): void {
+        $this->expectExceptionMessage('games:cutover');
+
+        new GameWriteLock(DB::getConnection(), new CutoverState(DB::getConnection()))->write(static fn (): bool => true);
+    }
+
     private function cutover(): CommandTester {
         $tester = new CommandTester(App::getServiceByType(CutoverCommand::class) ?? self::fail('No command'));
         $tester->execute([
@@ -141,7 +200,11 @@ final class CutoverTest extends TestCase
     /** The switch and the services that remember its database, made again. */
     private function switchGames(bool $on): void {
         $container = App::getContainer();
-        foreach ([UnifiedGamesSwitch::class, CutoverState::class, UnverifiedSwitchPage::class] as $type) {
+        $rebuilt = [
+            UnifiedGamesSwitch::class, CutoverState::class, UnverifiedSwitchPage::class, GameWriteLock::class,
+            ClearGroupsCommandHandler::class, CommandBus::class,
+        ];
+        foreach ($rebuilt as $type) {
             foreach ($container->findByType($type) as $name) {
                 $container->removeService($name);
             }

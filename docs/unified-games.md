@@ -3,8 +3,8 @@
 The application is switching from the per-system game tables (`evo5_*`, `evo6_*`) to the unified tables of
 `lsr/lg-domain`. One switch chooses for the whole application: `LAC_UNIFIED_GAMES`, off by default. With it on, the
 games must have been moved and verified by `games:cutover` (a database without legacy games needs nothing): otherwise
-pages, the API and the import refuse. `games:way-back` prepares the return to the old version. The old code and the switch go away once every screen and
-writer has moved.
+pages, the API, the import and the commands that write games refuse. `games:way-back` prepares the return to the old
+version. The old code and the switch go away once every screen and writer has moved.
 
 ## 1. Switch
 
@@ -162,6 +162,11 @@ places follow from it; every change and a file imported again use it (`tests/Uni
 - A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number. One of a survival base mode
   awards the bonus at the import and when the staff gives a game that mode; an older game imported again gets it too
   (decided 27 December).
+- `games:migrate` and `games:cutover` do not add that bonus: they copy scores, bonuses and team scores as the old tables
+  hold them, and the old application gives a mode an arena made itself none. Such a migrated game keeps its scores. It
+  gets the bonus when its result file is imported again, or when the staff moves a game of another mode to a survival
+  one. A game already of that mode gets nothing by hand: choosing its mode again changes nothing, and a change to another
+  mode and back gives the game as it was.
 - A game becomes a team game only when it has or remembers two teams with players.
 - A recalculation changes no player's score: where the data of a game do not give the score it has, or lack a value, it
   says so instead.

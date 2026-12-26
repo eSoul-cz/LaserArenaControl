@@ -38,7 +38,6 @@ GET     /gate/{gate} -> App\Http\Controllers\Gate\GateController::show [] name=g
 GET     /health -> App\Http\Controllers\Health::check [] name=health
 GET     /lang/{lang} -> App\Http\Controllers\Lang::setLang [] name=
 GET     /list -> App\Http\Controllers\GamesList::show [] name=games-list
-GET     /list/{game} -> App\Http\Controllers\GamesList::game [] name=
 GET     /players -> App\Http\Controllers\Players::show [] name=liga-players
 GET     /players/find -> App\Http\Controllers\Players::find [] name=
 GET     /players/find/{code} -> App\Http\Controllers\Players::getPlayer [] name=

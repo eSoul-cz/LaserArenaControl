@@ -47,10 +47,7 @@ $this->group('/results')
     ->get('/{code}/print/{lang}/{copies}/{style}/{template}', [Results::class, 'printGame'])
     ->get('/{code}/print/{lang}/{copies}/{style}/{template}/{type}', [Results::class, 'printGame']);
 
-$this->group('/list')->get('/', [GamesList::class, 'show'])->name('games-list')->get(
-    '/{game}',
-    [GamesList::class, 'game'],
-);
+$this->group('/list')->get('/', [GamesList::class, 'show'])->name('games-list');
 
 $gateGroup = $this->group('/gate');
 $gateGroup->get('/', [GateController::class, 'show'])->name('gate');

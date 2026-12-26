@@ -7,11 +7,13 @@ namespace Tests\Integration;
 use DateTimeImmutable;
 use Dom\Element;
 use Generator;
+use Lsr\Core\Requests\Exceptions\RouteNotFoundException;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\InProcessClient;
 use Tests\Support\Pages\PageGolden;
 use Tests\Support\Pages\PageProbe;
 use Tests\Support\Pages\PageText;
@@ -313,6 +315,15 @@ final class GameListsTest extends TestCase
             }
         }
         return $data;
+    }
+
+    /** The list has no page of one game: the address answered 500 for every code, as its template is long gone */
+    #[Test]
+    public function there_is_no_page_of_one_game_under_the_list(): void {
+        // The HTTP worker answers an address without a route with 404
+        $this->expectException(RouteNotFoundException::class);
+
+        InProcessClient::send('GET', '/list/' . $this->world()->code('tma'));
     }
 
     public static function queryCounts(): Generator {

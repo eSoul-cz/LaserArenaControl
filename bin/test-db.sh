@@ -87,6 +87,9 @@ wait_for Redis docker exec "$name-redis" redis-cli ping
 cd "$copy"
 mkdir -p private logs temp/di temp/latte upload
 cp tests/private/config.ini private/config.ini
+# The application that may be running on this machine must not hear from the tests: its RoadRunner RPC (metrics, job
+# queue) listens on the configured port, so the copy points at one nothing listens on
+printf 'roadrunner:\n\trpc:\n\t\tport: 9\n' >private/config.neon
 
 export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_NAME=lac_test DB_USER=root DB_PASSWORD=root
 export REDIS_HOST=127.0.0.1 REDIS_PORT="$redis_port"

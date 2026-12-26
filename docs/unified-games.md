@@ -128,3 +128,19 @@ which the migration keeps. `id_game` (rows), `id` (whole game) and the ids of it
 No consumer outside this application was found to read them: the new game page reads the list by code, the console's
 scripts and the agent read no games, the venue backend that sends prepared games only writes, and LaserLiga gets games
 pushed. A consumer that stored a legacy id finds the new one in `game_legacy_ids`.
+
+## Changes of a finished game by hand
+
+With the switch on, every change of a stored game is one command (`src/CQRS`): mode, scores, skill and group of a
+game, bonus points, reset and pairing of a tournament match. `App\Game\Application\Edit\StoredGameEdits` writes the
+game, its mode number, tournament match, unsent mark and outbox row in one transaction, under the same lock as the
+import, and then drops the caches and printed results. A refused change (`EditRefused`) writes nothing and answers why.
+Only the send to LaserLiga without the outbox waits for the jobs queue.
+
+- Scores are the console's. A mode changes them only by the kind of game (team or solo) and by the survival bonus
+  (`GameScores`). A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number.
+- A game whose kind changed keeps its teams and scores in `meta.legacy.staff`, so changing it back restores them.
+- A game becomes a team game only when it remembers its teams or its players are in two of them.
+- A recalculation changes no score: where the data of a game do not give the score it has, or lack a value (a migrated
+  game does not know what a death by a team mate costs), it says so instead.
+- A file imported again takes the scores of the mode set by hand from the same calculation (`StaffChoices`).

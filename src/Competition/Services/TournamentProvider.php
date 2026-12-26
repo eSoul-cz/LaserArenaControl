@@ -18,6 +18,9 @@ use App\Competition\Models\Team;
 use App\Competition\Models\Tournament;
 use App\Competition\Models\TournamentPresetType;
 use App\Core\Telemetry\Telemetry;
+use App\Game\Application\View\GameView;
+use App\Game\Application\View\PlayerView;
+use App\Game\Application\View\TeamView;
 use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game as AppGame;
 use App\GameModels\Game\Player as AppGamePlayer;
@@ -497,12 +500,13 @@ class TournamentProvider
      *
      * @param array<int|string,int|string> $teamMap Source game team id => tournament game team id
      *
-     * @param AppGame<*, *> $sourceGame
+     * @param AppGame<*, *>|GameView $sourceGame
      *
-     * @return list<array{0:AppGameTeam<*, *>,1:GameTeam,2:int}> Imported team, slot and the id of the imported team
+     * @return ($sourceGame is GameView ? list<array{0:TeamView,1:GameTeam,2:int}> : list<array{0:AppGameTeam<*, *>,1:GameTeam,2:int}>)
+     * Imported team, slot and the id of the imported team
      * @throws RuntimeException On an invalid or conflicting pairing.
      */
-    private function resolveImportedTeamPairs(Game $targetGame, AppGame $sourceGame, array $teamMap, bool $overwrite): array {
+    public function resolveImportedTeamPairs(Game $targetGame, AppGame|GameView $sourceGame, array $teamMap, bool $overwrite): array {
         $targetSlots = [];
         foreach ($targetGame->teams as $slot) {
             $targetSlots[$slot->id] = $slot;
@@ -510,7 +514,7 @@ class TournamentProvider
 
         $pairs = [];
         $claimedSlots = [];
-        /** @var AppGameTeam $sourceTeam */
+        /** @var AppGameTeam|TeamView $sourceTeam */
         foreach ($sourceGame->teams as $sourceTeam) {
             $sourceTeamId = $sourceTeam->id ?? null;
             if ( ! isset($sourceTeamId, $teamMap[$sourceTeamId]) || ! is_numeric($teamMap[$sourceTeamId])) {
@@ -531,7 +535,8 @@ class TournamentProvider
                 if ($slot->score !== null || $slot->position !== null || $slot->points !== null) {
                     throw new RuntimeException(lang('Cílový slot už má výsledek', domain: 'tournament'));
                 }
-                if (isset($sourceTeam->tournamentTeam) && $sourceTeam->tournamentTeam->id !== $slot->team->id) {
+                $paired = $sourceTeam instanceof TeamView ? $sourceTeam->tournamentTeamId : $sourceTeam->tournamentTeam?->id;
+                if ($paired !== null && $paired !== $slot->team->id) {
                     throw new RuntimeException(lang('Tým importované hry je už spárován s jiným turnajovým týmem', domain: 'tournament'));
                 }
             }
@@ -551,15 +556,15 @@ class TournamentProvider
      *
      * @param array<int|string,int|string> $playerMap Source game player id => tournament player id
      *
-     * @param AppGame<*, *> $sourceGame
+     * @param AppGame<*, *>|GameView $sourceGame
      *
-     * @return list<array{0:AppGamePlayer<*, *>,1:Player}>
+     * @return ($sourceGame is GameView ? list<array{0:PlayerView,1:Player}> : list<array{0:AppGamePlayer<*, *>,1:Player}>)
      * @throws RuntimeException On two imported players paired with the same tournament player.
      */
-    private function resolveImportedPlayerPairs(Tournament $tournament, AppGame $sourceGame, array $playerMap): array {
+    public function resolveImportedPlayerPairs(Tournament $tournament, AppGame|GameView $sourceGame, array $playerMap): array {
         $pairs = [];
         $claimedPlayers = [];
-        /** @var AppGamePlayer $sourcePlayer */
+        /** @var AppGamePlayer|PlayerView $sourcePlayer */
         foreach ($sourceGame->players as $sourcePlayer) {
             $sourcePlayerId = $sourcePlayer->id ?? null;
             if ( ! isset($sourcePlayerId, $playerMap[$sourcePlayerId]) || ! is_numeric($playerMap[$sourcePlayerId])) {
@@ -1126,7 +1131,7 @@ class TournamentProvider
         return (($baseGameCount + $barrageRounds + ($hasPreliminaryRound ? 1 : 0) + 1) * $maxGamePoints) + 1;
     }
 
-    private function getTournamentPointsForPosition(int $position, Tournament $tournament): int {
+    public function getTournamentPointsForPosition(int $position, Tournament $tournament): int {
         return match ($position) {
             1 => $tournament->points->win,
             2 => $tournament->teamsInGame > 2 ? $tournament->points->second : $tournament->points->loss,

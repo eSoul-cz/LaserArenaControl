@@ -22,6 +22,9 @@ use App\Competition\Templates\TournamentPlayTemplate;
 use App\Core\App;
 use App\Core\Info;
 use App\Core\Telemetry\Telemetry;
+use App\CQRS\Commands\PairStoredMatchCommand;
+use App\CQRS\Commands\ResetMatchCommand;
+use App\CQRS\Commands\SetMatchBonusCommand;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\View\GameViews;
 use App\GameModels\Game\Team;
@@ -41,6 +44,7 @@ use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Dto\SuccessResponse;
 use Lsr\Core\Requests\Request;
 use Lsr\Core\Templating\Latte;
+use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Interfaces\RequestInterface;
 use Lsr\Interfaces\SessionInterface;
@@ -74,6 +78,7 @@ class TournamentController extends Controller
         private readonly UnifiedGamesSwitch $unified,
         private readonly MatchGames         $matchGames,
         private readonly GameViews          $gameViews,
+        private readonly CommandBus         $commandBus,
     ) {
         $this->logger = Telemetry::logger(LOG_DIR . 'controllers/', 'tournament');
     }
@@ -316,16 +321,21 @@ class TournamentController extends Controller
         }
 
         try {
-            $result = $this->tournamentProvider->pairImportedGame(
-                $tournament,
-                $code,
-                (int)$targetGame,
-                is_array($request->getPost('team_map')) ? $request->getPost('team_map') : [],
-                is_array($request->getPost('score')) ? $request->getPost('score') : [],
-                is_array($request->getPost('position')) ? $request->getPost('position') : [],
-                is_array($request->getPost('player_map')) ? $request->getPost('player_map') : [],
-                $request->getPost('overwrite') !== null,
-            );
+            $teamMap = is_array($request->getPost('team_map')) ? $request->getPost('team_map') : [];
+            $scores = is_array($request->getPost('score')) ? $request->getPost('score') : [];
+            $positions = is_array($request->getPost('position')) ? $request->getPost('position') : [];
+            $playerMap = is_array($request->getPost('player_map')) ? $request->getPost('player_map') : [];
+            $overwrite = $request->getPost('overwrite') !== null;
+            if ($this->unified->enabled) {
+                $edit = $this->commandBus->dispatch(new PairStoredMatchCommand((int) $tournament->id, $code, (int) $targetGame, $teamMap, $scores, $positions, $playerMap, $overwrite));
+                if ( ! $edit->success) {
+                    throw new RuntimeException($edit->message);
+                }
+                /** @var array{teams:int,players:int} $result */
+                $result = $edit->values;
+            } else {
+                $result = $this->tournamentProvider->pairImportedGame($tournament, $code, (int) $targetGame, $teamMap, $scores, $positions, $playerMap, $overwrite);
+            }
             $request->passNotices[] = [
                 'type' => 'success',
                 'content' => lang(
@@ -1084,6 +1094,11 @@ class TournamentController extends Controller
         /** @var array<int,int> $bonus */
         $bonus = $request->getPost('bonus', []);
 
+        if ($this->unified->enabled) {
+            $edit = $this->commandBus->dispatch(new SetMatchBonusCommand((int) $game->id, $bonus));
+            return $edit->success ? $this->respond(['success' => true]) : $this->respond(['error' => $edit->message], 400);
+        }
+
         $results = $game->game;
         if ( ! isset($results)) {
             return $this->respond(['error' => 'Game is not finished yet.'], 400);
@@ -1141,6 +1156,10 @@ class TournamentController extends Controller
     }
 
     public function resetGame(Tournament $tournament, Game $game): ResponseInterface {
+        if ($this->unified->enabled) {
+            $edit = $this->commandBus->dispatch(new ResetMatchCommand((int) $game->id));
+            return $edit->success ? $this->respond($edit->values) : $this->respond(['error' => $edit->message], 400);
+        }
         $results = $game->game;
         if ( ! isset($results)) {
             return $this->respond(['status' => 'No results']);

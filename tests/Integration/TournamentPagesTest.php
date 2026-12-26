@@ -282,9 +282,6 @@ final class TournamentPagesTest extends TestCase
                     ? self::$cup['teams'][(int) $team] ?? $team
                     : self::$cup['slots'][(int) $team] ?? $team;
             }
-            if ($element->getAttribute('type') === 'hidden' && $name === 'tournament_game') {
-                $value = (string) (array_flip(self::$cup['matches'])[(int) $value] ?? $value);
-            }
             if (preg_match('/^points\[(\d+)]$/', $name, $match) === 1) {
                 $name = 'points[' . (self::$cup['teams'][(int) $match[1]] ?? $match[1]) . ']';
             }

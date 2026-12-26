@@ -108,11 +108,11 @@ class DbInstall implements InstallInterface
                 if (class_exists($tableName)) {
                     $tableName = static::getTableNameFromClass($tableName);
                     if ($tableName === null) {
-                        self::printDebug('Table name from class ' . $tableName . ' cannot be found - skipping');
+                        self::printDebug('Table name from class ' . $tableName . ' cannot be found - skipping', $output);
                         continue;
                     }
                 } else {
-                    self::printDebug('Class ' . $tableName . ' does not exist - using table name as is');
+                    self::printDebug('Class ' . $tableName . ' does not exist - using table name as is', $output);
                 }
                 self::printDebug('Creating table ' . $tableName, $output);
                 $definition = $info->definition;

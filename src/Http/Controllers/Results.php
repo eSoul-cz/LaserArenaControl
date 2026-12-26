@@ -144,8 +144,6 @@ class Results extends Controller
     }
 
     /**
-     * @param  non-empty-string  $template
-     *
      * @throws Throwable
      * @throws DirectoryCreationException
      * @throws ModelNotFoundException
@@ -156,11 +154,16 @@ class Results extends Controller
         Request $request,
         string  $code = '',
         int     $copies = 1,
-        string  $template = 'default',
+        string  $template = '',
         ?int    $style = null,
     ): ResponseInterface {
+        // The router gives an empty value or 0 for the parts an address leaves out, not the defaults declared here
         $copies = max(1, $copies);
-        $style ??= PrintStyle::getActiveStyleId();
+        $style = $style ?: PrintStyle::getActiveStyleId();
+        if ($template === '') {
+            /** @var string $template */
+            $template = Info::get('default_print_template', 'default');
+        }
         $cache = ! ($request->getGet('nocache', 0));
         //$colorless = ($request->params['type'] ?? 'color') === 'colorless';
 
@@ -168,6 +171,9 @@ class Results extends Controller
 
         if ($game === null) {
             return $this->respond('Game not found', 404);
+        }
+        if (PrintTemplate::getBySlug($template) === null) {
+            return $this->respond('Print template not found', 404);
         }
 
         if ( ! ($request->getGet('html', 0))) {

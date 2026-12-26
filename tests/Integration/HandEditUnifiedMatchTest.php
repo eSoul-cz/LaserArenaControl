@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use DateTimeImmutable;
+use Lsr\Db\DB;
+use Lsr\Orm\ModelRepository;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\HandEdits\EditsStoredGames;
+use Tests\Support\InProcessClient;
+
+/**
+ * The hand edits of a tournament match with the switch to the unified game tables on: pairing a game by hand, bonus
+ * points, a change of the mode of its game, and taking the result back to play the match again.
+ */
+final class HandEditUnifiedMatchTest extends TestCase
+{
+    use EditsStoredGames;
+
+    private int $tournament = 0;
+
+    private int $match = 0;
+
+    /** @var array<int,int> Tournament team by colour of the game's team */
+    private array $teams = [];
+
+    /** @var array<int,int> Slot of the match by colour */
+    private array $slots = [];
+
+    private int $player = 0;
+
+    protected function tearDown(): void {
+        if ($this->tournament !== 0) {
+            DB::delete('tournament_game_teams', ['[id_game] = %i', $this->match]);
+            foreach (['tournament_games', 'tournament_players', 'tournament_teams', 'tournaments'] as $table) {
+                DB::delete($table, ['[id_tournament] = %i', $this->tournament]);
+            }
+            $this->tournament = 0;
+        }
+        $this->tearDownHandEdits();
+    }
+
+    #[Test]
+    public function a_paired_game_gives_the_match_its_result_and_the_teams_their_bonus_and_mode(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        self::assertSame(302, $this->pair());
+
+        self::assertSame([[1 => 31350, 2 => 6250], [1 => 1, 2 => 2]], [$this->slot('score'), $this->slot('position')]);
+        self::assertSame([1 => 3, 2 => 0], $this->slot('points'));
+        self::assertSame([1 => 3, 2 => 0], $this->points());
+        self::assertSame($this->player, (int) DB::select('game_players', '[tournament_player_id]')->where('[game_id] = %i AND [vest] = 1', $this->row('game')->id)->fetchSingle(false));
+        self::assertFalse($this->state('game')['sync']);
+        $this->markSent('game');
+        $this->cachePrint('game');
+
+        // Bonus points turn the match
+        [$status, $answer] = $this->web('play/' . $this->match . '/bonus', ['bonus' => [$this->teams[2] => 30000]]);
+        self::assertSame([200, ['success' => true]], [$status, $answer]);
+        self::assertSame([1 => 31350, 2 => 36250], $this->slot('score'));
+        self::assertSame([1 => 2, 2 => 1], $this->slot('position'));
+        self::assertSame([1 => 0, 2 => 3], $this->points());
+        self::assertFalse($this->state('game')['sync']);
+        self::assertSame(0, $this->cachedPrints());
+
+        // The survival bonus of another mode counts for the match, on top of the bonus points
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL])[0]);
+        self::assertSame([1 => 35350, 2 => 43250], $this->slot('score'));
+        self::assertSame([1 => 0, 2 => 3], $this->points());
+    }
+
+    #[Test]
+    public function the_game_of_a_match_is_refused_a_solo_mode(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        $before = $this->state('game');
+
+        [$status, $answer] = $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH]);
+
+        self::assertSame(
+            [400, 'A tournament match is played in teams, it cannot be changed to a solo mode.'],
+            [$status, $answer['title']],
+        );
+        self::assertSame($before, $this->state('game'));
+        self::assertSame([1 => 3, 2 => 0], $this->points());
+    }
+
+    #[Test]
+    public function a_reset_match_and_its_game_forget_each_other(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        $this->markSent('game');
+
+        [$status, $answer] = $this->web('play/' . $this->match . '/reset', []);
+
+        self::assertSame([200, ['status' => 'ok']], [$status, $answer]);
+        self::assertSame([1 => null, 2 => null], $this->slot('score'));
+        self::assertSame([1 => 0, 2 => 0], $this->points());
+        self::assertNull(DB::select('tournament_games', '[code]')->where('[id_game] = %i', $this->match)->fetchSingle(false));
+        $game = $this->row('game')->id;
+        self::assertSame(0, (int) DB::select('game_teams', 'COUNT([tournament_team_id])')->where('[game_id] = %i', $game)->fetchSingle(false));
+        self::assertSame(0, (int) DB::select('game_players', 'COUNT([tournament_player_id])')->where('[game_id] = %i', $game)->fetchSingle(false));
+        self::assertFalse($this->state('game')['sync']);
+        self::assertSame([200, ['status' => 'No results']], $this->web('play/' . $this->match . '/reset', []));
+    }
+
+    private function addMatch(): void {
+        DB::insert('tournaments', ['name' => 'Hand edit', 'format' => 'TEAM', 'start' => new DateTimeImmutable()]);
+        $this->tournament = (int) DB::getInsertId();
+        DB::insert('tournament_games', ['id_tournament' => $this->tournament, 'start' => new DateTimeImmutable()]);
+        $this->match = (int) DB::getInsertId();
+        foreach ([1, 2] as $color) {
+            DB::insert('tournament_teams', ['id_tournament' => $this->tournament, 'name' => 'Team ' . $color, 'points' => 0]);
+            $this->teams[$color] = (int) DB::getInsertId();
+            DB::insert('tournament_game_teams', ['id_game' => $this->match, 'key' => $color, 'id_team' => $this->teams[$color]]);
+            $this->slots[$color] = (int) DB::getInsertId();
+        }
+        DB::insert('tournament_players', ['id_tournament' => $this->tournament, 'id_team' => $this->teams[1], 'nickname' => 'One']);
+        $this->player = (int) DB::getInsertId();
+        ModelRepository::clearInstances();
+    }
+
+    /** Pairs the game with the match as the operations page of the tournament does */
+    private function pair(): int {
+        $game = $this->row('game')->id;
+        $teams = [];
+        foreach (DB::select('game_teams', '[id], [color]')->where('[game_id] = %i', $game)->fetchPairs('id', 'color', false) as $team => $color) {
+            $teams[$team] = $this->slots[$color];
+        }
+        $player = (int) DB::select('game_players', '[id]')->where('[game_id] = %i AND [vest] = 1', $game)->fetchSingle(false);
+        [$status] = $this->web('ops/pair', [
+            'result_code'     => $this->world()->code('game'),
+            'tournament_game' => $this->match,
+            'team_map'        => $teams,
+            'player_map'      => [$player => $this->player],
+        ]);
+
+        return $status;
+    }
+
+    /**
+     * @param array<string,mixed> $body
+     *
+     * @return array{int, array<array-key,mixed>|null}
+     */
+    private function web(string $path, array $body): array {
+        ModelRepository::clearInstances();
+        $response = InProcessClient::send('POST', '/tournament/' . $this->tournament . '/' . $path, json_encode($body, JSON_THROW_ON_ERROR));
+        ModelRepository::clearInstances();
+        // The save of a match prints what it saves (App\Competition\Models\Game::saveTeams())
+        $json = json_decode((string) $response->getBody(), true);
+
+        return [$response->getStatusCode(), is_array($json) ? $json : null];
+    }
+
+    /** @return array<int,int|null> A column of the slots of the match, by colour */
+    private function slot(string $column): array {
+        $values = [];
+        foreach ($this->slots as $color => $slot) {
+            $value = DB::select('tournament_game_teams', '%n', $column)->where('[id_game_team] = %i', $slot)->fetchSingle(false);
+            $values[$color] = $value === null ? null : (int) $value;
+        }
+
+        return $values;
+    }
+
+    /** @return array<int,int> Points of the tournament teams, by colour */
+    private function points(): array {
+        return array_map(
+            static fn (int $team): int => (int) DB::select('tournament_teams', '[points]')->where('[id_team] = %i', $team)->fetchSingle(false),
+            $this->teams,
+        );
+    }
+}

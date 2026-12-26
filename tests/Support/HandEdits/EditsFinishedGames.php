@@ -9,6 +9,8 @@ use App\CQRS\AsyncCommandBus;
 use App\CQRS\CommandHandlers\AssignGameModeCommandHandler;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\CommandHandlers\SetGameGroupCommandHandler;
+use App\Game\Application\UnifiedGamesSwitch;
+use App\Game\Application\View\GameViews;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\GameModes\AbstractMode;
 use App\Http\Controllers\Api\GameHelpers;
@@ -25,12 +27,15 @@ use App\Services\ResultFileImportFinalizer;
 use App\Services\ResultPrintService;
 use App\Tasks\HandleCommandTask;
 use App\Tasks\Payloads\HandleCommandPayload;
+use DateTimeImmutable;
+use Lsr\Caching\Cache;
 use Lsr\Core\Config;
 use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
 use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
 use Lsr\Roadrunner\Tasks\TaskProducer;
+use Nette\DI\Container;
 use ReflectionProperty;
 use Tests\Support\DisposableDatabase;
 use Tests\Support\InProcessClient;
@@ -102,7 +107,7 @@ trait EditsFinishedGames
     protected function setUp(): void {
         parent::setUp();
         $this->requireDisposableDatabase();
-        if (PageWorld::hasGames()) {
+        if (PageWorld::hasGames() || DB::query('SELECT 1 FROM [games] LIMIT 1')->fetch(false) !== null) {
             self::markTestSkipped('The hand edit tests need a database without games.');
         }
         $this->tasks = new RecordingTaskProducer(App::getContainer()->getByType(TaskSerializerInterface::class));
@@ -110,6 +115,9 @@ trait EditsFinishedGames
         $this->replace(TaskProducer::class, $this->tasks);
         $this->replace(MercureHub::class, $this->hub);
         $this->forgetUsers();
+        if ($this->switched()) {
+            $this->turnSwitch(true);
+        }
         $this->addEvo6();
     }
 
@@ -134,6 +142,10 @@ trait EditsFinishedGames
             $this->config = null;
         }
         DB::delete(OutboxRepository::TABLE, ['1 = 1']);
+        if ($this->switched()) {
+            // Teams, players, hits and mode numbers cascade
+            DB::delete('games', ['1 = 1']);
+        }
         $this->world?->destroy();
         $this->world = null;
         if ($this->modes !== []) {
@@ -153,7 +165,35 @@ trait EditsFinishedGames
         }
         $this->replaced = [];
         $this->forgetUsers();
+        if ($this->switched()) {
+            $this->turnSwitch(false);
+        }
         parent::tearDown();
+    }
+
+    /** Whether the test runs with the switch to the unified game tables on */
+    protected function switched(): bool {
+        return false;
+    }
+
+    /**
+     * Turns the switch. Every service of the application that was made is made again, so that each reads it.
+     */
+    private function turnSwitch(bool $on): void {
+        $container = App::getContainer();
+        /** @var array<string, object> $instances */
+        $instances = new ReflectionProperty(Container::class, 'instances')->getValue($container);
+        foreach ($instances as $name => $service) {
+            if (str_starts_with($service::class, 'App\\')) {
+                $container->removeService($name);
+            }
+        }
+        $switch = $container->findByType(UnifiedGamesSwitch::class)[0];
+        if ($container->isCreated($switch)) {
+            $container->removeService($switch);
+        }
+        $container->addService($switch, new UnifiedGamesSwitch($on));
+        ModelRepository::clearInstances();
     }
 
     /**
@@ -229,6 +269,12 @@ trait EditsFinishedGames
     }
 
     private function markSent(string $name): void {
+        if ($this->switched()) {
+            DB::update('games', ['synced_at' => new DateTimeImmutable()], ['[code] = %s', $this->world()->code($name)]);
+            DB::delete(OutboxRepository::TABLE, ['1 = 1']);
+            App::getServiceByType(Cache::class)?->clean([Cache::All => true]);
+            return;
+        }
         $game = $this->world()->game($name);
         DB::update($game::TABLE, ['sync' => 1], ['[code] = %s', $game->code]);
         $game->clearCache();
@@ -399,7 +445,11 @@ trait EditsFinishedGames
      */
     private function cachePrint(string $name): void {
         $print = App::getServiceByType(ResultPrintService::class);
-        $html = $print->getHtmlFilePath($this->world()->game($name), 1, 'graphical');
+        $game = $this->switched()
+            ? App::getServiceByType(GameViews::class)?->byCode($this->world()->code($name))
+            : $this->world()->game($name);
+        self::assertNotNull($game);
+        $html = $print->getHtmlFilePath($game, 1, 'graphical');
         foreach ([$html, substr($html, 0, -4) . 'pdf'] as $file) {
             file_put_contents($file, 'printed before the edit');
             $this->printFiles[] = $file;

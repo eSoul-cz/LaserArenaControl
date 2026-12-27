@@ -26,6 +26,7 @@ final readonly class GameFilter
      * @param bool|null $synced Whether the game was sent to LaserLiga
      * @param bool|null $inTournament Whether a tournament match points to the game
      * @param bool $orWithoutMode With $rankable: take the games without a legacy mode too
+     * @param bool $withoutModeNumber Only the games no legacy mode number is stored of
      */
     public function __construct(
         public ?array             $systems = null,
@@ -43,6 +44,7 @@ final readonly class GameFilter
         /** Only the games that a match of this tournament points to */
         public ?int               $tournamentId = null,
         public ?array             $groupIds = null,
+        public bool               $withoutModeNumber = false,
     ) {
     }
 }

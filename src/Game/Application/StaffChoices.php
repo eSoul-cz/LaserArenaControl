@@ -4,53 +4,68 @@ declare(strict_types=1);
 
 namespace App\Game\Application;
 
+use App\Competition\Models\Game as TournamentGame;
+use App\Competition\Models\Player as TournamentPlayer;
+use App\Competition\Models\Team as TournamentTeam;
+use App\Game\Application\Edit\HandModes;
+use App\Game\Application\Edit\HandResults;
+use App\Game\Application\Edit\OriginalState;
 use App\Game\Application\Query\StoredGame;
 use App\GameModels\Factory\GameModeFactory;
+use App\GameModels\Game\GameModes\AbstractMode;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\GameModels\Game\Lasermaxx\Player as LaserMaxxPlayer;
 use App\GameModels\Game\Lasermaxx\Team as LaserMaxxTeam;
 use App\Models\GameGroup;
-use Lsr\Lg\Results\Enums\GameModeType;
 use Lsr\LgDomain\Game\Game;
+use Lsr\LgDomain\Game\Player;
+use Lsr\LgDomain\Game\System;
+use Lsr\LgDomain\Game\Team;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
-use Lsr\Orm\Model;
 
 /**
  * What the staff may have changed of a stored game stays when its result file is written again: the mode (its legacy
- * number, title, type and catalogue code, with the teams a change to a solo mode left) and the group, also a group the
- * game was taken out of. The file sets them only for a game that is not stored yet; it renews the results and the hits,
- * with the scores of the mode that is set. This is the one place of that rule.
+ * number, title, type and catalogue code, with the teams a change to a solo mode left), the group, also a group the
+ * game was taken out of, and the tournament match with its teams, players and bonus points, also one taken back. The
+ * file sets them only for a game that is not stored yet; it renews the results and the hits, with the scores of the
+ * mode that is set, counted as a change of mode by hand counts them. This is the one place of that rule.
  */
-final class StaffChoices
+final readonly class StaffChoices
 {
+    public function __construct(
+        private ParsedScores $scores,
+        private HandModes    $modes,
+    ) {
+    }
+
     /**
-     * Before the game is mapped to the domain: the mode, title, type, teams and group of the stored game replace the
-     * ones of the file.
+     * Before the game is mapped to the domain: what the staff set of the stored game replaces what the file says.
      *
-     * @param LaserMaxxGame<*, *> $parsed
+     * @param LaserMaxxGame<*, *> $parsed A game with its code
      */
-    public static function keep(LaserMaxxGame $parsed, StoredGame $stored): void {
+    public function keep(LaserMaxxGame $parsed, StoredGame $stored): void {
         $game = $stored->game;
-        $fileMode = $parsed->mode?->id;
-        if ($stored->modeNumber !== null) {
-            $parsed->mode = GameModeFactory::getById($stored->modeNumber, ['system' => $parsed::SYSTEM]) ?? $parsed->mode;
-        }
-        if ($game->modeName !== null) {
-            $parsed->modeName = $game->modeName;
-        }
-        if ($parsed->gameType->value !== $game->type->value) {
-            $parsed->gameType = GameModeType::from($game->type->value);
+        $this->keepMatch($parsed, $game);
+        $fileMode = $parsed->mode instanceof AbstractMode ? $parsed->mode : null;
+        $mode = $stored->modeNumber === null
+            ? $fileMode
+            : GameModeFactory::getById($stored->modeNumber, ['system' => $parsed::SYSTEM]) ?? $fileMode;
+        $to = null;
+        $colors = [];
+        if ($mode !== null && ($mode->id !== $fileMode?->id || $parsed->gameType->value !== $game->type->value)) {
             foreach ($parsed->players->getAll() as $player) {
                 assert($player instanceof LaserMaxxPlayer);
-                $color = $game->player((int) $player->vest)?->team?->color;
-                $team = $color === null ? null : $parsed->teams->get($color);
-                if ($team instanceof LaserMaxxTeam) {
-                    $player->team = $team;
-                }
+                $vest = (int) $player->vest;
+                $colors[$vest] = $game->player($vest)?->team->color ?? $player->team?->color;
             }
+            $to = $this->modes->of($mode, System::from($parsed::SYSTEM))->withType($game->type);
         }
-        if ($parsed->mode?->id !== $fileMode) {
-            self::recalculate($parsed);
+        if ($to !== null || array_any($game->teams(), static fn (Team $team): bool => $team->bonus !== null) || HandResults::places($game) !== []) {
+            $this->scores->keep($parsed, $game, $fileMode, $to, $colors);
+        }
+        $parsed->mode = $mode;
+        if ($game->modeName !== null) {
+            $parsed->modeName = $game->modeName;
         }
         try {
             $parsed->group = $game->groupId === null ? null : GameGroup::get($game->groupId);
@@ -60,50 +75,40 @@ final class StaffChoices
     }
 
     /**
-     * The file's scores are those of its own mode: give the game the ones of the stored mode, as a change of mode by
-     * hand does ({@see Game::recalculateScores()} of the legacy model).
-     *
-     * A parsed game is not one read from the database, which that relies on: its teams do not list their players, and a
-     * sorted list the parser's rules have made keeps the order of the file's scores.
-     *
-     * @param LaserMaxxGame<*, *> $parsed
+     * The mapped game keeps the catalogue mode it has: it may not be what the mapping gives its title today. Of the
+     * players the file lost it keeps what they had before a change of mode, too.
      */
-    private static function recalculate(LaserMaxxGame $parsed): void {
-        $mode = $parsed->getMode();
-        if ($mode === null) {
-            return;
-        }
-        foreach ($parsed->players->getAll() as $player) {
-            assert($player instanceof LaserMaxxPlayer);
-            // Not addPlayer(): it takes stored players only.
-            $player->team?->players->set($player, (int) $player->vest);
-        }
-        foreach ($parsed->teams->getAll() as $team) {
-            assert($team instanceof LaserMaxxTeam);
-            $team->playerCount = $team->players->count();
-        }
-        $parsed->dropScoreBonus();
-        $mode->recalculateScores($parsed);
-        // sort() reorders the collection it is called on: on copies, the lists keep their keys.
-        $players = clone $parsed->players;
-        $players->sort(static fn (Model $a, Model $b): int => self::score($b) <=> self::score($a));
-        $parsed->playersSorted = $players;
-        $teams = clone $parsed->teams;
-        $teams->sort(static fn (Model $a, Model $b): int => self::score($b) <=> self::score($a));
-        $parsed->teamsSorted = $teams;
-        $parsed->reorder();
-    }
-
-    private static function score(Model $model): int {
-        assert($model instanceof LaserMaxxPlayer || $model instanceof LaserMaxxTeam);
-
-        return $model->score;
+    public static function keepOnGame(Game $game, StoredGame $stored): void {
+        $game->modeCode = $stored->game->modeCode;
+        $vests = array_map(static fn (Player $player): int => $player->vest, $game->players());
+        OriginalState::keepLost($stored->game, $game, $vests);
     }
 
     /**
-     * The mapped game keeps the catalogue mode it has: it may not be what the mapping gives its title today.
+     * The tournament match of the game with its teams and players, and what the staff typed for it.
+     *
+     * @param LaserMaxxGame<*, *> $parsed
      */
-    public static function keepCatalogueMode(Game $game, StoredGame $stored): void {
-        $game->modeCode = $stored->game->modeCode;
+    private function keepMatch(LaserMaxxGame $parsed, Game $stored): void {
+        foreach ($parsed->teams->getAll() as $team) {
+            assert($team instanceof LaserMaxxTeam);
+            $kept = $stored->team((int) $team->color);
+            if ($kept !== null) {
+                $team->tournamentTeam = $kept->tournamentTeamId === null ? null : TournamentTeam::get($kept->tournamentTeamId);
+            }
+        }
+        foreach ($parsed->players->getAll() as $player) {
+            assert($player instanceof LaserMaxxPlayer);
+            $kept = $stored->player((int) $player->vest);
+            if ($kept !== null) {
+                $player->tournamentPlayer = $kept->tournamentPlayerId === null ? null : TournamentPlayer::get($kept->tournamentPlayerId);
+            }
+        }
+        $parsed->tournamentGame = TournamentGame::query()->where('[code] = %s', $parsed->code)->first(false);
+        $hand = OriginalState::legacy($stored)['hand'] ?? null;
+        if (is_array($hand)) {
+            $legacy = $parsed->getMeta()['legacy'] ?? [];
+            $parsed->setMetaValue('legacy', ['hand' => $hand] + (is_array($legacy) ? $legacy : []));
+        }
     }
 }

@@ -11,12 +11,15 @@ use App\Core\Info;
 use App\Exceptions\InsufficientRegressionDataException;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
+use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\RegressionData;
 use App\Game\Application\SwitchedRegressionStatCalculator;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Tools\Lasermaxx\RegressionStatCalculator;
+use DateTimeImmutable;
 use Lsr\Core\App;
+use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Lg\Results\Enums\GameModeType;
 use Lsr\LgDomain\Game\System;
@@ -114,17 +117,22 @@ final class RegressionModelsTest extends TestCase
     }
 
     #[Test]
-    public function the_skills_are_not_recalculated_with_the_switch_on(): void {
-        $queries = 0;
-        DB::getConnection()->connection->onEvent[] = static function () use (&$queries): void {
-            $queries++;
-        };
+    public function the_command_recalculates_the_skills_of_stored_games_with_the_switch_on(): void {
+        $games = App::getServiceByType(GameIndex::class);
+        $commands = App::getServiceByType(CommandBus::class);
+        self::assertNotNull($games);
+        self::assertNotNull($commands);
+        DB::update('game_players', ['skill' => 1], ['1 = 1']);
+        DB::update('games', ['synced_at' => new DateTimeImmutable()], ['1 = 1']);
 
-        $command = new CommandTester(new RecalculateSkillsGameCommand(new UnifiedGamesSwitch(true)));
+        $command = new CommandTester(new RecalculateSkillsGameCommand(new UnifiedGamesSwitch(true), $games, $commands));
 
-        self::assertSame(1, $command->execute([]));
-        self::assertStringContainsString('cannot be recalculated with LAC_UNIFIED_GAMES on', $command->getDisplay());
-        self::assertSame(0, $queries);
+        self::assertSame(0, $command->execute(['limit' => 3]));
+        self::assertSame(3, substr_count($command->getDisplay(), 'Calculating game '));
+        $changed = DB::select('game_players', 'COUNT(DISTINCT [game_id])')->where('[skill] <> 1')->fetchSingle(false);
+        // The changed games, and they alone, are to be sent again
+        $unsent = DB::select('games', 'COUNT(*)')->where('[synced_at] IS NULL')->fetchSingle(false);
+        self::assertSame([3, 3], [(int) $changed, (int) $unsent]);
     }
 
     private function calculator(bool $unified): SwitchedRegressionStatCalculator {

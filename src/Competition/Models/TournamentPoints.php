@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Competition\Models;
 
+use App\Game\Domain\Scoring\MatchOutcome;
 use Dibi\Row;
 use JsonException;
 use Lsr\Orm\Interfaces\InsertExtendInterface;
@@ -24,6 +25,16 @@ class TournamentPoints implements InsertExtendInterface
         public int $third = 1,
         public array $other = [],
     ) {
+    }
+
+    public function for(MatchOutcome $outcome): int {
+        return match ($outcome) {
+            MatchOutcome::Win    => $this->win,
+            MatchOutcome::Second => $this->second,
+            MatchOutcome::Third  => $this->third,
+            MatchOutcome::Loss   => $this->loss,
+            MatchOutcome::Draw   => $this->draw,
+        };
     }
 
     /**

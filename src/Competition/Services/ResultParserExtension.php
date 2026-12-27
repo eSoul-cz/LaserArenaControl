@@ -9,6 +9,7 @@ use App\Competition\Models\GameTeam;
 use App\Competition\Models\Player as TournamentPlayer;
 use App\Competition\Models\Tournament;
 use App\Core\Telemetry\Telemetry;
+use App\Game\Domain\Scoring\MatchOutcomes;
 use Lsr\Lg\Results\AbstractResultsParser;
 use Lsr\Lg\Results\Interface\Models\GameInterface;
 use Lsr\Lg\Results\Interface\ResultParserExtensionInterface;
@@ -34,7 +35,7 @@ class ResultParserExtension implements ResultParserExtensionInterface
                 $group->clearCache();
                 $game->tournamentGame = TournamentGame::get((int)$meta['tournament_game']);
 
-                /** @var Team $win */
+                /** @var Team|null $win */
                 $win = $game->mode?->getWin($game);
 
                 /** @var GameTeam[] $positions */
@@ -56,49 +57,20 @@ class ResultParserExtension implements ResultParserExtensionInterface
                 }
 
                 ksort($positions);
+                $teams = [];
+                $winner = null;
                 foreach ($positions as $position => $gameTeam) {
-                    switch ($tournament->teamsInGame) {
-                        case 4:
-                            if (
-                                $position > 1
-                                && isset($positions[$position - 1])
-                                && $positions[$position - 1]->score === $gameTeam->score
-                            ) {
-                                $position--;
-                            }
-                            $gameTeam->points = match ($position) {
-                                1       => $tournament->points->win,
-                                2       => $tournament->points->second,
-                                3       => $tournament->points->third,
-                                4       => $tournament->points->loss,
-                                default => $tournament->points->draw,
-                            };
-                            break;
-                        case 3:
-                            if (
-                                $position > 1
-                                && isset($positions[$position - 1])
-                                && $positions[$position - 1]->score === $gameTeam->score
-                            ) {
-                                $position--;
-                            }
-                            $gameTeam->points = match ($position) {
-                                1       => $tournament->points->win,
-                                2       => $tournament->points->second,
-                                3       => $tournament->points->loss,
-                                default => $tournament->points->draw,
-                            };
-                            break;
-                        default:
-                            if ( ! isset($win)) {
-                                $gameTeam->points = $tournament->points->draw;
-                            } elseif ($win->color === $gameTeam->color) {
-                                $gameTeam->points = $tournament->points->win;
-                            } else {
-                                $gameTeam->points = $tournament->points->loss;
-                            }
-                            break;
+                    $id = (int) $gameTeam->id;
+                    $teams[$id] = ['position' => $position, 'score' => (int) $gameTeam->score];
+                    if ($win !== null && $win->color === $gameTeam->color) {
+                        $winner = $id;
                     }
+                }
+                // A winner that is no team of the match leaves every team of it beaten
+                $winner ??= $win === null ? null : 0;
+                $outcomes = MatchOutcomes::of($tournament->teamsInGame, $teams, $winner);
+                foreach ($positions as $gameTeam) {
+                    $gameTeam->points = $tournament->points->for($outcomes[(int) $gameTeam->id]);
                 }
 
                 foreach ($game->players as $player) {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Game\Application;
 
+use App\Competition\Models\Game as TournamentGame;
+use App\Competition\Services\StoredMatchResults;
 use App\Core\Extensions\GameDataExtensionInterface;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameReader;
@@ -15,9 +17,7 @@ use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\GameModels\Game\Player as LegacyPlayer;
 use App\GameModels\Game\Team as LegacyTeam;
 use App\Models\GameGroup;
-use App\Services\GameSaver;
 use DateTimeImmutable;
-use InvalidArgumentException;
 use Lsr\Caching\Cache;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\DibiGameRepository;
@@ -57,9 +57,6 @@ use Throwable;
  */
 class UnifiedImport
 {
-    /** Appended to the name of the database: the names of such locks are the server's */
-    private const string LOCK = ':unified-game-import';
-
     private ?LegacyModeMapping $mapping = null;
 
     public function __construct(
@@ -72,8 +69,11 @@ class UnifiedImport
         private readonly Connection         $db,
         private readonly Cache              $cache,
         private readonly LoggerInterface    $logger,
+        private readonly StaffChoices       $choices,
+        private readonly ParsedScores       $scores,
+        private readonly StoredMatchResults $matches,
         private readonly string             $mappingFile = '',
-        /** Well under the time an import of one file may take, so that it gives up before it has written anything */
+        /** Seconds to wait for the other write of a game, see {@see GameWriteLock} */
         private readonly int                $lockWaitSeconds = 20,
     ) {
     }
@@ -85,16 +85,13 @@ class UnifiedImport
      * @throws Throwable When nothing of the game was stored
      */
     public function store(LaserMaxxGame $parsed): void {
-        // A lock of the database connection: a process that dies while it holds it leaves nothing behind.
-        $locked = $this->db->query('SELECT GET_LOCK(CONCAT(DATABASE(), %s), %i)', self::LOCK, $this->lockWaitSeconds)->fetchSingle();
-        if ((int) $locked !== 1) {
-            throw new RuntimeException('Another import holds the games; this one was not stored.');
-        }
         $id = null;
+        $match = null;
         try {
-            $id = GameSaver::whole(fn (): int => $this->write($parsed));
+            $id = new GameWriteLock($this->db, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
+                return $this->write($parsed, $match);
+            });
         } finally {
-            $this->db->query('SELECT RELEASE_LOCK(CONCAT(DATABASE(), %s))', self::LOCK);
             // A process that read the game while the transaction was open may have cached the old one.
             $parsed->clearCache();
             $tags = [...GameIndex::CACHE_TAGS, 'games/' . $parsed::SYSTEM];
@@ -102,16 +99,21 @@ class UnifiedImport
                 $tags[] = 'games/' . $parsed::SYSTEM . '/' . $id;
             }
             $this->cache->clean([NetteCache::Tags => $tags]);
+            if ($match !== null) {
+                $this->matches->forget($match);
+            }
         }
     }
 
     /**
      * @param LaserMaxxGame<*, *> $parsed
      *
+     * @param-out TournamentGame|null $match The match whose results changed with the game
+     *
      * @return int The id of the stored game
      * @throws Throwable
      */
-    private function write(LaserMaxxGame $parsed): int {
+    private function write(LaserMaxxGame $parsed, ?TournamentGame &$match): int {
         $stored = $this->storedGame($parsed);
         if ($stored === null) {
             if (empty($parsed->code)) {
@@ -124,7 +126,10 @@ class UnifiedImport
             }
         } else {
             $parsed->code = $stored->game->code;
-            StaffChoices::keep($parsed, $stored);
+        }
+        $bonus = $this->scores->arenaBonus($parsed);
+        if ($stored !== null) {
+            $this->choices->keep($parsed, $stored);
         }
 
         $snapshot = null;
@@ -136,7 +141,7 @@ class UnifiedImport
                 if ($stored === null) {
                     $snapshot = $this->assignMode($game, $parsed);
                 } else {
-                    StaffChoices::keepCatalogueMode($game, $stored);
+                    StaffChoices::keepOnGame($game, $stored);
                     $this->continueStored($game, $stored->game);
                 }
             },
@@ -150,6 +155,10 @@ class UnifiedImport
             $this->snapshots->save($id, $snapshot);
         }
         $this->saveExtensions($parsed);
+        if ($stored !== null || $bonus) {
+            // The match takes its results from the stored game: its bonus points, typed places and results
+            $match = $this->matches->update($game->code);
+        }
 
         return $id;
     }
@@ -210,19 +219,16 @@ class UnifiedImport
      * The mapping of the legacy modes (`LAC_MODE_MAPPING`); a file that cannot be read stops no import.
      */
     private function mapping(): LegacyModeMapping {
-        if ($this->mapping === null) {
-            try {
-                $this->mapping = $this->mappingFile === ''
-                    ? new NoLegacyModeMapping()
-                    : LegacyModeMappingFile::load($this->mappingFile);
-            } catch (InvalidArgumentException $e) {
-                $this->logger->warning('Games are imported without the mode mapping.', ['exception' => $e]);
-
-                return new NoLegacyModeMapping();
-            }
+        if ($this->mapping !== null) {
+            return $this->mapping;
+        }
+        $mapping = LegacyModeMappingFile::loadOrNone($this->mappingFile, $this->logger);
+        // A file that could not be read is tried again: a long-running worker must not keep the failure
+        if ($this->mappingFile === '' || ! $mapping instanceof NoLegacyModeMapping) {
+            $this->mapping = $mapping;
         }
 
-        return $this->mapping;
+        return $mapping;
     }
 
     /**

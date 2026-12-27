@@ -3,7 +3,7 @@
 {varType App\GameModels\Game\Game $game}
 {varType App\Gate\Settings\HiddenResultsStyle $hiddenStyle}
 {varType int $messageAfter}
-{varType App\Gate\Screens\Results\RedactedBoard|null $board}
+{varType App\Gate\Screens\Results\OpeningBoard|null $board}
 
 {var bool $includeTeams = $game->mode?->isTeam() && $game->mode?->settings?->partTeams}
 

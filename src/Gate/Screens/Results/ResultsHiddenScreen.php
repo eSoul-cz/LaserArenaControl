@@ -86,18 +86,18 @@ class ResultsHiddenScreen extends AbstractResultsScreen
     }
 
     /**
-     * The regular results screen of the game's mode, blacked out.
+     * The regular results screen of the game's mode, as it opens before anything is counted.
      *
      * @phpstan-ignore missingType.generics
      */
-    private function board(Game|GameView $game): RedactedBoard {
+    private function board(Game|GameView $game): OpeningBoard {
         $results = App::getService(ResultsScreen::getDiKey());
         assert($results instanceof ResultsScreen);
         $screen = $results->modeScreen($game);
         $screen->setSettings($this->getSettings())->setReloadTime(null)->setGame($game)->setParams($this->params);
         // Rendering a screen takes the order to reload the gate's page, which is meant for the page shown
         $reload = Info::get('gate_force_reload', false);
-        $board = RedactedBoard::of((string) $screen->run()->getBody());
+        $board = OpeningBoard::of((string) $screen->run()->getBody());
         if ($reload) {
             Info::set('gate_force_reload', true);
         }

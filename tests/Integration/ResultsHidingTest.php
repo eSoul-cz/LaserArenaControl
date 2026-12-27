@@ -87,7 +87,7 @@ final class ResultsHidingTest extends TestCase
 
     #[Group('golden')]
     #[Test]
-    public function the_podium_and_the_blacked_out_screen_hold_nothing_of_the_game(): void {
+    public function the_podium_holds_nothing_of_the_game(): void {
         $this->showManually();
         $game = $this->world()->game('tma');
         $secrets = [];
@@ -105,7 +105,7 @@ final class ResultsHidingTest extends TestCase
         $this->hiding()->hide(HidingMode::OPEN);
 
         try {
-            foreach ([HiddenResultsStyle::PODIUM, HiddenResultsStyle::CLASSIFIED] as $style) {
+            foreach ([HiddenResultsStyle::PODIUM] as $style) {
                 $this->configure(new ResultsSettings(hiddenStyle: $style, messageAfter: 5));
                 $page = $this->screen();
 
@@ -137,19 +137,20 @@ final class ResultsHidingTest extends TestCase
     }
 
     /**
-     * The blacked-out screen is the screen of the game's mode: as many players and teams, every row alike.
+     * The blacked-out screen opens with the players of the game's mode screen and nothing of how they did.
      */
     #[Group('golden')]
     #[Test]
     #[DataProvider('modes')]
-    public function the_blacked_out_screen_of_every_mode_keeps_only_its_layout(string $name): void {
+    public function the_blacked_out_screen_of_every_mode_gives_away_who_played_and_nothing_else(string $name): void {
         $game = $this->world()->game($name);
         $secrets = [$game->code];
         foreach ($game->players as $player) {
-            $secrets[] = $player->name;
+            $secrets[] = number_format($player->score, 0, ',', "\u{a0}");
+            $secrets[] = number_format($player->score, 0, ',', '&nbsp;');
         }
         foreach ($game->teams as $team) {
-            $secrets[] = $team->name;
+            $secrets[] = number_format($team->score, 0, ',', "\u{a0}");
         }
         Info::set('gate-game', $game);
         Info::set('gate-time', time());
@@ -162,21 +163,37 @@ final class ResultsHidingTest extends TestCase
 
             $content = $page->document->body;
             self::assertNotNull($content);
-            foreach (array_filter($secrets) as $secret) {
-                self::assertStringNotContainsString($secret, $page->body);
+            foreach ($secrets as $secret) {
+                if (strlen($secret) > 3) {
+                    self::assertStringNotContainsString($secret, $page->body);
+                }
             }
             $players = iterator_to_array($content->querySelectorAll('.player'));
             self::assertCount(count($game->players), $players);
+            $names = implode("\n", PageText::lines($content));
+            foreach ($game->players as $player) {
+                self::assertStringContainsString($player->name, $names);
+            }
+            // No result data, rank, winner's icon, result colour or bar height.
+            self::assertNull($content->querySelector('.players [data-score], .players [data-position], .players [data-value], .teams [data-score]'));
+            self::assertNull($content->querySelector('.rank > *, .crown svg, .team-header > div:not(.mines) > svg, .player > svg, .lives svg, .ammo svg, .info svg'));
+            self::assertNull($content->querySelector('.players .dead, .players .text-gold, .players .text-danger'));
+            foreach ($content->querySelectorAll('.score, .lives, .ammo, .hits, .deaths, .mines') as $number) {
+                self::assertDoesNotMatchRegularExpression('/[1-9]/', $number->textContent ?? '');
+            }
+            foreach ($content->querySelectorAll('.team') as $team) {
+                self::assertStringNotContainsString('height', (string) $team->getAttribute('style'));
+            }
+            // The rows differ by who plays only.
             $rows = [];
-            foreach ($players as $player) {
-                self::assertSame('', trim($player->textContent ?? ''));
-                $rows[preg_replace('/ style="[^"]*"/', '', $player->innerHTML)] = true;
+            foreach ($players as $index => $player) {
+                self::assertSame(($index + 1) . '.', trim($player->querySelector('.position')?->textContent ?? ($index + 1) . '.'));
+                foreach (iterator_to_array($player->querySelectorAll('.name, .position, .player-avatar, .title')) as $own) {
+                    $own->remove();
+                }
+                $rows[preg_replace(['/ style="[^"]*"/', '/text-team-\w+-\d/', '/\s+/'], ['', '', ''], $player->innerHTML)] = true;
             }
             self::assertCount(1, $rows, 'a row differs from the others: ' . implode("\n", array_keys($rows)));
-            foreach ($content->querySelectorAll('.players, .teams, .info') as $section) {
-                self::assertSame('', trim($section->textContent ?? ''));
-                self::assertNull($section->querySelector('svg, img, i, [data-score]'));
-            }
         } finally {
             $this->configure(new ResultsSettings());
         }

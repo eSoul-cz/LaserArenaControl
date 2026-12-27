@@ -11,6 +11,7 @@ export default class ResultsHiddenScreen implements GateScreen {
 	private removePreviousContent: () => void;
 	private animation: HiddenResultsAnimation | null = null;
 	private reveal: ReturnType<typeof setTimeout> | null = null;
+	private blackout: Blackout | null = null;
 
 	init(content: HTMLDivElement, removePreviousContent: () => void): void {
 		this.content = content;
@@ -33,6 +34,12 @@ export default class ResultsHiddenScreen implements GateScreen {
 			this.reveal = setTimeout(() => {
 				content.classList.add('revealed');
 			}, Number(overlay.dataset.after) * 1000);
+		}
+
+		if (/hidden-classified/.test(this.content.className)) {
+			const game = this.content.className.match(gameResultsExp)?.[1] ?? '';
+			this.blackout = new Blackout(this.content, game);
+			this.blackout.start();
 		}
 
 		if (this.content.querySelector('.player') && /hidden-(reveal|message)/.test(this.content.className)) {
@@ -74,10 +81,140 @@ export default class ResultsHiddenScreen implements GateScreen {
 
 	private stop(): void {
 		this.animation?.stop();
+		this.blackout?.stop();
 		if (this.reveal !== null) {
 			clearTimeout(this.reveal);
 			this.reveal = null;
 		}
+	}
+}
+
+/** The game whose opening this gate has played, so that a reload of the page does not play it again. */
+const OPENED_KEY = 'lac-hidden-opened';
+/** When the counting of the regular results would start. */
+const DRAW_AFTER = 1300;
+const ROW_STEP = 70;
+const DRAW_TIME = 180;
+
+/**
+ * The opening of the blacked-out screen: the players come in as on the results, black boxes are drawn over everything row
+ * by row, the stamp smashes in. Then what the boxes cover is taken out of the page.
+ */
+class Blackout {
+	private timers: ReturnType<typeof setTimeout>[] = [];
+
+	constructor(private readonly content: HTMLDivElement, private readonly game: string) {
+	}
+
+	start(): void {
+		const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+			|| window.sessionStorage.getItem(OPENED_KEY) === this.game;
+		window.sessionStorage.setItem(OPENED_KEY, this.game);
+		if (instant) {
+			this.content.classList.add('instant', 'stamped');
+			this.draw(0);
+			this.remove();
+			return;
+		}
+		this.content.querySelectorAll<HTMLElement>('.player').forEach((player, row) => {
+			player.style.animationDelay = `${30 * row}ms`;
+			player.classList.add('animate-in');
+		});
+		this.timers.push(setTimeout(() => {
+			const drawn = this.draw(ROW_STEP);
+			this.timers.push(setTimeout(() => this.content.classList.add('stamped'), drawn + 150));
+			this.timers.push(setTimeout(() => this.remove(), drawn + 800));
+		}, DRAW_AFTER));
+	}
+
+	stop(): void {
+		this.timers.forEach(clearTimeout);
+		this.timers = [];
+	}
+
+	/** @return How long the drawing takes */
+	private draw(step: number): number {
+		const groups = [
+			this.content.querySelectorAll<HTMLElement>('.info'),
+			this.content.querySelectorAll<HTMLElement>('.player'),
+			this.content.querySelectorAll<HTMLElement>('.team'),
+		];
+		const bars: [HTMLElement, HTMLElement][] = [];
+		let row = 0;
+		// Everything is measured first and drawn after, so that the page is laid out once.
+		for (const group of groups) {
+			for (const element of group) {
+				// When the bar of a team turns into a light card.
+				element.style.setProperty('--at', `${row * step}ms`);
+				const targets = element.querySelectorAll<HTMLElement>(
+					'h3, .qr-box, .name, .position, .score, .lives, .ammo, .hits, .deaths, .base, .mines, .player-avatar, .title',
+				);
+				for (const target of targets) {
+					// A team's own, not those of the players under it.
+					if (element.classList.contains('team') && target.closest('.player')) {
+						continue;
+					}
+					const bar = this.bar(target, row * step);
+					if (bar) {
+						bars.push(bar);
+					}
+				}
+				row++;
+			}
+		}
+		for (const [host, bar] of bars) {
+			host.appendChild(bar);
+		}
+		this.content.classList.add('drawn');
+		return row * step + DRAW_TIME;
+	}
+
+	private bar(target: HTMLElement, delay: number): [HTMLElement, HTMLElement] | null {
+		const host = target instanceof HTMLImageElement ? target.parentElement : target;
+		let box = target.getBoundingClientRect();
+		// The bar covers what is written, not the empty places of the winner's crown beside it.
+		const written = Array.from(target.childNodes).filter(
+			node => node.textContent?.trim() || (node instanceof Element && (node.matches('svg, i') || node.querySelector('svg, i'))),
+		);
+		if (written.length > 0) {
+			const range = document.createRange();
+			range.setStartBefore(written[0]);
+			range.setEndAfter(written[written.length - 1]);
+			box = range.getBoundingClientRect();
+		}
+		if (!host || box.width === 0 || box.height === 0) {
+			return null;
+		}
+		const origin = host.getBoundingClientRect();
+		const bar = document.createElement('span');
+		bar.className = 'marker';
+		bar.style.left = `${box.left - origin.left}px`;
+		bar.style.top = `${box.top - origin.top + box.height * .05}px`;
+		bar.style.width = `${box.width}px`;
+		bar.style.height = `${box.height * .9}px`;
+		bar.style.animationDelay = `${delay}ms`;
+		host.classList.add('marked');
+		return [host, bar];
+	}
+
+	/** Takes out of the page what lies under the boxes, each element keeping its size. */
+	private remove(): void {
+		const targets = Array.from(this.content.querySelectorAll<HTMLElement>('.marked'));
+		const sizes = targets.map(target => [target.offsetWidth, target.offsetHeight]);
+		targets.forEach((target, index) => {
+			target.style.boxSizing = 'border-box';
+			target.style.width = `${sizes[index][0]}px`;
+			target.style.height = `${sizes[index][1]}px`;
+			target.style.flex = '0 0 auto';
+			for (const node of Array.from(target.childNodes)) {
+				if (node instanceof HTMLImageElement) {
+					node.removeAttribute('src');
+					node.style.visibility = 'hidden';
+				} else if (!(node instanceof HTMLElement && node.matches('.marker, .marked'))) {
+					node.remove();
+				}
+			}
+		});
 	}
 }
 

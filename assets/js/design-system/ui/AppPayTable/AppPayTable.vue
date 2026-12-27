@@ -100,6 +100,7 @@ const owedGames = (count: number) => langTextPlural('sessionGroups.games.one', '
                                 <input
                                     type="checkbox"
                                     :checked="row.games.get(game.code)"
+                                    :disabled="game.running"
                                     :data-code="game.code"
                                     :data-person="row.id"
                                     :aria-label="langText('sessionGroups.pay.box', { name: row.name, number: String(game.number) })"

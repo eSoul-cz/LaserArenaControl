@@ -21,11 +21,13 @@ final readonly class CutoverMapping
         public ArrayLegacyModeMapping $mapping,
         public string                 $file,
         private ?array                $proposal = null,
+        /** The file the mapping was read from, when it is another one than {@see self::$file} */
+        private ?string               $source = null,
     ) {
     }
 
     /**
-     * Writes a proposed mapping to its file, so that a repeated run and the import use the same one.
+     * Puts the mapping into its file, so that a repeated run and the import use the same one.
      *
      * @throws InvalidArgumentException
      * @throws JsonException
@@ -33,6 +35,10 @@ final readonly class CutoverMapping
     public function store(): void {
         if ($this->proposal !== null) {
             ArenaModeMapping::write($this->proposal, $this->file);
+            return;
+        }
+        if ($this->source !== null && $this->source !== $this->file && ! copy($this->source, $this->file)) {
+            throw new InvalidArgumentException('Cannot write the mode mapping file ' . $this->file);
         }
     }
 }

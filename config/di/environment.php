@@ -16,11 +16,11 @@ use App\Game\Application\Cutover\CutoverPreflight;
 
 $env = EnvironmentParameters::reader(ROOT);
 $parameters = EnvironmentParameters::collect($env);
-// With the switch to the unified game tables on, the import takes the mode mapping the cutover kept for the arena
+// With the switch to the unified game tables on, the import takes the mode mapping the cutover keeps for the arena. The
+// container may be compiled before the cutover wrote the file, so only its path is decided here.
 if (
     ($parameters['unifiedGames']['enabled'] ?? false) === true
     && ! isset($parameters['modeSnapshot']['mappingFile'])
-    && is_file(CutoverPreflight::MAPPING)
 ) {
     $parameters['modeSnapshot']['mappingFile'] = CutoverPreflight::MAPPING;
 }

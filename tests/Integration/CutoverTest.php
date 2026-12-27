@@ -18,6 +18,7 @@ use App\CQRS\Commands\ScanResultsDirectoryCommand;
 use App\Cron\LigaOutboxJob;
 use App\Cron\ResultsImportJob;
 use App\DataObjects\Import\ResultsScanResult;
+use App\Game\Application\Cutover\CutoverPreflight;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Cutover\UnverifiedSwitchPage;
 use App\Game\Application\GameWriteLock;
@@ -90,6 +91,9 @@ final class CutoverTest extends TestCase
             return;
         }
         array_map(unlink(...), glob($this->dir . '/*') ?: []);
+        if (is_file(CutoverPreflight::MAPPING)) {
+            unlink(CutoverPreflight::MAPPING);
+        }
         rmdir($this->dir);
         $this->clean();
         $this->switchGames(false);
@@ -102,6 +106,8 @@ final class CutoverTest extends TestCase
 
         $cutover = $this->cutover();
         self::assertSame(Command::SUCCESS, $cutover->getStatusCode(), $cutover->getDisplay());
+        // The import reads the default file, whatever file the games were moved with
+        self::assertFileEquals($this->dir . '/modes.json', CutoverPreflight::MAPPING);
         $this->switchGames(true);
         self::assertSame(200, InProcessClient::send('GET', '/api/games')->getStatusCode());
 

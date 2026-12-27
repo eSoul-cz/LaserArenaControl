@@ -398,7 +398,18 @@ final readonly class CutoverPreflight
      * @throws JsonException
      */
     private function mapping(CutoverReport $report, ?string $option, bool $acceptUnmapped): ?CutoverMapping {
-        $file = $option ?? ($this->mappingFile !== '' ? $this->mappingFile : (is_file(self::MAPPING) ? self::MAPPING : null));
+        // `LAC_MODE_MAPPING` when the operator named a file of their own; the import reads that one
+        $named = in_array($this->mappingFile, ['', self::MAPPING], true) ? null : $this->mappingFile;
+        if ($option !== null && $named !== null && realpath($option) !== realpath($named)) {
+            $report->fail(
+                static fn (): string => sprintf(
+                    lang('--mode-mapping se liší od LAC_MODE_MAPPING (%s), ze kterého bude číst import.', context: 'cutover'),
+                    $named,
+                ),
+            );
+            return null;
+        }
+        $file = $option ?? $named ?? (is_file(self::MAPPING) ? self::MAPPING : null);
         $proposal = null;
         try {
             if ($file === null) {
@@ -465,7 +476,8 @@ final readonly class CutoverPreflight
             $report->items($titles, 15);
         }
 
-        return new CutoverMapping($mapping, $file, $proposal);
+        // Without `LAC_MODE_MAPPING` the import reads the default file: the mapping the games are moved with goes there
+        return new CutoverMapping($mapping, $named ?? self::MAPPING, $proposal, $file);
     }
 
     public static function bytes(int $bytes): string {

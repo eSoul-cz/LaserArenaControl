@@ -17,7 +17,10 @@ use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Game\Lasermaxx\Evo5\Game;
 use App\GameModels\Game\Lasermaxx\Evo5\Player;
 use App\GameModels\Game\Lasermaxx\Evo5\Team;
+use App\Groups\Application\GroupChanges;
+use App\Groups\Application\GroupError;
 use App\Groups\Application\SessionGroupsSwitch;
+use App\Groups\Http\Input;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Models\GameGroup;
 use App\Models\Group\PlayerPayInfoDto;
@@ -26,6 +29,7 @@ use App\Services\ResultFileVersionFactory;
 use Closure;
 use DateTimeImmutable;
 use Dibi\Event;
+use Dibi\Row;
 use Lsr\Core\App;
 use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
@@ -34,6 +38,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\SessionGroupApi;
 use Tests\Support\SessionGroupsOn;
@@ -437,6 +442,77 @@ final class SessionGroupsReviewTest extends TestCase
         self::assertSame(422, $this->api('PATCH', '/groups/' . $group . '/people/' . $short, ['name' => 'Příliš dlouhé jméno hráče'])[0]);
     }
 
+    #[Test]
+    public function what_a_later_entry_of_one_request_says_about_a_new_person_is_kept(): void {
+        $group = $this->ok('POST', '/groups', ['name' => 'Dvakrát'])['id'];
+
+        $detail = $this->ok('POST', '/groups/' . $group . '/people', [
+            'people' => [
+                ['name' => 'Ela', 'code' => '0-EEEEE', 'stars' => 2],
+                ['name' => 'Ela', 'code' => '0-EEEEE', 'preferredVest' => 8],
+                ['name' => 'Ola'],
+                ['name' => 'ola', 'stars' => 5],
+            ],
+            'sameName' => 'same',
+        ]);
+
+        self::assertSame([[2, 8], [5, null]], array_map(
+            static fn (array $person) => [$person['stars'], $person['preferredVest']],
+            $detail['persons'],
+        ));
+    }
+
+    #[Test]
+    public function a_number_that_does_not_fit_is_refused(): void {
+        self::assertSame(7, new Input(['id' => '007'])->int('id'));
+
+        $this->expectException(GroupError::class);
+
+        new Input(['id' => '9223372036854775808'])->int('id');
+    }
+
+    #[Test]
+    public function the_clearing_up_leaves_a_group_alone_when_the_consoles_cannot_be_read(): void {
+        $group = $this->ok('POST', '/groups', ['name' => 'Nečitelná'])['id'];
+        SessionGroupWorld::add($group, ['Ela']);
+        $this->age([$group]);
+        Info::set('evo5-game-loaded', null);
+        Info::set('evo5-game-started', null);
+        $connection = DB::getConnection()->connection;
+        $events = $connection->onEvent;
+        $connection->onEvent[] = static function (Event $event): void {
+            if (str_contains($event->sql, 'evo5-game-')) {
+                throw new RuntimeException('The state of the console cannot be read.');
+            }
+        };
+        $this->undo[] = static function () use ($connection, $events): void {
+            $connection->onEvent = $events;
+        };
+
+        $this->clearUp();
+
+        self::assertSame([$group => 1], $this->active([$group]));
+    }
+
+    #[Test]
+    public function a_group_is_taken_over_with_its_name_and_state_of_that_moment(): void {
+        $group = $this->oldGroup([]);
+        $read = $this->service(GroupRepository::class)->find($group);
+        self::assertNotNull($read);
+        // The old endpoint writes between the reading of the group and its taking over
+        DB::update(GameGroup::TABLE, ['name' => 'Přejmenovaná', 'active' => 0], ['[id_group] = %i', $group]);
+        ModelRepository::clearInstances();
+
+        $this->service(GroupChanges::class)->adopt($read);
+
+        $adopted = DB::select('session_groups', '[name], [active]')->where('[id] = %i', $group)->fetch(false);
+        self::assertInstanceOf(Row::class, $adopted);
+        self::assertSame(['Přejmenovaná', 0], [$adopted->name, (int) $adopted->active]);
+        self::assertNotNull(
+            DB::select('session_group_state', '[archived_at]')->where('[group_id] = %i', $group)->fetchSingle(false),
+        );
+    }
+
     /**
      * @param array<string,PlayerPayInfoDto> $payments
      *
@@ -505,7 +581,9 @@ final class SessionGroupsReviewTest extends TestCase
     private function active(array $groups): array {
         $active = [];
         foreach ($groups as $id) {
-            $active[$id] = (int) DB::select(GameGroup::TABLE, '[active]')->where('[id_group] = %i', $id)->fetchSingle(false);
+            $value = DB::select(GameGroup::TABLE, '[active]')->where('[id_group] = %i', $id)->fetchSingle(false);
+            self::assertNotNull($value, 'The group ' . $id . ' was deleted.');
+            $active[$id] = (int) $value;
         }
 
         return $active;

@@ -53,7 +53,11 @@ final readonly class Input
         if ($value === null || $value === '') {
             return null;
         }
-        if ( ! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+        // A number too big for an integer would become the biggest one
+        if (
+            ! is_int($value)
+            && ! (is_string($value) && ctype_digit($value) && ltrim($value, '0') === ltrim((string) (int) $value, '0'))
+        ) {
             throw $this->invalid($key);
         }
         $value = (int) $value;

@@ -21,7 +21,10 @@ final readonly class CurrentGames
     public function __construct(private Config $config) {
     }
 
-    /** @return list<CurrentGame> The playing game before the loaded one of each system */
+    /**
+     * @return list<CurrentGame> The playing game before the loaded one of each system
+     * @throws Throwable When a state cannot be read: that is not the same as no game
+     */
     public function all(): array {
         $env = $this->config->getConfig('ENV');
         $loadedFor = (int) ($env['GAME_LOADED_TIME'] ?? 300);
@@ -51,11 +54,7 @@ final readonly class CurrentGames
 
     /** @phpstan-ignore missingType.generics */
     private function read(string $key): ?Game {
-        try {
-            $game = Info::get($key);
-        } catch (Throwable) {
-            return null;
-        }
+        $game = Info::read($key);
 
         return $game instanceof Game ? $game : null;
     }

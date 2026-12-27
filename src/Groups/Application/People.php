@@ -55,6 +55,8 @@ final readonly class People
         $entries = [];
         /** @var list<NewPerson> $new */
         $new = [];
+        /** @var array<int,true> $creates Entries a new person is made of */
+        $creates = [];
         foreach ($people as $index => $person) {
             if ($person['code'] !== null && isset($codes[$person['code']])) {
                 $entries[$index] = $codes[$person['code']];
@@ -97,6 +99,7 @@ final readonly class People
             }
             $new[] = ['name' => $name, 'label' => $label] + $person;
             $entries[$index] = ['new' => count($new) - 1];
+            $creates[$index] = true;
             $known[] = ['name' => MemberRow::display($name, $label), 'entry' => $entries[$index]];
             // Now, not once it is written: the same account may come again in this request
             if ($person['code'] !== null) {
@@ -127,8 +130,8 @@ final readonly class People
             $entry = $entries[$index];
             $id = isset($entry['new']) ? $ids[$entry['new']] : $entry['id'];
             $result[] = $id;
-            if ( ! isset($entry['new'])) {
-                // What was said about somebody who is there already
+            if ( ! isset($creates[$index])) {
+                // What was said about somebody who is there already, or came earlier in this request
                 $values = array_filter(
                     ['stars' => $person['stars'], 'preferred_vest' => $person['preferredVest']],
                     static fn (?int $value) => $value !== null,

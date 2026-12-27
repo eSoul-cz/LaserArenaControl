@@ -7,6 +7,7 @@ namespace App\Groups\Infrastructure;
 use App\Core\App;
 use App\Models\GameGroup;
 use DateTimeImmutable;
+use Dibi\Row;
 use Lsr\Db\Connection;
 use Lsr\Orm\ModelRepository;
 use Nette\Caching\Cache;
@@ -38,22 +39,31 @@ final readonly class GroupMirror
      * @return bool False when it is one already
      */
     public function adopt(GroupRow $group): bool {
-        // Locked, so that two requests opening the group do not fill it twice
-        $this->db->query('SELECT [id_group] FROM [game_groups] WHERE [id_group] = %i FOR UPDATE', $group->id)->fetch();
-        if ($this->db->query('SELECT 1 FROM [session_group_state] WHERE [group_id] = %i FOR UPDATE', $group->id)->fetch() !== null) {
+        // Locked, so that two requests opening the group do not fill it twice. What is copied is read here: the old
+        // endpoint may have changed the group since `$group` was read.
+        $row = $this->db->query(
+            'SELECT [name], [active], [created_at] FROM [game_groups] WHERE [id_group] = %i FOR UPDATE',
+            $group->id,
+        )->fetch();
+        if (
+            ! $row instanceof Row
+            || $this->db->query('SELECT 1 FROM [session_group_state] WHERE [group_id] = %i FOR UPDATE', $group->id)->fetch() !== null
+        ) {
             return false;
         }
         $this->db->query(
             'INSERT IGNORE INTO [session_groups] %v',
-            ['id' => $group->id, 'name' => $group->name, 'active' => (int) $group->active, 'created_at' => $group->createdAt],
+            ['id' => $group->id, 'name' => $row->name, 'active' => (int) $row->active, 'created_at' => $row->created_at],
         );
-        $lastActivity = $group->lastActivity ?? $group->createdAt;
+        $lastGame = $this->db->query('SELECT MAX(COALESCE([end], [start])) FROM [games] WHERE [group_id] = %i', $group->id)
+            ->fetchSingle();
+        $lastActivity = $lastGame > $row->created_at ? $lastGame : $row->created_at;
         $this->db->query(
             'INSERT INTO [session_group_state] %v',
             [
                 'group_id'         => $group->id,
                 'last_activity_at' => $lastActivity,
-                'archived_at'      => $group->active ? null : $lastActivity,
+                'archived_at'      => $row->active ? null : $lastActivity,
             ],
         );
 

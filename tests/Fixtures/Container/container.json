@@ -1512,6 +1512,10 @@
             "type": "App\\Groups\\Application\\Groups",
             "tags": []
         },
+        "groups.hiding": {
+            "type": "App\\Groups\\Application\\GroupHiding",
+            "tags": []
+        },
         "groups.merges": {
             "type": "App\\Groups\\Infrastructure\\MergeJournal",
             "tags": []
@@ -3700,6 +3704,11 @@
         "App\\Groups\\Application\\GroupDetails": [
             [
                 "groups.details"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupHiding": [
+            [
+                "groups.hiding"
             ]
         ],
         "App\\Groups\\Application\\GroupTakeover": [

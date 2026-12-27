@@ -9,6 +9,7 @@ use App\Game\Application\Edit\EditRefusal;
 use App\Game\Application\Edit\EditRefused;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\StoredGame;
+use App\Gate\Hiding\ResultsHiding;
 use App\Groups\Application\View\GroupDetail;
 use App\Groups\Infrastructure\CurrentGame;
 use App\Groups\Infrastructure\GroupMirror;
@@ -35,6 +36,7 @@ final readonly class Groups
         private StoredGameEdits $edits,
         private GroupAnnouncement $announcement,
         private EventService      $events,
+        private ResultsHiding     $hiding,
     ) {
     }
 
@@ -131,7 +133,7 @@ final readonly class Groups
     }
 
     public function update(int $groupId, ?string $name, ?bool $resultsHidden): GroupDetail {
-        return $this->changes->change($groupId, function () use ($groupId, $name, $resultsHidden): void {
+        $group = $this->changes->change($groupId, function () use ($groupId, $name, $resultsHidden): void {
             if ($name !== null) {
                 $this->mirror->rename($groupId, $name);
             }
@@ -139,6 +141,15 @@ final readonly class Groups
                 $this->repository->updateState($groupId, ['results_hidden' => (int) $resultsHidden]);
             }
         });
+        if ($resultsHidden !== null) {
+            // Its announced ranking goes with it
+            if ($resultsHidden && ($this->announcement->last()['group'] ?? null) === $groupId) {
+                $this->announcement->clear();
+            }
+            $this->events->trigger('gate-reload', ['type' => 'results-hiding', 'time' => time()]);
+        }
+
+        return $group;
     }
 
     public function setArchived(int $groupId, bool $archived): GroupDetail {
@@ -146,7 +157,8 @@ final readonly class Groups
     }
 
     /**
-     * "Vyhlásit výsledky": the group's ranking on the gate, and its results are hidden no longer.
+     * "Vyhlásit výsledky": the group's ranking on the gate, and its results are hidden no longer, by the group's switch
+     * or by the gate's (H-5).
      *
      * @throws GroupError When the group has no result yet
      */
@@ -155,8 +167,10 @@ final readonly class Groups
         if ($this->details->detail($groupId)->ranking->people === []) {
             throw GroupError::conflict('no-results', lang('Skupina zatím nemá žádné výsledky.', context: 'groups'));
         }
-        $group = $this->update($groupId, null, false);
+        // The ranking is on first: a gate that reloads while the hiding ends must not show the last game in between
         $this->announcement->show($groupId);
+        $group = $this->update($groupId, null, false);
+        $this->hiding->show();
         $this->events->trigger('gate-reload', ['type' => 'group-results', 'group' => $groupId, 'time' => time()]);
 
         return $group;

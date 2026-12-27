@@ -43,11 +43,13 @@ final readonly class GameScores
      * @param array<int,int|null>|null $colors The team colour of each player by vest, when the kind of game changes;
      *                                         null takes the teams the game had, or puts everybody into the first team
      *                                         of a game that becomes solo
+     * @param bool $keepKind The kind of `$to` is demanded, as a file written again keeps the kind the game has: the mode
+     *                       the game had gives it back only with that kind
      *
      * @return Game The changed game: the given one, or a copy of it when players moved between teams
      * @throws EditRefused
      */
-    public function change(Game $game, ?HandMode $from, HandMode $to, ?array $colors = null): Game {
+    public function change(Game $game, ?HandMode $from, HandMode $to, ?array $colors = null, bool $keepKind = false): Game {
         if ($from !== null && $from->number === $to->number && $to->type === $game->type && $from->bonusNeedsAmmo === $to->bonusNeedsAmmo) {
             return $game;
         }
@@ -58,7 +60,7 @@ final readonly class GameScores
         Scoresheets::write($sheet, $game);
         $original->apply($game);
         // The mode it had gives the game as it was, whatever changes there were between
-        if ($original->mode !== null && $to->number === $original->mode && $to->type === $original->type) {
+        if ($original->mode !== null && $to->number === $original->mode && ( ! $keepKind || $to->type === $original->type)) {
             $original->forget($game);
 
             return $game;

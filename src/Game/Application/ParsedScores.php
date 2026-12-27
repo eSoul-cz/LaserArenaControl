@@ -80,7 +80,7 @@ final readonly class ParsedScores
             // The mode the file has, as the game remembers it
             $game->modeCode = $from === null ? null : HandModes::catalogueCode($game, $from);
             try {
-                $game = $this->scores->change($game, $from, $to, $colors);
+                $game = $this->scores->change($game, $from, $to, $colors, keepKind: true);
             } catch (EditRefused $e) {
                 // A file that lacks what the stored mode needs is still imported, with its own scores
                 $this->logger->warning('The scores of the mode set by hand were not counted.', ['exception' => $e]);

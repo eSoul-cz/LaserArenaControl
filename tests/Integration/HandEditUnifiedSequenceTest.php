@@ -132,6 +132,20 @@ final class HandEditUnifiedSequenceTest extends TestCase
     }
 
     #[Test]
+    public function a_solo_game_of_a_team_mode_is_given_back_as_it_was_with_that_mode(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        // As the migration stores a game that looks solo: its mode is a team one
+        DB::update('games', ['game_type' => 'SOLO'], ['[id] = %i', $this->row('game')->id]);
+        $before = $this->state('game');
+
+        $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH]);
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::TEAM_DEATHMATCH])[0]);
+
+        self::assertSame($before['gameType'], $this->state('game')['gameType']);
+        self::assertSame(self::column($before, 'score'), self::column($this->state('game'), 'score'));
+    }
+
+    #[Test]
     public function importing_the_file_again_keeps_a_group_set_by_hand_when_the_file_names_none(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->post('game', 'group', ['groupId' => $this->newGroup('Hand edit group')]);

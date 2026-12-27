@@ -70,12 +70,6 @@ order of the players of a few re-imported games. A result file read again sends 
 the old code sent one entry for players of one name. A game without an import time is neither sent nor marked (the old
 code marked it without sending it).
 
-#### Way back
-
-No arena switches back and forth on one database: the old version runs on the old database again. Before it does, mark
-there what LaserLiga got since (`UPDATE evo5_games SET sync = 1 WHERE code IN (<codes with games.synced_at in the new
-database>)`, the same for `evo6_games`), or it sends the old rows over newer data.
-
 ## 3. Golden test
 
 `composer test:db` renders the recorded pages (`tests/Golden/pages/`, group `golden`) twice: as before, and with the
@@ -196,3 +190,18 @@ Naming the mode of a game without a number (`games:game-modes`) keeps the catalo
 What the staff set stays (`StaffChoices`): the mode, with its scores counted by the same calculation, the group, and the
 tournament match with its teams, players, bonus points, typed places and corrected results, also a match that was taken
 back. The remembered game is then the one of the new file, with the players the file lost kept as they were.
+
+## Moving a database, and the way back
+
+`games:cutover` moves a copy of the old database and records the verified move (`CutoverState`); the switch serves only
+such a database, or one without legacy games. With the switch off the old code writes the legacy tables, so the
+installer of a start with it off takes their checksum and the next one with it on compares: a changed database is not
+verified until the cutover ran again. A repeated cutover moves what differs, and refuses when games were edited in the
+new tables since the verification.
+
+No arena switches back and forth on one database: the old version runs on the old database again. `games:way-back`
+writes a SQL file for it (the games it does not have, with their codes, and the games LaserLiga got, marked as sent) and
+lists what staff have to enter again, compared with what the copy and the verification held (`CutoverBaseline`).
+
+**A new table, or a new column of a game, needs a place in `CutoverBaseline`** (compared, or named with the reason it is
+not): `WayBackTest` fails without one.

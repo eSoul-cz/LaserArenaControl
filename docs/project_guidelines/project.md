@@ -46,7 +46,7 @@ Rules of this repository that add to the managed guidelines. Recorded exceptions
 ## Data migration at the cutover
 
 - A person starts one prepared command during the cutover, after a backup. The installer and the scheduler never start it.
-- Games are migrated by `php bin/console games:migrate`, which stores nothing without `--write` and never changes the legacy tables. It makes no backup itself.
+- That command is `php bin/console games:cutover`: it checks, migrates (as `games:migrate` does), verifies and records the move, never changes the legacy tables and makes no backup itself. `games:migrate` alone stores nothing without `--write`. Going back is `games:way-back`.
 
 ## PHPStan
 

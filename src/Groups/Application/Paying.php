@@ -74,6 +74,7 @@ final readonly class Paying
         } catch (InvalidArgumentException) {
             throw self::invalid();
         }
+        $change = new PaymentChange(self::stored($change->add), self::stored($change->remove));
         $this->write($change);
         $back = $change->inverse();
 
@@ -114,6 +115,23 @@ final readonly class Paying
         }
 
         return $accounts;
+    }
+
+    /**
+     * A loaded or playing game has no code of its own yet (`<system>-loaded`, `<system>-playing`), so it is never
+     * stored: paying it is a game paid ahead, which pays the finished game by itself.
+     *
+     * @param list<PaymentRow> $rows
+     *
+     * @return list<PaymentRow>
+     */
+    private static function stored(array $rows): array {
+        return array_map(
+            static fn (PaymentRow $row) => $row->code !== null && preg_match('/-(loaded|playing)$/', $row->code) === 1
+                ? new PaymentRow($row->personId, null)
+                : $row,
+            $rows,
+        );
     }
 
     private function write(PaymentChange $change): void {

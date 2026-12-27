@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace App\Cli\Commands\Groups;
 
 use App\Game\Application\Cutover\CutoverState;
-use App\Game\Application\UnifiedGamesSwitch;
-use App\Groups\Application\GroupAdoption;
 use App\Groups\Application\GroupChanges;
-use App\Groups\Infrastructure\GroupMirror;
+use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Infrastructure\GroupRepository;
 use Override;
 use Symfony\Component\Console\Command\Command;
@@ -23,12 +21,10 @@ use Throwable;
 class MigrateGroupsCommand extends Command
 {
     public function __construct(
-        private readonly UnifiedGamesSwitch $unified,
-        private readonly CutoverState       $cutover,
-        private readonly GroupRepository    $repository,
-        private readonly GroupAdoption      $adoption,
-        private readonly GroupChanges       $changes,
-        private readonly GroupMirror        $mirror,
+        private readonly SessionGroupsSwitch $sessionGroups,
+        private readonly CutoverState        $cutover,
+        private readonly GroupRepository     $repository,
+        private readonly GroupChanges        $changes,
     ) {
         parent::__construct();
     }
@@ -43,8 +39,9 @@ class MigrateGroupsCommand extends Command
 
     #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int {
-        if ( ! $this->unified->enabled) {
-            $output->writeln('<error>Session groups need the unified game tables: turn LAC_UNIFIED_GAMES on first.</error>');
+        // While the old drawer is in use it goes on counting paid games, which a group taken over would not see
+        if ( ! $this->sessionGroups->enabled) {
+            $output->writeln('<error>Turn LAC_SESSION_GROUPS on first (with LAC_UNIFIED_GAMES) and restart the application.</error>');
             return self::FAILURE;
         }
         $this->cutover->assertVerified();
@@ -63,8 +60,7 @@ class MigrateGroupsCommand extends Command
                 if ($group === null || $group->adopted) {
                     continue;
                 }
-                $this->changes->transaction(fn () => $this->adoption->adopt($group));
-                $this->mirror->forget($id);
+                $this->changes->adopt($group);
                 $taken++;
                 $output->writeln(sprintf('%d: %s', $id, $group->name), OutputInterface::VERBOSITY_VERBOSE);
             } catch (Throwable $e) {

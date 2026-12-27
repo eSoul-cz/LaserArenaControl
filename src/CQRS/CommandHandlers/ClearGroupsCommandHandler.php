@@ -41,7 +41,7 @@ class ClearGroupsCommandHandler implements CommandHandlerInterface
         if ($this->sessionGroups->enabled) {
             // Groups whose games were not moved would look empty and be removed
             $this->cutover->assertVerified();
-            $this->clearSessionGroups->clear($response);
+            $this->clearSessionGroups->clear($response, $logger);
             $logger->info('Cleared groups: ' . $response->deleted . ' deleted, ' . $response->hidden . ' archived');
             return $response;
         }

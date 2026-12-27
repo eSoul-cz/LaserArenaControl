@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Game\Application\GameWriteBusy;
+use App\Game\Application\GameWriteLock;
 use App\Groups\Application\View\GroupDetail;
 use App\Groups\Infrastructure\GroupMirror;
 use App\Groups\Infrastructure\GroupRepository;
@@ -26,6 +28,7 @@ final readonly class GroupChanges
         private GroupAdoption   $adoption,
         private GroupDetails    $details,
         private EventService    $events,
+        private GameWriteLock   $gameWrites,
     ) {
     }
 
@@ -39,30 +42,62 @@ final readonly class GroupChanges
         if ($row->adopted) {
             return $row;
         }
-        $this->transaction(fn () => $this->adoption->adopt($row));
-        $this->mirror->forget($groupId);
+        $this->adopt($row);
 
         return $this->repository->find($groupId) ?? throw GroupError::notFound();
     }
 
     /**
+     * Make a session group of a group that is none yet.
+     *
+     * @throws GroupError When a game is being written
+     * @throws Throwable
+     */
+    public function adopt(GroupRow $group): void {
+        $this->games(fn () => $this->adoption->adopt($group));
+        $this->mirror->forget($group->id);
+    }
+
+    /**
      * @param Closure(GroupRow): mixed $change
+     * @param bool                     $games  The change writes stored games or their links: see {@see self::games()}
      *
      * @return GroupDetail The group after the change
      * @throws Throwable When nothing changed
      */
-    public function change(int $groupId, Closure $change): GroupDetail {
+    public function change(int $groupId, Closure $change, bool $games = false): GroupDetail {
         $group = $this->open($groupId);
-        $revision = $this->transaction(function () use ($group, $change): int {
+        $write = function () use ($group, $change): int {
             $this->repository->lock($group->id);
             // Read again after the lock: another write may have changed it
             $change($this->repository->find($group->id) ?? throw GroupError::notFound());
 
             return $this->repository->touch($group->id);
-        });
+        };
+        $revision = $games ? $this->games($write) : $this->transaction($write);
         $this->publish($groupId, $revision);
 
         return $this->details->detail($groupId);
+    }
+
+    /**
+     * One transaction that no import or edit of a game runs beside: they write a game as they read it, so a link to a
+     * person written meanwhile would be lost. Taken before the lock of a group, as the import takes them.
+     *
+     * @template T
+     *
+     * @param Closure(): T $write
+     *
+     * @return T
+     * @throws GroupError When the other write takes too long
+     * @throws Throwable
+     */
+    public function games(Closure $write): mixed {
+        try {
+            return $this->gameWrites->write($write);
+        } catch (GameWriteBusy) {
+            throw GroupError::conflict('busy', lang('Hra se právě ukládá, zkuste to znovu.', context: 'groups'));
+        }
     }
 
     /**

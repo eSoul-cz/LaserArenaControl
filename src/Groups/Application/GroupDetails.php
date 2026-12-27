@@ -346,6 +346,7 @@ final readonly class GroupDetails
             );
         }
 
+        $playing = self::teamsOf($current);
         $teams = [];
         foreach ($teamRows as $team) {
             $teamId = (int) $team->id;
@@ -356,7 +357,7 @@ final readonly class GroupDetails
                 (int) $team->color,
                 $people,
                 $team->paused_at !== null,
-                $team->fixed_at !== null,
+                $team->fixed_at !== null || isset($playing[$teamId]),
                 $team->retired_at !== null,
                 $team->continues_team_id === null ? null : (int) $team->continues_team_id,
                 (int) $team->games,
@@ -414,6 +415,31 @@ final readonly class GroupDetails
             },
             $games,
         );
+    }
+
+    /**
+     * The teams of the games on the consoles: a team is fixed with its first game (G-21), also before its result is in.
+     *
+     * @return array<int,true> By team id
+     */
+    public function runningTeams(): array {
+        return self::teamsOf($this->currentGames());
+    }
+
+    /**
+     * @param list<Current> $games
+     *
+     * @return array<int,true> By team id
+     */
+    private static function teamsOf(array $games): array {
+        $teams = [];
+        foreach ($games as $game) {
+            foreach ($game['teams'] as $teamId) {
+                $teams[$teamId] = true;
+            }
+        }
+
+        return $teams;
     }
 
     /**

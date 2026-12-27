@@ -37,20 +37,27 @@ final readonly class People
     public function add(int $groupId, array $people, string $sameName = 'ask'): array {
         /** @var list<array{name:string,entry:array{id:int}|array{new:int}}> $known */
         $known = [];
+        /** @var array<string,array{id:int}|array{new:int}> $codes Who has which account */
         $codes = [];
+        /** @var array<int,true> $withAccount Members that have one */
+        $withAccount = [];
         foreach ($this->repository->members([$groupId]) as $member) {
             $known[] = ['name' => $member->displayName(), 'entry' => ['id' => $member->id]];
             if ($member->code !== null) {
-                $codes[$member->code] = $member->id;
+                $codes[$member->code] = ['id' => $member->id];
+                $withAccount[$member->id] = true;
             }
         }
+        /** @var array<int,string> $accounts Accounts for members that have none yet */
+        $accounts = [];
 
         // Who each entry is: a known person, or the index of a new one. Nothing is written before all names are clear.
         $entries = [];
+        /** @var list<NewPerson> $new */
         $new = [];
         foreach ($people as $index => $person) {
             if ($person['code'] !== null && isset($codes[$person['code']])) {
-                $entries[$index] = ['id' => $codes[$person['code']]];
+                $entries[$index] = $codes[$person['code']];
                 continue;
             }
             $name = $person['name'];
@@ -70,7 +77,20 @@ final readonly class People
                     );
                 }
                 if ($sameName === 'same') {
-                    $entries[$index] = $matches[0]['entry'];
+                    $entry = $entries[$index] = $matches[0]['entry'];
+                    // The same person, so the account that came with the name is theirs
+                    if ($person['code'] !== null) {
+                        if (isset($entry['new'])) {
+                            if ($new[$entry['new']]['code'] === null) {
+                                $new[$entry['new']]['code'] = $person['code'];
+                                $codes[$person['code']] = $entry;
+                            }
+                        } elseif ( ! isset($withAccount[$entry['id']])) {
+                            $accounts[$entry['id']] = $person['code'];
+                            $withAccount[$entry['id']] = true;
+                            $codes[$person['code']] = $entry;
+                        }
+                    }
                     continue;
                 }
                 [$name, $label] = self::split($suggestion);
@@ -78,6 +98,10 @@ final readonly class People
             $new[] = ['name' => $name, 'label' => $label] + $person;
             $entries[$index] = ['new' => count($new) - 1];
             $known[] = ['name' => MemberRow::display($name, $label), 'entry' => $entries[$index]];
+            // Now, not once it is written: the same account may come again in this request
+            if ($person['code'] !== null) {
+                $codes[$person['code']] = $entries[$index];
+            }
         }
 
         $ids = [];
@@ -92,9 +116,9 @@ final readonly class People
                 $person['free'] ?? false,
                 $person['addedBy'],
             );
-            if ($person['code'] !== null) {
-                $codes[$person['code']] = $ids[array_key_last($ids)];
-            }
+        }
+        foreach ($accounts as $id => $code) {
+            $this->repository->updateMember($id, ['code' => $code], []);
         }
 
         $result = [];
@@ -136,6 +160,11 @@ final readonly class People
         $values = [];
         if (array_key_exists('name', $changes) || array_key_exists('label', $changes)) {
             $name = $changes['name'] ?? $person->name;
+            $code = array_key_exists('code', $changes) ? $changes['code'] : $person->code;
+            // A longer name than the typed ones is only the nickname of an account
+            if ($code === null && $name !== $person->name && mb_strlen($name) > NameKey::MAX_LENGTH) {
+                throw GroupError::invalid(lang('Zadejte jméno (nejvýše %d znaků).', context: 'groups', format: [NameKey::MAX_LENGTH]));
+            }
             $label = array_key_exists('label', $changes) ? $changes['label'] : $person->label;
             $display = MemberRow::display($name, $label);
             if (NameKey::of($display) !== NameKey::of($person->displayName())) {
@@ -208,9 +237,10 @@ final readonly class People
     }
 
     /**
-     * Two entries are one person: their games, payments and team go to the one that stays.
+     * Two entries are one person: their games, payments and team go to the one that stays. It writes the links of stored
+     * games: inside {@see GroupChanges::change()} with `games`.
      *
-     * @throws GroupError When both played in one game
+     * @throws GroupError When both played in one game, or both are on the vests of a game that is loaded or running
      */
     public function merge(int $groupId, int $personId, int $into): void {
         $members = $this->members($groupId);
@@ -224,6 +254,11 @@ final readonly class People
         $together = array_values(
             array_intersect(array_column($games[$personId] ?? [], 'code'), array_column($games[$into] ?? [], 'code')),
         );
+        foreach ($this->details->currentGames() as $current) {
+            if (in_array($personId, $current['vests'], true) && in_array($into, $current['vests'], true)) {
+                $together[] = $current['game']->code;
+            }
+        }
         if ($together !== []) {
             throw GroupError::conflict(
                 'same-game',
@@ -241,22 +276,22 @@ final readonly class People
             $this->repository->addPayment($into, $code !== null && in_array($code, $paid, true) ? null : $code);
         }
 
+        // In two teams: the one that stays keeps its own. Otherwise it is one person under another id, in the teams that
+        // play and in those that played: no team changes.
         $teamOf = $this->teamOf($groupId);
-        if (isset($teamOf[$personId]) && ! isset($teamOf[$into])) {
-            [$teamId, $people] = $teamOf[$personId];
-            $this->teams->move($groupId, [$teamId => array_map(
-                static fn (int $id) => $id === $personId ? $into : $id,
-                $people,
-            )]);
-        } else {
+        if (isset($teamOf[$personId], $teamOf[$into]) && $teamOf[$personId][0] !== $teamOf[$into][0]) {
             $this->setTeam($groupId, $personId, null);
         }
+        $this->repository->renameInTeams($personId, $into);
         $this->replaceInQueue($groupId, $personId, $into);
         foreach ($this->repository->groupLoads($groupId) as $load) {
             /** @var array<int,int> $vests */
             $vests = json_decode((string) $load->vests, true, flags: JSON_THROW_ON_ERROR);
             if (in_array($personId, $vests, true)) {
-                $vests = array_map(static fn (int $id) => $id === $personId ? $into : $id, $vests);
+                // A load that was not played after all may have both: one person is on one vest
+                $vests = in_array($into, $vests, true)
+                    ? array_filter($vests, static fn (int $id) => $id !== $personId)
+                    : array_map(static fn (int $id) => $id === $personId ? $into : $id, $vests);
                 $this->repository->updateLoad((string) $load->load_id, json_encode((object) $vests, JSON_THROW_ON_ERROR));
             }
         }
@@ -273,6 +308,16 @@ final readonly class People
                 static fn (?int $value) => $value !== null,
             ),
         );
+        foreach ($this->repository->distinctPairs($groupId) as [$first, $second]) {
+            $other = match ($personId) {
+                $first  => $second,
+                $second => $first,
+                default => null,
+            };
+            if ($other !== null && $other !== $into) {
+                $this->repository->addDistinct($into, $other);
+            }
+        }
         $this->repository->deleteMember($personId);
         // The account moves once the other entry is gone: a code is one person's
         if ($to->code === null && $from->code !== null) {
@@ -362,10 +407,12 @@ final readonly class People
             /** @var list<array{color:int,teamId:int|null,people:list<int>}> $sides */
             $sides = json_decode((string) $item->sides, true, flags: JSON_THROW_ON_ERROR);
             $changed = false;
+            // Who is in the game already does not come into it twice
+            $new = $by !== null && in_array($by, array_merge(...array_column($sides, 'people')), true) ? null : $by;
             foreach ($sides as &$side) {
                 if (in_array($personId, $side['people'], true)) {
                     $side['people'] = array_values(array_unique(array_filter(
-                        array_map(static fn (int $id) => $id === $personId ? $by : $id, $side['people']),
+                        array_map(static fn (int $id) => $id === $personId ? $new : $id, $side['people']),
                         static fn (?int $id) => $id !== null,
                     )));
                     $changed = true;

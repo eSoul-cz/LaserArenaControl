@@ -91,7 +91,7 @@ final readonly class Teams
 
     public function delete(int $groupId, int $teamId): void {
         $team = $this->team($groupId, $teamId);
-        if ($team->fixed_at === null) {
+        if ($team->fixed_at === null && ! isset($this->details->runningTeams()[$teamId])) {
             $this->repository->deleteTeam($teamId);
         } else {
             $this->repository->updateTeam($teamId, ['retired_at' => new DateTimeImmutable()]);
@@ -104,8 +104,10 @@ final readonly class Teams
      *
      * @param array<int,list<int>> $wanted The people of the teams that are being set, by team id
      * @param list<int>            $taken  People going into teams that don't exist yet
+     *
+     * @return array<int,int|null> What became of each team that left: the team that continues it, or null
      */
-    public function move(int $groupId, array $wanted, array $taken = []): void {
+    public function move(int $groupId, array $wanted, array $taken = []): array {
         $teams = [];
         foreach ($this->repository->teams($groupId) as $team) {
             $teams[(int) $team->id] = $team;
@@ -140,6 +142,8 @@ final readonly class Teams
         if ($replaced !== []) {
             $this->requeue($groupId, $replaced);
         }
+
+        return $replaced;
     }
 
     /**
@@ -215,7 +219,7 @@ final readonly class Teams
      */
     public function divide(int $groupId, DividePlan $plan): array {
         $described = $this->describe($groupId, $plan);
-        $this->move($groupId, $plan->changed, array_merge([], ...$plan->created));
+        $replaced = $this->move($groupId, $plan->changed, array_merge([], ...$plan->created));
         // Teams that never played and are left with nobody
         foreach ($plan->removed as $teamId) {
             $this->repository->deleteTeam($teamId);
@@ -226,8 +230,14 @@ final readonly class Teams
         foreach ($described['teams'] as $i => $team) {
             if ($team['teamId'] === null) {
                 $described['teams'][$i]['teamId'] = $this->add($groupId, $team['name'], $team['color'], $team['people']);
+            } elseif ($team['people'] === []) {
+                unset($described['teams'][$i]);
+            } else {
+                // A team that had played is another one now
+                $described['teams'][$i]['teamId'] = $replaced[$team['teamId']] ?? $team['teamId'];
             }
         }
+        $described['teams'] = array_values($described['teams']);
 
         return $described;
     }
@@ -240,9 +250,11 @@ final readonly class Teams
      */
     private function states(array $teams, array $people): array {
         $states = [];
+        $running = $this->details->runningTeams();
         foreach ($teams as $id => $team) {
             if ($team->retired_at === null) {
-                $states[] = new TeamState($id, $people[$id] ?? [], $team->fixed_at !== null, $team->paused_at !== null);
+                $fixed = $team->fixed_at !== null || isset($running[$id]);
+                $states[] = new TeamState($id, $people[$id] ?? [], $fixed, $team->paused_at !== null);
             }
         }
 

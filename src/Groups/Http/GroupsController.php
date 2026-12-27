@@ -46,7 +46,7 @@ class GroupsController extends GroupController
                         static function (Input $player): array {
                             $code = $player->text('code', 20);
                             return [
-                                'name'  => $player->name('name', $code),
+                                'name'  => $player->name('name', $code !== null),
                                 'code'  => $code,
                                 'vest'  => $player->int('vest', 1, 255),
                                 'color' => $player->int('color', 0, 15),

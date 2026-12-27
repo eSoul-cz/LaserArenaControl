@@ -10,11 +10,13 @@ use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\GroupRow;
 use App\Groups\Infrastructure\MemberRow;
 use DateTimeImmutable;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * The clearing up of groups with the session groups on: a group leaves the drawer 12 hours after its last game, or its
- * last change when it has none; a group without people and games is deleted a day after it was made. A group a table or
- * a tournament holds is never deleted.
+ * last change when it has none; a group without people and games is deleted a day after its last change. A group with a
+ * game loaded or running is left alone, and so is one a table or a tournament holds when it would be deleted.
  */
 final readonly class ClearSessionGroups
 {
@@ -24,48 +26,96 @@ final readonly class ClearSessionGroups
     public function __construct(
         private GroupRepository $repository,
         private GroupMirror     $mirror,
-        private GroupAdoption   $adoption,
         private GroupChanges    $changes,
+        private GroupDetails    $details,
     ) {
     }
 
-    public function clear(ClearGroupsCommandResponse $response): void {
+    public function clear(ClearGroupsCommandResponse $response, LoggerInterface $logger): void {
         $archiveBefore = new DateTimeImmutable(self::ARCHIVE_AFTER);
         $deleteBefore = new DateTimeImmutable(self::DELETE_EMPTY_AFTER);
         $groups = $this->repository->active();
-        $ids = array_map(static fn (GroupRow $group) => $group->id, $groups);
-        $people = array_count_values(
-            array_map(static fn (MemberRow $member) => $member->groupId, $this->repository->members($ids)),
-        );
-        $games = $this->repository->groupGames($ids);
         $held = array_flip($this->repository->heldGroups());
 
         foreach ($groups as $group) {
-            if ( ! isset($people[$group->id]) && ! isset($games[$group->id])) {
-                if ($group->createdAt < $deleteBefore && ! isset($held[$group->id])) {
-                    $this->changes->transaction(fn () => $this->mirror->delete($group->id));
-                    $this->mirror->forget($group->id);
-                    $response->deleted++;
-                }
-                continue;
-            }
+            // Nothing happens to a group used lately: not looked at any further
             if (($group->lastActivity ?? $group->createdAt) >= $archiveBefore) {
                 continue;
             }
-            $revision = $this->changes->transaction(function () use ($group, $held): ?int {
-                // A group of the old drawer is in the archive of the new one only as a session group
-                if ( ! $group->adopted && ! isset($held[$group->id])) {
-                    $this->adoption->adopt($group);
-                }
-                $this->mirror->setActive($group->id, false);
-                return $group->adopted || ! isset($held[$group->id]) ? $this->repository->bump($group->id) : null;
-            });
-            if ($revision === null) {
-                $this->mirror->forget($group->id);
-            } else {
-                $this->changes->publish($group->id, $revision);
+            try {
+                $this->group($group, isset($held[$group->id]), $archiveBefore, $deleteBefore, $response);
+            } catch (Throwable $e) {
+                // The next run tries it again; the other groups are cleared now
+                $logger->error('Failed to clear group ' . $group->id . ': ' . $e->getMessage(), ['exception' => $e]);
             }
-            $response->hidden++;
         }
+    }
+
+    /**
+     * @throws Throwable
+     */
+    private function group(
+        GroupRow                   $group,
+        bool                       $held,
+        DateTimeImmutable          $archiveBefore,
+        DateTimeImmutable          $deleteBefore,
+        ClearGroupsCommandResponse $response,
+    ): void {
+        // A group of the old drawer is in the archive of the new one only as a session group
+        if ( ! $group->adopted && ! $held && $this->repository->groupGames([$group->id]) !== []) {
+            $this->changes->adopt($group);
+        }
+
+        /** @var array{bool,int|null}|null $done Whether it was deleted, and its new revision when it has one */
+        $done = $this->changes->transaction(function () use ($group, $held, $archiveBefore, $deleteBefore): ?array {
+            // Looked at again once locked: somebody may be working with it since the groups were read
+            if ( ! $this->repository->lock($group->id)) {
+                return null;
+            }
+            $row = $this->repository->find($group->id);
+            if ($row === null || ! $row->active) {
+                return null;
+            }
+            $members = array_map(static fn (MemberRow $member) => $member->id, $this->repository->members([$row->id]));
+            $empty = $members === [] && $this->repository->groupGames([$row->id]) === [];
+            $before = $empty ? $deleteBefore : $archiveBefore;
+            if (
+                ($row->lastActivity ?? $row->createdAt) >= $before
+                || $this->repository->loadedSince($row->id, $before)
+                || $this->playing($row->id, $members)
+            ) {
+                return null;
+            }
+            if ($empty) {
+                if ($held) {
+                    return null;
+                }
+                $this->mirror->delete($row->id);
+                return [true, null];
+            }
+            $this->mirror->setActive($row->id, false);
+
+            return [false, $row->adopted ? $this->repository->bump($row->id) : null];
+        });
+        if ($done === null) {
+            return;
+        }
+        [$deleted, $revision] = $done;
+        if ($revision === null) {
+            $this->mirror->forget($group->id);
+        } else {
+            $this->changes->publish($group->id, $revision);
+        }
+        $deleted ? $response->deleted++ : $response->hidden++;
+    }
+
+    /**
+     * @param list<int> $members
+     */
+    private function playing(int $groupId, array $members): bool {
+        return array_any(
+            $this->details->currentGames(),
+            static fn (array $current) => $current['group'] === $groupId || array_intersect($current['vests'], $members) !== [],
+        );
     }
 }

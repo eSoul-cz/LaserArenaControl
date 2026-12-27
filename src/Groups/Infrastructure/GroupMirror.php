@@ -76,8 +76,13 @@ final readonly class GroupMirror
         );
     }
 
-    /** After the old endpoint of the groups changed one: copy its name and state */
-    public function follow(int $id): void {
+    /**
+     * After the old endpoint of the groups changed one: copy its name and state. The change counts as activity, so that a
+     * restored group is not archived again at once.
+     *
+     * @return int|null The new revision of the session group, null when the group is none
+     */
+    public function follow(int $id): ?int {
         $this->db->query(
             'UPDATE [session_groups] [s] JOIN [game_groups] [g] ON [g.id_group] = [s.id]
              SET [s.name] = [g.name], [s.active] = [g.active] WHERE [s.id] = %i',
@@ -85,11 +90,16 @@ final readonly class GroupMirror
         );
         $this->db->query(
             'UPDATE [session_group_state] [s] JOIN [game_groups] [g] ON [g.id_group] = [s.group_id]
-             SET [s.archived_at] = IF([g.active] = 1, NULL, COALESCE([s.archived_at], %dt)), [s.revision] = [s.revision] + 1
+             SET [s.archived_at] = IF([g.active] = 1, NULL, COALESCE([s.archived_at], %dt)), [s.last_activity_at] = %dt,
+                 [s.revision] = [s.revision] + 1
              WHERE [s.group_id] = %i',
+            new DateTimeImmutable(),
             new DateTimeImmutable(),
             $id,
         );
+        $revision = $this->db->query('SELECT [revision] FROM [session_group_state] WHERE [group_id] = %i', $id)->fetchSingle();
+
+        return is_numeric($revision) ? (int) $revision : null;
     }
 
     /** Delete the group, with everything LAC keeps of it */

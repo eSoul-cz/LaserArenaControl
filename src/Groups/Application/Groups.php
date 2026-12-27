@@ -73,6 +73,13 @@ final readonly class Groups
                 if ($game->groupId !== null) {
                     throw self::hasGroup($game->groupId);
                 }
+                // Also the group of one of its people: a new link would take the game from it
+                $linked = $this->repository->memberGroups(
+                    array_values(array_filter(array_map(static fn (Player $player) => $player->rosterMemberId, $game->players()))),
+                );
+                if ($linked !== []) {
+                    throw self::hasGroup(array_first($linked));
+                }
                 $id = $this->mirror->create($name ?? self::defaultName());
 
                 $players = array_values(array_filter($game->players(), static fn (Player $player) => trim($player->name) !== ''));
@@ -157,7 +164,14 @@ final readonly class Groups
             throw self::hasGroup($current['group']);
         }
 
-        return $this->created(function () use ($name, $game): int {
+        // Beside no other write of games: a second window making a group of this game, or the import of its result
+        [$id, $revision] = $this->changes->games(function () use ($name, $game): array {
+            if ($game->loadId !== null) {
+                $recorded = $this->repository->loads([$game->loadId])[$game->loadId] ?? null;
+                if ($recorded !== null) {
+                    throw self::hasGroup((int) $recorded->group_id);
+                }
+            }
             $id = $this->mirror->create($name ?? self::defaultName());
             $players = array_values(array_filter($game->players, static fn (array $player) => trim($player['name']) !== ''));
             [$members, $teams] = $this->addSides(
@@ -177,8 +191,11 @@ final readonly class Groups
             if ($game->loadId !== null) {
                 $this->repository->recordLoad($game->loadId, $id, $members, $teams);
             }
-            return $id;
+            return [$id, $this->repository->touch($id)];
         });
+        $this->changes->publish($id, $revision);
+
+        return $this->details->detail($id);
     }
 
     /**
@@ -188,6 +205,17 @@ final readonly class Groups
      * @return array{array<int,int>,array<int,int>} The person of each vest and the team of each colour
      */
     private function addSides(int $groupId, array $players, array $teamNames): array {
+        // Two vests are two people, also when one account is named on both: it is the first one's
+        $accounts = [];
+        foreach ($players as $i => $player) {
+            if ($player['code'] === null) {
+                continue;
+            }
+            if (isset($accounts[$player['code']])) {
+                $players[$i]['code'] = null;
+            }
+            $accounts[$player['code']] = true;
+        }
         $ids = $this->people->add(
             $groupId,
             array_map(

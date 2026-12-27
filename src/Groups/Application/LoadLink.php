@@ -15,7 +15,6 @@ final readonly class LoadLink
         public int   $groupId,
         public array $vests,
         public array $teams,
-        public ?int  $queueId = null,
     ) {
     }
 }

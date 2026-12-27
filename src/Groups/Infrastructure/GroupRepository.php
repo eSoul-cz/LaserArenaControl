@@ -100,9 +100,19 @@ final readonly class GroupRepository
         );
     }
 
-    /** Waits for other writes of the group; every write of a group takes this first */
-    public function lock(int $groupId): void {
+    /**
+     * Waits for other writes of the group; every write of a group takes this first. The row of `game_groups`, then the
+     * state: the order in which the old endpoint and the taking over lock them, so that two writes cannot block each
+     * other.
+     *
+     * @return bool False when there is no such group
+     */
+    public function lock(int $groupId): bool {
+        $found = $this->db->query('SELECT [id_group] FROM [game_groups] WHERE [id_group] = %i FOR UPDATE', $groupId)
+            ->fetch() instanceof Row;
         $this->db->query('SELECT [revision] FROM [session_group_state] WHERE [group_id] = %i FOR UPDATE', $groupId)->fetch();
+
+        return $found;
     }
 
     /** @return int The new revision */
@@ -473,14 +483,6 @@ final readonly class GroupRepository
         );
     }
 
-    public function removePayment(int $memberId, ?string $code): void {
-        $this->db->query(
-            'DELETE FROM [session_payments] WHERE [member_id] = %i AND %and LIMIT 1',
-            $memberId,
-            [$code === null ? ['[game_code] IS NULL'] : ['[game_code] = %s', $code]],
-        );
-    }
-
     /**
      * @param list<int> $groupIds
      *
@@ -535,6 +537,8 @@ final readonly class GroupRepository
             'vests'    => json_encode((object) $vests, JSON_THROW_ON_ERROR),
             'teams'    => json_encode((object) $teams, JSON_THROW_ON_ERROR),
             'queue_id' => $queueId,
+            // The application's time, as the times it is compared with
+            'created_at' => new DateTimeImmutable(),
         ];
         $this->db->query(
             'INSERT INTO [session_loads] %v ON DUPLICATE KEY UPDATE %a',
@@ -542,7 +546,41 @@ final readonly class GroupRepository
             $values,
         );
         // A game not imported within a month was never played
-        $this->db->query('DELETE FROM [session_loads] WHERE [created_at] < NOW() - INTERVAL 31 DAY');
+        $this->db->query('DELETE FROM [session_loads] WHERE [created_at] < %dt', new DateTimeImmutable('-31 days'));
+    }
+
+    /** Whether a game of the group was loaded after `$since` */
+    public function loadedSince(int $groupId, DateTimeInterface $since): bool {
+        return $this->db->query(
+            'SELECT 1 FROM [session_loads] WHERE [group_id] = %i AND [created_at] >= %dt LIMIT 1',
+            $groupId,
+            $since,
+        )->fetch() !== null;
+    }
+
+    /**
+     * Put a person in the place of another one in the teams, the retired too; where both are, the other one stays as it
+     * is and goes with its member.
+     */
+    public function renameInTeams(int $from, int $to): void {
+        $this->db->query('UPDATE IGNORE [session_team_people] SET [member_id] = %i WHERE [member_id] = %i', $to, $from);
+    }
+
+    /**
+     * @param list<int> $memberIds
+     *
+     * @return array<int,int> Session group by person
+     */
+    public function memberGroups(array $memberIds): array {
+        if ($memberIds === []) {
+            return [];
+        }
+        $groups = [];
+        foreach ($this->db->query('SELECT [member_id], [group_id] FROM [session_people] WHERE [member_id] IN %in', $memberIds)->fetchAll() as $row) {
+            $groups[(int) $row->member_id] = (int) $row->group_id;
+        }
+
+        return $groups;
     }
 
     public function updateLoad(string $loadId, string $vests): void {

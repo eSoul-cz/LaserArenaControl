@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Groups\Application\GroupChanges;
+use App\Groups\Application\GroupError;
 use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Infrastructure\GroupMirror;
 use App\Models\GameGroup;
@@ -22,7 +24,11 @@ use Throwable;
 
 class GameGroups extends Controller
 {
-    public function __construct(private readonly SessionGroupsSwitch $sessionGroups, private readonly GroupMirror $mirror) {
+    public function __construct(
+        private readonly SessionGroupsSwitch $sessionGroups,
+        private readonly GroupMirror         $mirror,
+        private readonly GroupChanges        $groupChanges,
+    ) {
     }
 
     /**
@@ -113,6 +119,16 @@ class GameGroups extends Controller
      * @throws Throwable
      */
     public function update(GameGroup $group, Request $request): ResponseInterface {
+        // A group brought back in the settings is one of the new drawer from then on: the clearing up would take one of
+        // the old drawer, unused for long, out again within the hour
+        if ($this->sessionGroups->enabled && ! $group->active && self::activates($request)) {
+            try {
+                $this->groupChanges->open((int) $group->id);
+            } catch (GroupError $e) {
+                return $this->respond(['error' => $e->getMessage()], $e->status);
+            }
+        }
+        $revision = null;
         $connection = DB::getConnection();
         $connection->begin();
         try {
@@ -125,7 +141,7 @@ class GameGroups extends Controller
                 : $this->respond(['error' => 'Group not found'], 404);
             // A session group keeps the same name and state as this one
             if ($this->sessionGroups->enabled && $response->getStatusCode() === 200) {
-                $this->mirror->follow((int) $group->id);
+                $revision = $this->mirror->follow((int) $group->id);
             }
             $connection->commit();
         } catch (Throwable $e) {
@@ -134,7 +150,17 @@ class GameGroups extends Controller
         }
         // Once more, now that the change can be seen: a read made before the commit may have cached the old row.
         $group->clearCache();
+        if ($revision !== null) {
+            $this->groupChanges->publish((int) $group->id, $revision);
+        }
         return $response;
+    }
+
+    private static function activates(Request $request): bool {
+        /** @var bool|string|numeric|null $active */
+        $active = $request->getPost('active');
+
+        return (is_bool($active) && $active) || (is_numeric($active) && ((int)$active) === 1) || $active === 'true';
     }
 
     /**
@@ -147,12 +173,8 @@ class GameGroups extends Controller
         if ( ! empty($name)) {
             $group->name = $name;
         }
-        /** @var bool|string|numeric|null $active */
-        $active = $request->getPost('active');
-        if ($active !== null) {
-            $group->active = (is_bool($active) && $active) || (is_numeric(
-                $active,
-            ) && ((int)$active) === 1) || $active === 'true';
+        if ($request->getPost('active') !== null) {
+            $group->active = self::activates($request);
         }
 
         // The payments as the client read them: they are written over only if nobody saved them since.

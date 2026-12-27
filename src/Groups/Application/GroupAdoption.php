@@ -32,7 +32,7 @@ final readonly class GroupAdoption
     }
 
     /**
-     * Inside the caller's transaction.
+     * Inside {@see GroupChanges::games()}: it writes the links of stored games.
      *
      * @return bool False when it was a session group already
      */
@@ -84,13 +84,19 @@ final readonly class GroupAdoption
             }
         }
 
+        // The old drawer told two spellings of a name apart: their paid games are counted together, so that each pays
+        // another game
+        $paid = [];
         foreach ($session->payments() as $payment) {
             $memberId = (int) $payment->member->id;
-            $codes = array_slice($played[$memberId] ?? [], 0, max(0, $payment->games));
+            $paid[$memberId] = ($paid[$memberId] ?? 0) + max(0, $payment->games);
+        }
+        foreach ($paid as $memberId => $count) {
+            $codes = array_slice($played[$memberId] ?? [], 0, $count);
             foreach ($codes as $code) {
                 $this->repository->addPayment($memberId, $code);
             }
-            for ($i = count($codes); $i < $payment->games; $i++) {
+            for ($i = count($codes); $i < $count; $i++) {
                 $this->repository->addPayment($memberId, null);
             }
         }

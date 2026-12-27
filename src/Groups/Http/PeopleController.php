@@ -25,7 +25,7 @@ class PeopleController extends GroupController
                 static function (Input $person): array {
                     $code = $person->text('code', 20);
                     return [
-                        'name'          => $person->name('name', $code),
+                        'name'          => $person->name('name', $code !== null),
                         'code'          => $code,
                         'label'         => $person->text('label', 20),
                         'stars'         => $person->int('stars', 1, 6),
@@ -46,7 +46,8 @@ class PeopleController extends GroupController
             $changes = [];
             $code = $input->has('code') ? $input->text('code', 20) : null;
             if ($input->has('name')) {
-                $changes['name'] = $input->name('name', $code);
+                // How long it may be depends on the account the person keeps: People checks
+                $changes['name'] = $input->name('name', true);
             }
             if ($input->has('code')) {
                 $changes['code'] = $code;
@@ -77,7 +78,11 @@ class PeopleController extends GroupController
     }
 
     public function merge(int $groupId, int $personId, Request $request): ResponseInterface {
-        return $this->change($groupId, fn () => $this->people->merge($groupId, $personId, $this->input($request)->requiredInt('into')));
+        return $this->answer(fn () => $this->changes->change(
+            $groupId,
+            fn () => $this->people->merge($groupId, $personId, $this->input($request)->requiredInt('into')),
+            games: true,
+        ));
     }
 
     public function distinct(int $groupId, int $personId, Request $request): ResponseInterface {

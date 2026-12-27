@@ -126,9 +126,13 @@ class UnifiedImport
      * @throws Throwable
      */
     private function write(LaserMaxxGame $parsed, ?TournamentGame &$match, ?array &$linked): int {
+        // Before anything is read: the group of the load is locked first, as every write of a group locks it
+        $link = $this->groupLinks->forLoad($parsed->getMeta());
         $stored = $this->storedGame($parsed);
         // A new game of a session group gets the people and teams of its load; a stored one keeps what it has
-        $link = $stored === null ? $this->groupLinks->forLoad($parsed->getMeta()) : null;
+        if ($stored !== null) {
+            $link = null;
+        }
         if ($link !== null) {
             $parsed->group = GameGroup::get($link->groupId);
         }
@@ -176,7 +180,8 @@ class UnifiedImport
         }
         $this->saveExtensions($parsed);
         if ($link !== null) {
-            $linked = [$link, $this->groupLinks->stored($link, $game)];
+            $revision = $this->groupLinks->stored($link, $game);
+            $linked = $revision === null ? null : [$link, $revision];
         }
         if ($stored !== null || $bonus) {
             // The match takes its results from the stored game: its bonus points, typed places and results

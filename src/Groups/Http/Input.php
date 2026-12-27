@@ -39,8 +39,8 @@ final readonly class Input
      * The name of a person: at most {@see NameKey::MAX_LENGTH} characters, a longer one only as the nickname of a
      * LaserLiga account.
      */
-    public function name(string $key, ?string $code = null): string {
-        $name = $this->text($key, $code === null ? NameKey::MAX_LENGTH : 50);
+    public function name(string $key, bool $account): string {
+        $name = $this->text($key, $account ? 50 : NameKey::MAX_LENGTH);
         if ($name === null || NameKey::of($name) === '') {
             throw GroupError::invalid(lang('Zadejte jméno (nejvýše %d znaků).', context: 'groups', format: [NameKey::MAX_LENGTH]));
         }

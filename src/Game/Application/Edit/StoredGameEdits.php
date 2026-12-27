@@ -39,7 +39,8 @@ final readonly class StoredGameEdits
     }
 
     /**
-     * @param string|Closure(): string $code The code of the game, or what finds it once no other write of games runs
+     * @param string|Closure(): ?string $code The code of the game, or what finds it once no other write of games runs;
+     *                                         null when there is no game to change, after what it wrote itself
      * @param Closure(StoredGame): (EditedGame|null) $change Null changes nothing
      * @param bool $send False leaves the send of the changed game to the next synchronisation
      *
@@ -49,8 +50,11 @@ final readonly class StoredGameEdits
      */
     public function edit(string|Closure $code, Closure $change, bool $send = true): ?StoredGame {
         $write = function () use ($code, $change): ?array {
-            $stored = $this->games->byCode(is_string($code) ? $code : $code())
-                ?? throw new EditRefused(EditRefusal::GameNotFound);
+            $found = is_string($code) ? $code : $code();
+            if ($found === null) {
+                return null;
+            }
+            $stored = $this->games->byCode($found) ?? throw new EditRefused(EditRefusal::GameNotFound);
             $group = $stored->game->groupId;
             $edited = $change($stored);
             if ($edited === null) {

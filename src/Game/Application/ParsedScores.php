@@ -73,8 +73,13 @@ final readonly class ParsedScores
      * @param array<int,int|null> $colors The team colour of each player by vest, where the kind of game changes
      */
     public function keep(LaserMaxxGame $parsed, Game $stored, ?AbstractMode $fileMode, ?HandMode $to, array $colors): void {
-        $game = $this->mapper->map($parsed);
-        Scoresheets::write(Scoresheets::of($stored)->importedAgain(Scoresheets::of($game)), $game);
+        $asFile = function () use ($parsed, $stored): Game {
+            $game = $this->mapper->map($parsed);
+            Scoresheets::write(Scoresheets::of($stored)->importedAgain(Scoresheets::of($game)), $game);
+
+            return $game;
+        };
+        $game = $asFile();
         if ($to !== null) {
             $from = $fileMode === null ? null : $this->modes->of($fileMode, $game->system);
             // The mode the file has, as the game remembers it
@@ -84,7 +89,8 @@ final readonly class ParsedScores
             } catch (EditRefused $e) {
                 // A file that lacks what the stored mode needs is still imported, with its own scores
                 $this->logger->warning('The scores of the mode set by hand were not counted.', ['exception' => $e]);
-                $this->takeOver($parsed, $game);
+                // Not the game the refused change was counting on
+                $this->takeOver($parsed, $asFile());
                 $parsed->gameType = GameModeType::from($to->type->value);
                 $this->move($parsed, $colors);
                 return;

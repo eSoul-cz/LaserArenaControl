@@ -93,14 +93,21 @@ final readonly class StoredGameSender
         $accepted = [];
         foreach ($bySystem as $system => $list) {
             $assigned = [];
+            // Games with an account that could not be stored: they stay unsent, so that the next send stores it
+            $unstored = [];
             foreach ($list as $stored) {
-                $assigned[(int) $stored->game->id] = $this->assignAccounts($stored, linked: $parsed === []);
+                $id = (int) $stored->game->id;
+                $assigned[$id] = $this->assignAccounts($stored, $parsed === [], $unstored);
             }
             $data = $parsed === [] ? $this->data->ofAll($list, $assigned) : $this->data->ofImported($list, $parsed);
             if ( ! $this->api->postGames($system, $data, $timeout)) {
                 continue;
             }
-            array_push($accepted, ...array_map(static fn (StoredGame $stored): Game => $stored->game, $list));
+            foreach ($list as $stored) {
+                if ( ! isset($unstored[(int) $stored->game->id])) {
+                    $accepted[] = $stored->game;
+                }
+            }
             $this->sendTournaments($data);
         }
 
@@ -142,14 +149,15 @@ final readonly class StoredGameSender
     }
 
     /**
-     * Give the players of the game the accounts LaserLiga holds for them by vest, unless they have one.
+     * Give the players of the game the accounts LaserLiga holds for them by vest, those of them that have none.
      *
      * @param bool $linked Whether the players of one name in a team are one entry: an account then belongs to every
      *                     vest of the entry, and only its first vest finds it
+     * @param array<int,true> $unstored The games an account of which could not be stored, by id
      *
      * @return list<int> The vests of the player entries that got one now
      */
-    private function assignAccounts(StoredGame $stored, bool $linked): array {
+    private function assignAccounts(StoredGame $stored, bool $linked, array &$unstored): array {
         $assigned = [];
         try {
             $users = $this->api->getGameUsers($stored->game->code);
@@ -162,22 +170,28 @@ final readonly class StoredGameSender
                 if ($vests === null) {
                     continue;
                 }
-                $first = $stored->game->player($vests[0]);
-                if ($first === null || $first->userId !== null) {
+                // Every vest of the entry: a send before may have stored the account of some of them only
+                $without = [];
+                foreach ($vests as $member) {
+                    $player = $stored->game->player($member);
+                    if ($player !== null && $player->id !== null && $player->userId === null) {
+                        $without[] = $player;
+                    }
+                }
+                if ($without === []) {
                     continue;
                 }
                 $user = $this->players->getPlayerObjectFromData($userData);
                 if ( ! isset($user->id)) {
                     $user->save();
                 }
-                foreach ($vests as $member) {
-                    $player = $stored->game->player($member);
-                    if ($player !== null && $player->id !== null && $user->id !== null) {
+                foreach ($without as $player) {
+                    if ($user->id !== null) {
                         $player->userId = $user->id;
                         try {
-                            $this->state->setAccount($stored->game, $player->id, $user->id);
+                            $this->state->setAccount($stored->game, (int) $player->id, $user->id);
                         } catch (GameWriteBusy $e) {
-                            // The next send of the game gives it
+                            $unstored[(int) $stored->game->id] = true;
                             $this->logger->warning('The account of a player was not stored.', ['exception' => $e]);
                         }
                     }

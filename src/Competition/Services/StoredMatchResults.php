@@ -10,7 +10,9 @@ use App\Competition\Models\Team as TournamentTeam;
 use App\Competition\Models\Tournament;
 use App\Game\Application\Edit\HandResults;
 use App\Game\Application\Edit\Scoresheets;
+use App\Game\Application\View\GameView;
 use App\Game\Application\View\GameViews;
+use App\Game\Application\View\ModeView;
 use App\Game\Application\View\TeamView;
 use App\Game\Domain\Scoring\MatchOutcomes;
 use Lsr\Caching\Cache;
@@ -65,21 +67,48 @@ final readonly class StoredMatchResults
     }
 
     /**
-     * A game that is no match is left alone. Results the staff corrected on the match stay.
+     * A game that is no match is left alone. Results the staff corrected on the match stay, also those of a team of the
+     * match that no team of the game is paired with.
      *
      * @return TournamentGame|null The match of the game
      */
     public function update(string $code): ?TournamentGame {
         $match = TournamentGame::query()->where('[code] = %s', $code)->first(false);
         $game = $match === null ? null : $this->games->byCode($code);
-        $mode = $game?->mode;
-        if ($match === null || $game === null || $mode === null) {
+        if ($match === null || $game === null) {
             return null;
         }
+        $counted = $game->mode === null ? [] : $this->counted($match, $game, $game->mode);
+        $typed = HandResults::match($game->domain);
+        if ($counted === [] && $typed === []) {
+            return null;
+        }
+        foreach ($match->teams as $slot) {
+            $id = (int) $slot->id;
+            if (isset($counted[$id])) {
+                [$slot->position, $slot->score, $slot->points] = $counted[$id];
+            }
+            if (isset($typed[$id])) {
+                [$slot->score, $slot->points] = [$typed[$id]['score'], $typed[$id]['points']];
+            }
+            if (isset($counted[$id]) || isset($typed[$id])) {
+                $slot->save();
+            }
+        }
+        $this->standings($match);
+
+        return $match;
+    }
+
+    /**
+     * What the game gives each team of the match that one of its teams is paired with.
+     *
+     * @return array<int,array{int,int,int}> Place, score and points by the id of the team of the match
+     */
+    private function counted(TournamentGame $match, GameView $game, ModeView $mode): array {
         $sheet = Scoresheets::of($game->domain);
         $winner = $mode->getWin($game);
         $teams = [];
-        $slots = [];
         $won = null;
         $byHand = false;
         foreach ($game->domain->teams() as $team) {
@@ -88,7 +117,6 @@ final readonly class StoredMatchResults
                     continue;
                 }
                 $key = Scoresheets::key($team);
-                $slots[] = $slot;
                 $teams[(int) $slot->id] = ['position' => $team->position, 'score' => $sheet->total($key)];
                 $byHand = $byHand || $sheet->teams[$key]->handPosition !== null;
                 if ($winner instanceof TeamView && $winner->color === $team->color) {
@@ -98,19 +126,12 @@ final readonly class StoredMatchResults
         }
         // A winner that is no team of the match leaves every team of it beaten
         $won ??= $winner === null ? null : 0;
-        $outcomes = MatchOutcomes::of($match->tournament->teamsInGame, $teams, $won, $byHand);
-        $typed = HandResults::match($game->domain);
-        foreach ($slots as $slot) {
-            $id = (int) $slot->id;
-            $slot->position = $teams[$id]['position'];
-            [$slot->score, $slot->points] = isset($typed[$id])
-                ? [$typed[$id]['score'], $typed[$id]['points']]
-                : [$teams[$id]['score'], $match->tournament->points->for($outcomes[$id])];
-            $slot->save();
+        $counted = [];
+        foreach (MatchOutcomes::of($match->tournament->teamsInGame, $teams, $won, $byHand) as $id => $outcome) {
+            $counted[$id] = [$teams[$id]['position'], $teams[$id]['score'], $match->tournament->points->for($outcome)];
         }
-        $this->standings($match);
 
-        return $match;
+        return $counted;
     }
 
     public function standings(TournamentGame $match): void {

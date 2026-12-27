@@ -146,6 +146,21 @@ final class HandEditUnifiedSequenceTest extends TestCase
     }
 
     #[Test]
+    public function a_file_that_cannot_take_the_stored_mode_is_imported_with_its_own_scores(): void {
+        $this->arrange(['game' => self::SURVIVAL_EVO5]);
+        $before = $this->state('game');
+        // A team mode set where the file has a solo game with no teams to play in
+        DB::update('games', ['game_type' => 'TEAM'], ['[id] = %i', $this->row('game')->id]);
+        DB::query('REPLACE INTO [game_legacy_modes] ([game_id], [mode_id]) VALUES (%i, %i)', $this->row('game')->id, self::TEAM_DEATHMATCH);
+
+        $this->importAgain('game', self::SURVIVAL_EVO5);
+
+        $after = $this->state('game');
+        self::assertSame(self::column($before, 'score'), self::column($after, 'score'));
+        self::assertSame(self::column($before, 'scoreBonus'), self::column($after, 'scoreBonus'));
+    }
+
+    #[Test]
     public function importing_the_file_again_keeps_a_group_set_by_hand_when_the_file_names_none(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->post('game', 'group', ['groupId' => $this->newGroup('Hand edit group')]);

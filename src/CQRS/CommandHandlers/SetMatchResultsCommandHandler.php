@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\CQRS\CommandHandlers;
 
+use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Services\StoredMatchResults;
 use App\CQRS\CommandResponses\GameEditResponse;
 use App\CQRS\Commands\SetMatchResultsCommand;
@@ -31,30 +32,41 @@ final readonly class SetMatchResultsCommandHandler implements CommandHandlerInte
 
     public function handle(CommandInterface $command): GameEditResponse {
         assert($command instanceof SetMatchResultsCommand);
-        $match = $this->matches->read($command->match);
-        $code = $match->code;
-        if ($code === null || $this->games->byCode($code) === null) {
-            foreach ($match->teams as $slot) {
-                $result = $command->results[(int) $slot->id] ?? null;
-                if ($result !== null) {
-                    $slot->score = $result['score'];
-                    $slot->points = $result['points'];
-                    $slot->save();
-                }
-            }
-            $this->matches->standings($match);
-
-            return new GameEditResponse();
-        }
-
+        /** @var TournamentGame|null $match */
+        $match = null;
         try {
-            $this->edits->edit($code, function (StoredGame $stored) use ($command): EditedGame {
-                HandResults::setMatch($stored->game, $command->results + HandResults::match($stored->game));
+            $stored = $this->edits->edit(
+                // Which game the match has, once nothing else pairs it
+                function () use ($command, &$match): ?string {
+                    $match = $this->matches->read($command->match);
+                    $code = $match->code;
+                    if ($code !== null && $this->games->byCode($code) !== null) {
+                        return $code;
+                    }
+                    foreach ($match->teams as $slot) {
+                        $result = $command->results[(int) $slot->id] ?? null;
+                        if ($result !== null) {
+                            $slot->score = $result['score'];
+                            $slot->points = $result['points'];
+                            $slot->save();
+                        }
+                    }
+                    $this->matches->standings($match);
 
-                return new EditedGame($stored->game, matchResults: true);
-            });
+                    return null;
+                },
+                function (StoredGame $stored) use ($command): EditedGame {
+                    HandResults::setMatch($stored->game, $command->results + HandResults::match($stored->game));
+
+                    return new EditedGame($stored->game, matchResults: true);
+                },
+            );
         } catch (EditRefused $e) {
             return GameEditResponse::refused($e);
+        }
+        if ($stored === null && $match !== null) {
+            // What was read while the results were written is what was there before
+            $this->matches->forget($match);
         }
 
         return new GameEditResponse();

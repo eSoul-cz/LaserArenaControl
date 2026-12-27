@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use App\Core\App;
 use App\CQRS\CommandHandlers\SyncGameCommandHandler;
+use App\Game\Application\GameWriteLock;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Infrastructure\DibiLigaState;
@@ -18,10 +19,12 @@ use App\Services\LaserLiga\StoredGameSender;
 use App\Services\SyncService;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Lsr\Caching\Cache;
 use Lsr\Core\Config;
 use Lsr\Db\DB;
 use Lsr\LgDomain\Game\Game;
 use Lsr\Roadrunner\Tasks\TaskProducer;
+use mysqli;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
@@ -119,6 +122,33 @@ final class LigaStoredGamesTest extends TestCase
         self::assertSame($user, $player?->userId);
         $body = $this->bodies()[0];
         self::assertSame('1-LIGA2', $body['games'][0]['players'][2]['code']);
+    }
+
+    #[Test]
+    public function a_game_whose_account_cannot_be_stored_stays_unsent_until_all_its_vests_have_it(): void {
+        $code = $this->world()->code('evo6');
+        $this->stub->users([$code => [2 => LigaPayloadWorld::ligaAccount('1-LIGA2')]]);
+        // One player on two vests: the account belongs to both
+        $game = (int) $this->stored('evo6')->id;
+        $team = DB::select('game_players', '[team_id]')->where('[game_id] = %i AND [vest] = 2', $game)->fetchSingle(false);
+        $second = (int) DB::select('game_players', '[vest]')->where('[game_id] = %i AND [team_id] = %i AND [vest] > 2', $game, $team)->orderBy('vest')->fetchSingle(false);
+        DB::update('game_players', ['name' => $this->stored('evo6')->player(2)?->name], ['[game_id] = %i AND [vest] = %i', $game, $second]);
+        $lock = "CONCAT(DATABASE(), ':unified-game-import')";
+        $holder = new mysqli((string) getenv('DB_HOST'), (string) getenv('DB_USER'), (string) getenv('DB_PASSWORD'), (string) getenv('DB_NAME'), (int) getenv('DB_PORT'));
+        $holder->query('SELECT GET_LOCK(' . $lock . ', 0)');
+        $state = $this->shortWaitingState();
+
+        self::assertFalse($this->sender()->send([$code]));
+        self::assertNull($this->syncedAt('evo6'));
+
+        $holder->close();
+        $this->restoreState($state);
+        // As after a send that stored the account of one vest only
+        $user = (int) DB::select('players', '[id_user]')->where('[code] = %s', '1-LIGA2')->fetchSingle(false);
+        DB::update('game_players', ['user_id' => $user], ['[game_id] = %i AND [vest] = 2', $game]);
+
+        self::assertTrue($this->sender()->send([$code]));
+        self::assertSame($user, $this->stored('evo6')->player($second)?->userId);
     }
 
     #[Test]
@@ -262,6 +292,29 @@ final class LigaStoredGamesTest extends TestCase
 
         self::assertSame([], $this->attempts());
         self::assertStringContainsString('not in the unified tables', implode("\n", array_column($logger->records, 'message')));
+    }
+
+    /** The account writes wait for the games a second only; what was there before comes back with {@see restoreState()} */
+    private function shortWaitingState(): object {
+        $container = App::getContainer();
+        $name = $container->findByType(DibiLigaState::class)[0];
+        $previous = $container->getService($name);
+        $db = DB::getConnection();
+        $cache = App::getServiceByType(Cache::class);
+        assert($cache !== null);
+        $container->removeService($name);
+        $container->addService($name, new DibiLigaState($db, $cache, new GameWriteLock($db, 1)));
+        $container->removeService($container->findByType(StoredGameSender::class)[0]);
+
+        return $previous;
+    }
+
+    private function restoreState(object $state): void {
+        $container = App::getContainer();
+        $name = $container->findByType(DibiLigaState::class)[0];
+        $container->removeService($name);
+        $container->addService($name, $state);
+        $container->removeService($container->findByType(StoredGameSender::class)[0]);
     }
 
     private function sender(): StoredGameSender {

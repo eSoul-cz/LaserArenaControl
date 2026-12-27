@@ -218,6 +218,45 @@ final class HandEditUnifiedMatchTest extends TestCase
     }
 
     #[Test]
+    public function a_result_corrected_for_a_team_of_the_match_without_a_team_of_the_game_is_written(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $teams = DB::select('game_teams', '[color], [id]')->where('[game_id] = %i', $this->row('game')->id)->fetchPairs('color', 'id', false);
+        // The second team of the game is left unpaired
+        $this->pair(['team_map' => [$teams[1] => $this->slots[1], $teams[2] => '']]);
+        self::assertSame($this->world()->code('game'), $this->matchCode());
+
+        self::assertSame(200, $this->web('play/' . $this->match . '/results', [
+            'teams' => [$this->slots[1] => ['score' => '100', 'points' => '3'], $this->slots[2] => ['score' => '50', 'points' => '1']],
+        ])[0]);
+
+        self::assertSame([1 => 100, 2 => 50], $this->slot('score'));
+        self::assertSame([1 => 3, 2 => 1], $this->points());
+    }
+
+    /**
+     * A match has one game: results corrected on it are kept with the game it has when they are written.
+     */
+    #[Test]
+    #[Group('db-engine')]
+    public function a_result_corrected_while_the_match_is_paired_anew_is_kept_with_the_new_game(): void {
+        $this->arrange(['game' => self::TEAM_EVO5, 'other' => self::BASES_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        $other = $this->writeWhileHoldingTheGames($this->codeOfMatch('other'));
+
+        self::assertSame(200, $this->web('play/' . $this->match . '/results', [
+            'teams' => [$this->slots[1] => ['score' => '100', 'points' => '0'], $this->slots[2] => ['score' => '200', 'points' => '3']],
+        ])[0]);
+
+        $this->assertWaitedForTheOtherWrite();
+        $this->finish($other);
+        self::assertSame([1 => 100, 2 => 200], $this->slot('score'));
+        self::assertStringContainsString('"match"', (string) $this->row('other')->meta);
+        self::assertStringNotContainsString('"match"', (string) $this->row('game')->meta);
+    }
+
+    #[Test]
     public function the_game_of_a_match_is_refused_a_solo_mode(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->addMatch();
@@ -440,12 +479,12 @@ final class HandEditUnifiedMatchTest extends TestCase
             $teams[$team] = $this->slots[$color];
         }
         $player = (int) DB::select('game_players', '[id]')->where('[game_id] = %i AND [vest] = 1', $game)->fetchSingle(false);
-        [$status] = $this->web('ops/pair', [
+        [$status] = $this->web('ops/pair', array_replace([
             'result_code'     => $this->world()->code('game'),
             'tournament_game' => $this->match,
             'team_map'        => $teams,
             'player_map'      => [$player => $this->player],
-        ] + $typed);
+        ], $typed));
 
         return $status;
     }

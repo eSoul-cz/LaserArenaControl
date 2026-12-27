@@ -14,6 +14,7 @@ use App\CQRS\Commands\AssignGameModeCommand;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ImportResultFileCommandResult;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
 use App\Game\Application\LegacyFormat\SentAtImport;
@@ -139,6 +140,7 @@ final class UnifiedImportTest extends TestCase
     }
 
     protected function tearDown(): void {
+        DB::delete(CutoverState::TABLE, ['1 = 1']);
         Game::clearStaticCache();
         $container = App::getContainer();
         $container->removeService('resultPrecache');
@@ -572,7 +574,10 @@ final class UnifiedImportTest extends TestCase
         $first = array_values($expected)[0];
         self::assertSame([$type, $modeId], [$first['game_type'], $first['mode_number']]);
 
-        // The console writes the file again
+        // The console writes the file again. The legacy games are moved, so the database may run with the switch on
+        $state = App::getServiceByType(CutoverState::class);
+        self::assertNotNull($state);
+        $state->markVerified([], $state->fingerprint());
         $this->unified(true);
         file_put_contents($file, $content . "\n");
         touch($file, $written);

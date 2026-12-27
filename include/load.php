@@ -50,6 +50,17 @@ if ( ! is_dir(LOG_DIR) && ! mkdir(LOG_DIR) && ( ! file_exists(LOG_DIR) || ! is_d
 if ( ! is_dir(UPLOAD_DIR) && ! mkdir(UPLOAD_DIR) && ( ! file_exists(UPLOAD_DIR) || ! is_dir(UPLOAD_DIR))) {
     throw new \RuntimeException(sprintf('Directory "%s" was not created', UPLOAD_DIR));
 }
+// The container's start script makes these; a command run without it (`docker compose run --entrypoint php`) has to
+foreach (['di', 'latte', 'models', 'cache'] as $folder) {
+    $folder = TMP_DIR . $folder;
+    if ( ! is_dir($folder) && ! @mkdir($folder, 0o775, true) && ! is_dir($folder)) {
+        throw new \RuntimeException(sprintf('Directory "%s" was not created', $folder));
+    }
+}
+// Made here before the workers and jobs of a first start race for it
+if ( ! is_dir(LOG_DIR . 'results')) {
+    @mkdir(LOG_DIR . 'results', 0o775);
+}
 
 // Enable tracy
 Debugger::$editor = 'phpstorm://open?file=%file&line=%line';

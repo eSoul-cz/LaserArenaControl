@@ -44,6 +44,9 @@ final readonly class LegacyGamesWithoutSecondCopies implements LegacyGameSource
      * @param list<string> $conflicts Values in which a left-out copy differs from the kept one, one line each
      * @param array<string,int> $tableLinks The table of a left-out copy, by the code of the kept one that has none
      * @param array<string,string> $tournamentCodes The code of a tournament match's game to replace, with the kept one
+     * @param array<int,true> $held Legacy ids of games the unified tables hold under the same code without having moved
+     *                              them: played with the switch on, then written into the old tables by the way back.
+     *                              They are left as the new version has them.
      */
     private function __construct(
         private LegacyGameSource $games,
@@ -54,6 +57,7 @@ final readonly class LegacyGamesWithoutSecondCopies implements LegacyGameSource
         public array             $conflicts,
         public array             $tableLinks,
         public array             $tournamentCodes,
+        public array             $held,
     ) {
     }
 
@@ -138,7 +142,22 @@ final readonly class LegacyGamesWithoutSecondCopies implements LegacyGameSource
         }
         ksort($second);
 
-        return new self(new DibiLegacyGameSource($db), $system, $second, $takeOvers, $takenOver, $conflicts, $tableLinks, $tournamentCodes);
+        $held = [];
+        foreach (
+            QueryRows::fetch(
+                $db,
+                "SELECT [o.id_game] FROM %n [o]
+                 JOIN [games] [g] ON [g.system] = %s AND [g.code] = [o.code]
+                 LEFT JOIN [game_legacy_ids] [m] ON [m.entity] = 'game' AND [m.id] = [g.id]
+                 WHERE [m.id] IS NULL",
+                $system->value . '_games',
+                $system->value,
+            ) as $row
+        ) {
+            $held[$row->int('id_game')] = true;
+        }
+
+        return new self(new DibiLegacyGameSource($db), $system, $second, $takeOvers, $takenOver, $conflicts, $tableLinks, $tournamentCodes, $held);
     }
 
     /** @return array<int,int> The mode numbers kept games without one take over from a second copy, by legacy id */
@@ -175,7 +194,7 @@ final readonly class LegacyGamesWithoutSecondCopies implements LegacyGameSource
         assert($system === $this->system);
         // Never an empty page while games follow: the callers stop there
         while (($page = $this->games->gamesAfter($system, $afterLegacyId, $limit)) !== []) {
-            $games = array_values(array_filter($page, fn (LegacyGame $game): bool => ! isset($this->secondCopies[$game->id()])));
+            $games = array_values(array_filter($page, fn (LegacyGame $game): bool => $this->moves($game->id())));
             if ($games !== []) {
                 return array_map($this->withTakenOver(...), $games);
             }
@@ -224,7 +243,11 @@ final readonly class LegacyGamesWithoutSecondCopies implements LegacyGameSource
      * @return list<int>
      */
     private function withoutSecondCopies(array $ids): array {
-        return array_values(array_filter($ids, fn (int $id): bool => ! isset($this->secondCopies[$id])));
+        return array_values(array_filter($ids, $this->moves(...)));
+    }
+
+    private function moves(int $legacyId): bool {
+        return ! isset($this->secondCopies[$legacyId]) && ! isset($this->held[$legacyId]);
     }
 
     private function withTakenOver(LegacyGame $game): LegacyGame {

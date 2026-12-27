@@ -72,3 +72,30 @@ tables:
 				refColumn: id_mode
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# The verification of the move to the unified tables (`games:cutover`), one row
+	unified_cutover:
+		order: 77
+		definition: '''
+		(
+			`id` tinyint unsigned NOT NULL,
+			`token` varchar(64) NOT NULL,
+			`verified_at` datetime NOT NULL,
+			`fingerprint` varchar(255) NOT NULL,
+			`content` varchar(255) NOT NULL DEFAULT '',
+			`state` varchar(10) NOT NULL,
+			`summary` longtext NOT NULL,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+	# What the staff's data held at the verification, so that going back can say what was entered since
+	unified_cutover_rows:
+		order: 77
+		definition: '''
+		(
+			`source` varchar(40) NOT NULL,
+			`row_key` varchar(100) NOT NULL,
+			`label` varchar(190) NULL,
+			`hash` char(32) NOT NULL,
+			PRIMARY KEY (`source`, `row_key`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''

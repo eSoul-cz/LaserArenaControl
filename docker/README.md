@@ -190,28 +190,91 @@ No game may be running. In the **old** directory:
 
 In the **new** directory:
 
-5. `docker compose up -d --wait db`, then load the dump:
+5. `docker compose up -d --wait db redis`, then load the dump. Do not start `php` yet: with the switch off its
+   scheduler would import results into the old tables, which the move would then have to take again.
 
    ```bash
    docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/old/lac.sql
    ```
 
-6. `docker compose up -d`, then `docker compose logs -f php` until `starting RoadRunner`, with no `[lac-start] ERROR`
-   before it; `docker compose ps` shows `php` healthy. Do not stop it before that.
-7. Open the application, load a game, print one.
+6. Move the games to the unified tables, with only the database and Redis running. The first command checks and stores
+   nothing in the database; the second moves, verifies and records the move. It can be stopped and run again.
+
+   ```bash
+   docker compose run --rm --entrypoint php php bin/console games:cutover --check
+   docker compose run --rm --entrypoint php php bin/console games:cutover
+   ```
+
+   Exit code 0: moved and verified. 1: moved but not verified, do not switch on. 2: not moved. The whole report, in
+   Czech and English, is in `logs/cutover/` (`--lang=en` for the console).
+7. Add `LAC_UNIFIED_GAMES=true` to `.env`, then `docker compose up -d` and `docker compose logs -f php` until
+   `starting RoadRunner`, with no `[lac-start] ERROR` before it; `docker compose ps` shows `php` healthy. Do not stop it
+   before that. With the switch on and no verified move, the application answers every page with a notice (503) and
+   imports nothing.
+8. Open the application, load a game, print one.
+
+`.env` is read when the application starts: after changing the switch, `docker compose restart php`. Do not turn it off
+on the new database to go back: the old version runs on the old database (below). A database that ran with the switch
+off and was changed is not verified any more; `games:cutover` takes the changes, unless games were also edited with the
+switch on.
 
 ### Going back
 
+Before the switch was turned on:
+
 1. In the new directory: `docker compose stop`.
-2. In the old directory: `docker compose start` (not `up`).
+2. In the old directory: `docker compose start` (not `up`). Nothing is lost.
+
+After it was on, the old database lacks the games stored since, and the old version never gets what was typed since:
+
+1. Let the last game finish and import. In the new directory: `docker compose stop web php`.
+2. `docker compose run --rm --entrypoint php php bin/console games:way-back`. It refuses while the application runs
+   (the list would not be complete) and changes nothing: it writes
+   `private/way-back-<time>.sql` with every game of the new database (the old one takes only those it lacks) and the
+   codes LaserLiga already got, and lists what staff have to enter again. Keep the list (it is in `logs/cutover/` too).
+3. Copy the file out and stop the rest: `docker compose cp php:/var/www/private/way-back-<time>.sql . && docker compose stop`.
+4. In the old directory: `docker compose up -d db`, wait until the database answers and load the file. Do not start
+   the application yet:
+
+   ```bash
+   docker compose exec db sh -c 'until mysqladmin ping --host=127.0.0.1 --user=root --password="$MARIADB_ROOT_PASSWORD"; do sleep 2; done'
+   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql
+   ```
+
+5. The old version does not read the result files by itself. Import them with LaserLiga off, or what it got from the new
+   version is overwritten by what the files hold, and with the old application stopped: the import takes the sent marks
+   off, and its cron sends every unmarked game each 5 minutes. The import runs in a container of its own, which starts no
+   cron; it needs RoadRunner beside it (for its queue), or every file counts as failed. The old version reads its
+   configuration from `temp/config.cache`, so the cache has to go, or `-e FEATURE_LIGA=false` does nothing. The old
+   import exits with success also where files failed, so the line reads its summary too:
+
+   ```bash
+   docker compose stop php; docker compose run --rm -e FEATURE_LIGA=false --entrypoint sh php -c 'set -o pipefail; rm -f temp/config.cache; rr serve -c .rr.yaml > temp/way-back-rr.log 2>&1 & for i in $(seq 60); do curl -fs -o /dev/null http://localhost:2114/health && break; sleep 1; done; php bin/console games:import lmx6/results | tee temp/way-back-import.log && grep -q "Failed: 0\." temp/way-back-import.log; status=$?; rm -f temp/config.cache; exit $status' && echo 'IMPORT OK, go on with step 6' || echo 'IMPORT FAILED, do not start the application: fix the error above and run the line again'
+   ```
+
+   EVO5 reads `lmx/results`. Where the same file fails a second time, note it down (its game stays empty in the old
+   version) and go on.
+
+6. Only after the import: load the file again, which puts the sent marks back, and only then start the application:
+
+   ```bash
+   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql && docker compose start && echo 'DONE, the old version runs' || echo 'FAILED, fix the error above and run the line again'
+   ```
+
+If the new stack ran on the database before the move was prepared (with the switch off), add
+`--since="YYYY-MM-DD HH:MM"`, when the old version was stopped. Instead of the old stack you can then also stay on the
+new one: remove `LAC_UNIFIED_GAMES` from `.env`, `docker compose stop web php`, `docker compose run --rm --entrypoint php
+php bin/console games:way-back --switch-off` (fills the old tables here from the result files, with LaserLiga off),
+`docker compose up -d`. `games:cutover` can move the database again later; games played with the switch on stay as the
+new version has them.
 
 The old database, code volume and image are as they were, but the old start fetches from GitHub at every start and moves
 to the newest code of its branch: it needs a network (without one it does not start), and it may run newer code than
 before the move, which then updates the old database. The commit noted before the move says what ran then.
 
-Games, players and settings saved after the move are in the new database only; the result files of games played since
-can be imported again. The new image gave `private`, `upload` and `logs` to `www-data` (uid 82); the old stack runs as
-`root` and can read and write them.
+The old version reads the result files of the console and fills each of those games in under its code. The new
+image gave `private`, `upload` and `logs` to `www-data` (uid 82); the old stack runs as `root` and can read and write
+them.
 
 Before a second attempt, empty the new database: in the new directory, `docker compose up -d --wait db` and
 `docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" -e "DROP DATABASE lac; CREATE DATABASE lac"'`.

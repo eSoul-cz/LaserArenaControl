@@ -2,8 +2,9 @@
 
 The application is switching from the per-system game tables (`evo5_*`, `evo6_*`) to the unified tables of
 `lsr/lg-domain`. One switch chooses for the whole application: `LAC_UNIFIED_GAMES`, off by default. With it on, the
-games must have been migrated (`games:migrate --write`). The old code and the switch go away once every screen and
-writer has moved.
+games must have been moved and verified by `games:cutover` (a database without legacy games needs nothing): otherwise
+pages, the API, the import and the commands that write games refuse. `games:way-back` prepares the return to the old
+version. The old code and the switch go away once every screen and writer has moved.
 
 ## 1. Switch
 
@@ -68,12 +69,6 @@ average skill of a group whose second copies the migration left out, in `livesRe
 order of the players of a few re-imported games. A result file read again sends every vest right after the import, where
 the old code sent one entry for players of one name. A game without an import time is neither sent nor marked (the old
 code marked it without sending it).
-
-#### Way back
-
-No arena switches back and forth on one database: the old version runs on the old database again. Before it does, mark
-there what LaserLiga got since (`UPDATE evo5_games SET sync = 1 WHERE code IN (<codes with games.synced_at in the new
-database>)`, the same for `evo6_games`), or it sends the old rows over newer data.
 
 ## 3. Golden test
 
@@ -161,6 +156,11 @@ places follow from it; every change and a file imported again use it (`tests/Uni
 - A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number. One of a survival base mode
   awards the bonus at the import and when the staff gives a game that mode; an older game imported again gets it too
   (decided 27 December).
+- `games:migrate` and `games:cutover` do not add that bonus: they copy scores, bonuses and team scores as the old tables
+  hold them, and the old application gives a mode an arena made itself none. Such a migrated game keeps its scores. It
+  gets the bonus when its result file is imported again, or when the staff moves a game of another mode to a survival
+  one. A game already of that mode gets nothing by hand: choosing its mode again changes nothing, and a change to another
+  mode and back gives the game as it was.
 - A game becomes a team game only when it has or remembers two teams with players.
 - A recalculation changes no player's score: where the data of a game do not give the score it has, or lack a value, it
   says so instead.
@@ -190,3 +190,20 @@ Naming the mode of a game without a number (`games:game-modes`) keeps the catalo
 What the staff set stays (`StaffChoices`): the mode, with its scores counted by the same calculation, the group, and the
 tournament match with its teams, players, bonus points, typed places and corrected results, also a match that was taken
 back. The remembered game is then the one of the new file, with the players the file lost kept as they were.
+
+## Moving a database, and the way back
+
+`games:cutover` moves a copy of the old database and records the verified move (`CutoverState`); the switch serves only
+such a database, or one without legacy games. With the switch off the old code writes the legacy tables, so the
+installer of a start with it off takes their checksum and the next one with it on compares: a changed database is not
+verified until the cutover ran again. A repeated cutover moves what differs, and refuses when games were edited in the
+new tables since the verification. Games played with the switch on that `games:way-back --switch-off` wrote into the old
+tables stay as the new tables have them. Columns a foreign key empties are no part of what counts as edited; a mode number chosen by hand is, one gone with its
+deleted mode is not.
+
+No arena switches back and forth on one database: the old version runs on the old database again. `games:way-back`
+writes a SQL file for it (the games it does not have, with their codes, and the games LaserLiga got, marked as sent) and
+lists what staff have to enter again, compared with what the copy and the verification held (`CutoverBaseline`).
+
+**A new table, or a new column of a game, needs a place in `CutoverBaseline`** (compared, or named with the reason it is
+not): `WayBackTest` fails without one.

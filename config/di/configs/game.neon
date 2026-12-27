@@ -43,6 +43,13 @@ services:
 		autowired: false
 	game.migrationLock: App\Game\Infrastructure\MigrationLock(@redis)
 	game.readOnlyRun: App\Game\Infrastructure\ReadOnlyRun
+	# The move of an arena to the unified tables (games:cutover, games:way-back) and the check the switch is allowed by it
+	game.cutoverState: App\Game\Application\Cutover\CutoverState
+	game.unverifiedSwitchPage: App\Game\Application\Cutover\UnverifiedSwitchPage
+	game.cutoverBaseline: App\Game\Application\Cutover\CutoverBaseline
+	game.resultFiles: App\Game\Application\Cutover\ResultFiles
+	game.arenaModeMapping: App\Game\Application\Cutover\ArenaModeMapping
+	game.cutoverPreflight: App\Game\Application\Cutover\CutoverPreflight(mappingFile: %modeSnapshot.mappingFile%, host: %db.host%, database: %db.database%, user: %db.user%)
 
 	game.parsedMapper: App\Game\Application\ParsedGameMapper
 	game.guns: App\Game\Infrastructure\LacGuns

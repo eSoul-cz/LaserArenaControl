@@ -55,7 +55,15 @@ final class HandResults
         if ($value === []) {
             unset($hand[$part]);
         } else {
-            $hand[$part] = $value;
+            // The same results are stored the same way, whatever was entered first: the fingerprint of a moved game
+            // reads the JSON as it is
+            ksort($value);
+            $hand[$part] = array_map(static function (mixed $result): mixed {
+                if (is_array($result)) {
+                    ksort($result);
+                }
+                return $result;
+            }, $value);
         }
         $legacy = OriginalState::legacy($game);
         if ($hand === []) {

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Cli\Commands\Regression;
 
 use App\Exceptions\InsufficientRegressionDataException;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Tools\Lasermaxx\RegressionStatCalculator;
 use Lsr\Lg\Results\Enums\GameModeType;
@@ -16,6 +18,8 @@ class UpdateRegressionModelsCommand extends Command
 {
     public function __construct(
         private readonly RegressionStatCalculator $calculator,
+        private readonly UnifiedGamesSwitch       $unified,
+        private readonly CutoverState             $cutover,
     ) {
         parent::__construct('regression:update');
     }
@@ -29,6 +33,15 @@ class UpdateRegressionModelsCommand extends Command
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
+        // A move that stopped half way left a part of the games: the stored models stay. The start of the application
+        // runs this, so it is no failure.
+        if ($this->unified->enabled && ! $this->cutover->verified()) {
+            $output->writeln(
+                '<comment>The games of this database are not moved and verified yet (games:cutover): the regression '
+                . 'models are not updated.</comment>',
+            );
+            return self::SUCCESS;
+        }
         try {
             $this->calculator->updateHitsModel(GameModeType::SOLO);
         } catch (InsufficientRegressionDataException) {

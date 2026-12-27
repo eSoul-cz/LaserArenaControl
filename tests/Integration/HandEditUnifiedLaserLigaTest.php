@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use App\Core\App;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\GameWriteBusy;
 use App\Game\Application\GameWriteLock;
 use App\Game\Application\Query\GameReader;
 use App\Game\Infrastructure\DibiLigaState;
@@ -17,7 +19,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Tests\Support\HandEdits\EditsStoredGames;
 
 /**
@@ -104,6 +105,8 @@ final class HandEditUnifiedLaserLigaTest extends TestCase
         self::assertInstanceOf(Connection::class, $db);
         self::assertNotNull($cache);
         self::assertNotNull($reader);
+        $cutover = App::getServiceByType(CutoverState::class);
+        self::assertNotNull($cutover);
         $stored = $reader->byCode($this->world()->code('game'));
         self::assertNotNull($stored);
         $player = $stored->game->players()[0];
@@ -111,8 +114,8 @@ final class HandEditUnifiedLaserLigaTest extends TestCase
 
         $refused = false;
         try {
-            new DibiLigaState($db, $cache, new GameWriteLock($db, 1))->setAccount($stored->game, (int) $player->id, 1);
-        } catch (RuntimeException) {
+            new DibiLigaState($db, $cache, new GameWriteLock($db, $cutover, 1))->setAccount($stored->game, (int) $player->id, 1);
+        } catch (GameWriteBusy) {
             $refused = true;
         }
 
@@ -120,7 +123,7 @@ final class HandEditUnifiedLaserLigaTest extends TestCase
 
         // The same write once nothing holds the games
         self::assertNull($this->accountOf((int) $player->id));
-        new DibiLigaState($db, $cache, new GameWriteLock($db, 1))->setAccount($stored->game, (int) $player->id, 1);
+        new DibiLigaState($db, $cache, new GameWriteLock($db, $cutover, 1))->setAccount($stored->game, (int) $player->id, 1);
         self::assertSame(1, $this->accountOf((int) $player->id));
         self::assertTrue($refused, 'The account was written while another write held the games');
     }

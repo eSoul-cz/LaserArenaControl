@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use App\Core\App;
 use App\CQRS\CommandHandlers\SyncGameCommandHandler;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameWriteLock;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\UnifiedGamesSwitch;
@@ -301,9 +302,10 @@ final class LigaStoredGamesTest extends TestCase
         $previous = $container->getService($name);
         $db = DB::getConnection();
         $cache = App::getServiceByType(Cache::class);
-        assert($cache !== null);
+        $cutover = App::getServiceByType(CutoverState::class);
+        assert($cache !== null && $cutover !== null);
         $container->removeService($name);
-        $container->addService($name, new DibiLigaState($db, $cache, new GameWriteLock($db, 1)));
+        $container->addService($name, new DibiLigaState($db, $cache, new GameWriteLock($db, $cutover, 1)));
         $container->removeService($container->findByType(StoredGameSender::class)[0]);
 
         return $previous;

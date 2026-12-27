@@ -11,6 +11,8 @@ use App\DataObjects\Import\ResultFileImportResult;
 use App\DataObjects\Import\ResultFileImportState;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\DataObjects\Import\ResultFileVersion;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Evo6\Player;
@@ -37,6 +39,7 @@ use Nette\DI\Container;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use ReflectionProperty;
 use RuntimeException;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -434,6 +437,9 @@ class ResultImportFlowTest extends TestCase
             new LockFactory(new InMemoryStore()),
             $this->createStub(Metrics::class),
             new MockClock('now'),
+            new UnifiedGamesSwitch(false),
+            // Never asked with the switch off, and these tests have no database
+            new ReflectionClass(CutoverState::class)->newInstanceWithoutConstructor(),
             $this->createConfig(),
             timelines: $timelines,
             packs: $packs,

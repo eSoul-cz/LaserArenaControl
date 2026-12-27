@@ -10,6 +10,7 @@ namespace App\Services;
 
 use App\Core\App;
 use App\Core\Telemetry\Telemetry;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameRow;
@@ -125,6 +126,9 @@ class SyncService
      * {@see syncGames()} over the unified game tables: the newest finished games not sent yet, one request each.
      */
     private static function syncStoredGames(int $limit): int {
+        $cutover = App::getServiceByType(CutoverState::class);
+        assert($cutover instanceof CutoverState);
+        $cutover->assertVerified();
         $logger = Telemetry::logger(LOG_DIR, 'sync');
         $index = App::getServiceByType(GameIndex::class);
         assert($index instanceof GameIndex);

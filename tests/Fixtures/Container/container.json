@@ -203,6 +203,10 @@
             "type": "App\\Cli\\Commands\\Games\\ClearGroupsCommand",
             "tags": []
         },
+        "#App\\Cli\\Commands\\Games\\CutoverCommand": {
+            "type": "App\\Cli\\Commands\\Games\\CutoverCommand",
+            "tags": []
+        },
         "#App\\Cli\\Commands\\Games\\DeduplicateCommand": {
             "type": "App\\Cli\\Commands\\Games\\DeduplicateCommand",
             "tags": []
@@ -225,6 +229,10 @@
         },
         "#App\\Cli\\Commands\\Games\\SyncGameCommand": {
             "type": "App\\Cli\\Commands\\Games\\SyncGameCommand",
+            "tags": []
+        },
+        "#App\\Cli\\Commands\\Games\\WayBackCommand": {
+            "type": "App\\Cli\\Commands\\Games\\WayBackCommand",
             "tags": []
         },
         "#App\\Cli\\Commands\\InstallCommand": {
@@ -692,6 +700,10 @@
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
+        "#console.lazy:games:cutover": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
         "#console.lazy:games:deduplicate": {
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
@@ -717,6 +729,10 @@
             "tags": []
         },
         "#console.lazy:games:sync": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
+        "#console.lazy:games:way-back": {
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
@@ -1084,8 +1100,24 @@
             "type": "Lsr\\Logging\\FsHelper",
             "tags": []
         },
+        "game.arenaModeMapping": {
+            "type": "App\\Game\\Application\\Cutover\\ArenaModeMapping",
+            "tags": []
+        },
         "game.caches": {
             "type": "App\\Game\\Application\\Edit\\StoredGameCaches",
+            "tags": []
+        },
+        "game.cutoverBaseline": {
+            "type": "App\\Game\\Application\\Cutover\\CutoverBaseline",
+            "tags": []
+        },
+        "game.cutoverPreflight": {
+            "type": "App\\Game\\Application\\Cutover\\CutoverPreflight",
+            "tags": []
+        },
+        "game.cutoverState": {
+            "type": "App\\Game\\Application\\Cutover\\CutoverState",
             "tags": []
         },
         "game.domainImport": {
@@ -1180,6 +1212,10 @@
             "type": "Lsr\\LgDomain\\Db\\DibiGameRepository",
             "tags": []
         },
+        "game.resultFiles": {
+            "type": "App\\Game\\Application\\Cutover\\ResultFiles",
+            "tags": []
+        },
         "game.scores": {
             "type": "App\\Game\\Application\\Edit\\GameScores",
             "tags": []
@@ -1202,6 +1238,10 @@
         },
         "game.unifiedSwitch": {
             "type": "App\\Game\\Application\\UnifiedGamesSwitch",
+            "tags": []
+        },
+        "game.unverifiedSwitchPage": {
+            "type": "App\\Game\\Application\\Cutover\\UnverifiedSwitchPage",
             "tags": []
         },
         "game.views": {
@@ -2633,6 +2673,11 @@
                 "#App\\Cli\\Commands\\Games\\ClearGroupsCommand"
             ]
         ],
+        "App\\Cli\\Commands\\Games\\CutoverCommand": [
+            [
+                "#App\\Cli\\Commands\\Games\\CutoverCommand"
+            ]
+        ],
         "App\\Cli\\Commands\\Games\\DeduplicateCommand": [
             [
                 "#App\\Cli\\Commands\\Games\\DeduplicateCommand"
@@ -2661,6 +2706,11 @@
         "App\\Cli\\Commands\\Games\\SyncGameCommand": [
             [
                 "#App\\Cli\\Commands\\Games\\SyncGameCommand"
+            ]
+        ],
+        "App\\Cli\\Commands\\Games\\WayBackCommand": [
+            [
+                "#App\\Cli\\Commands\\Games\\WayBackCommand"
             ]
         ],
         "App\\Cli\\Commands\\InstallCommand": [
@@ -3011,6 +3061,36 @@
                 "lasermaxx.legacyRegression"
             ]
         },
+        "App\\Game\\Application\\Cutover\\ArenaModeMapping": [
+            [
+                "game.arenaModeMapping"
+            ]
+        ],
+        "App\\Game\\Application\\Cutover\\CutoverBaseline": [
+            [
+                "game.cutoverBaseline"
+            ]
+        ],
+        "App\\Game\\Application\\Cutover\\CutoverPreflight": [
+            [
+                "game.cutoverPreflight"
+            ]
+        ],
+        "App\\Game\\Application\\Cutover\\CutoverState": [
+            [
+                "game.cutoverState"
+            ]
+        ],
+        "App\\Game\\Application\\Cutover\\ResultFiles": [
+            [
+                "game.resultFiles"
+            ]
+        ],
+        "App\\Game\\Application\\Cutover\\UnverifiedSwitchPage": [
+            [
+                "game.unverifiedSwitchPage"
+            ]
+        ],
         "App\\Game\\Application\\DomainImport": [
             [
                 "game.domainImport"
@@ -5121,12 +5201,14 @@
                 "#App\\Cli\\Commands\\Cache\\CleanCacheCommand",
                 "#App\\Cli\\Commands\\Games\\AssignGameModesCommand",
                 "#App\\Cli\\Commands\\Games\\ClearGroupsCommand",
+                "#App\\Cli\\Commands\\Games\\CutoverCommand",
                 "#App\\Cli\\Commands\\Games\\DeduplicateCommand",
                 "#App\\Cli\\Commands\\Games\\ImportGameCommand",
                 "#App\\Cli\\Commands\\Games\\ImportStateCommand",
                 "#App\\Cli\\Commands\\Games\\MigrateGamesCommand",
                 "#App\\Cli\\Commands\\Games\\RecalculateSkillsGameCommand",
                 "#App\\Cli\\Commands\\Games\\SyncGameCommand",
+                "#App\\Cli\\Commands\\Games\\WayBackCommand",
                 "#App\\Cli\\Commands\\InstallCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncMusicCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncPlayersCommand",
@@ -5151,6 +5233,7 @@
                 "#console.lazy:app:smoke-test",
                 "#console.lazy:cache:clean",
                 "#console.lazy:games:clear-groups",
+                "#console.lazy:games:cutover",
                 "#console.lazy:games:deduplicate",
                 "#console.lazy:games:game-modes",
                 "#console.lazy:games:import",
@@ -5158,6 +5241,7 @@
                 "#console.lazy:games:migrate",
                 "#console.lazy:games:simulate",
                 "#console.lazy:games:sync",
+                "#console.lazy:games:way-back",
                 "#console.lazy:install",
                 "#console.lazy:laserliga:sync-music",
                 "#console.lazy:laserliga:sync-players",
@@ -5201,6 +5285,7 @@
                 "#console.lazy:app:smoke-test",
                 "#console.lazy:cache:clean",
                 "#console.lazy:games:clear-groups",
+                "#console.lazy:games:cutover",
                 "#console.lazy:games:deduplicate",
                 "#console.lazy:games:game-modes",
                 "#console.lazy:games:import",
@@ -5208,6 +5293,7 @@
                 "#console.lazy:games:migrate",
                 "#console.lazy:games:simulate",
                 "#console.lazy:games:sync",
+                "#console.lazy:games:way-back",
                 "#console.lazy:install",
                 "#console.lazy:laserliga:sync-music",
                 "#console.lazy:laserliga:sync-players",
@@ -5243,12 +5329,14 @@
                 "#App\\Cli\\Commands\\Cache\\CleanCacheCommand",
                 "#App\\Cli\\Commands\\Games\\AssignGameModesCommand",
                 "#App\\Cli\\Commands\\Games\\ClearGroupsCommand",
+                "#App\\Cli\\Commands\\Games\\CutoverCommand",
                 "#App\\Cli\\Commands\\Games\\DeduplicateCommand",
                 "#App\\Cli\\Commands\\Games\\ImportGameCommand",
                 "#App\\Cli\\Commands\\Games\\ImportStateCommand",
                 "#App\\Cli\\Commands\\Games\\MigrateGamesCommand",
                 "#App\\Cli\\Commands\\Games\\RecalculateSkillsGameCommand",
                 "#App\\Cli\\Commands\\Games\\SyncGameCommand",
+                "#App\\Cli\\Commands\\Games\\WayBackCommand",
                 "#App\\Cli\\Commands\\InstallCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncMusicCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncPlayersCommand",
@@ -5273,6 +5361,7 @@
                 "#console.lazy:app:smoke-test",
                 "#console.lazy:cache:clean",
                 "#console.lazy:games:clear-groups",
+                "#console.lazy:games:cutover",
                 "#console.lazy:games:deduplicate",
                 "#console.lazy:games:game-modes",
                 "#console.lazy:games:import",
@@ -5280,6 +5369,7 @@
                 "#console.lazy:games:migrate",
                 "#console.lazy:games:simulate",
                 "#console.lazy:games:sync",
+                "#console.lazy:games:way-back",
                 "#console.lazy:install",
                 "#console.lazy:laserliga:sync-music",
                 "#console.lazy:laserliga:sync-players",

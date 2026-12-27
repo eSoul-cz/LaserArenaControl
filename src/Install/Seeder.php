@@ -854,10 +854,10 @@ class Seeder implements InstallInterface
             $config = App::getServiceByType(Config::class);
             $env = $config->getConfig('ENV');
             $namedLigaUrl = $env['LIGA_API_URL'] ?? null;
-            if ($fresh || (is_string($namedLigaUrl) && trim($namedLigaUrl) !== '') || Info::get('liga_api_url') === null) {
+            if ($fresh || (is_string($namedLigaUrl) && trim($namedLigaUrl) !== '') || Info::get('liga_api_url', useCache: false) === null) {
                 Info::set('liga_api_url', self::resolveLigaApiUrl($env));
             }
-            if ($fresh || Info::get('default_print_template') === null) {
+            if ($fresh || Info::get('default_print_template', useCache: false) === null) {
                 Info::set('default_print_template', 'graphical');
             }
 

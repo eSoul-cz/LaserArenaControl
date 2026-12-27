@@ -15,6 +15,8 @@ use App\DataObjects\Import\ResultFileImportState;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\DataObjects\Import\ResultsScanError;
 use App\DataObjects\Import\ResultsScanResult;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\Services\ImportService;
 use App\Services\ResultFileImportStateRepository;
 use App\Services\ResultsDirectoryScanner;
@@ -37,6 +39,8 @@ class ImportGameCommand extends Command
         private readonly CommandBus    $commandBus,
         private readonly Serializer    $serializer,
         private readonly ResultFileImportStateRepository $stateRepository,
+        private readonly UnifiedGamesSwitch              $unified,
+        private readonly CutoverState                    $cutover,
     ) {
         parent::__construct('games:import');
         $this->setDescription(self::getDefaultDescription() ?? 'Import games from a directory or a result file.');
@@ -94,6 +98,9 @@ class ImportGameCommand extends Command
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
+        if ($this->unified->enabled) {
+            $this->cutover->assertVerified();
+        }
         $dir = $input->getArgument('directory');
         $gameCode = $input->getArgument('game');
         $limit = (int) $input->getOption('limit');

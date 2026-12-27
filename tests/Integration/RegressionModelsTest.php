@@ -9,6 +9,7 @@ use App\Cli\Commands\Regression\CalculateHitsRegressionCommand;
 use App\Cli\Commands\Regression\UpdateRegressionModelsCommand;
 use App\Core\Info;
 use App\Exceptions\InsufficientRegressionDataException;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
 use App\Game\Application\Query\GameIndex;
@@ -125,9 +126,16 @@ final class RegressionModelsTest extends TestCase
         DB::update('game_players', ['skill' => 1], ['1 = 1']);
         DB::update('games', ['synced_at' => new DateTimeImmutable()], ['1 = 1']);
 
-        $command = new CommandTester(new RecalculateSkillsGameCommand(new UnifiedGamesSwitch(true), $games, $commands));
+        // Changes by hand need a database whose move was verified
+        $state = new CutoverState(DB::getConnection());
+        $state->markVerified([], $state->fingerprint());
+        $command = new CommandTester(new RecalculateSkillsGameCommand(new UnifiedGamesSwitch(true), $games, $commands, $state));
 
-        self::assertSame(0, $command->execute(['limit' => 3]));
+        try {
+            self::assertSame(0, $command->execute(['limit' => 3]));
+        } finally {
+            DB::delete(CutoverState::TABLE, ['1 = 1']);
+        }
         self::assertSame(3, substr_count($command->getDisplay(), 'Calculating game '));
         $changed = DB::select('game_players', 'COUNT(DISTINCT [game_id])')->where('[skill] <> 1')->fetchSingle(false);
         // The changed games, and they alone, are to be sent again
@@ -175,7 +183,14 @@ final class RegressionModelsTest extends TestCase
         DB::delete(Info::TABLE, ['[key] LIKE %~like~', 'Model']);
         Info::clearStaticCache();
 
-        $update = new CommandTester(new UpdateRegressionModelsCommand($calculator));
+        $update = new CommandTester(
+            new UpdateRegressionModelsCommand(
+                $calculator,
+                // The calculator is told which tables to read; the command only asks whether they may be read
+                new UnifiedGamesSwitch(false),
+                App::getServiceByType(CutoverState::class) ?? self::fail('No cutover state'),
+            ),
+        );
         self::assertSame(0, $update->execute([]));
         $stored = [];
         $keys = DB::select(Info::TABLE, '[key]')->where('[key] LIKE %~like~', 'Model')->orderBy('[key]')->fetchPairs(cache: false);

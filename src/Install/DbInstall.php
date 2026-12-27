@@ -65,6 +65,68 @@ class DbInstall implements InstallInterface
     protected static array $classTables = [];
 
     /**
+     * Columns the installation promises the database and the database lacks: every column of a table it does not have,
+     * and the columns the modifications add. A database can record a modification as applied without its column: then no
+     * later installation adds it.
+     *
+     * A column that only the definition of a table has is no part of it: a database made before it never got it (the
+     * players' generated `kd`), so nothing may read it.
+     *
+     * @return list<string> `table.column`
+     * @throws Exception
+     */
+    public static function missingColumns(): array {
+        $columns = [];
+        foreach (
+            DB::query(
+                'SELECT [table_name] AS [t], [column_name] AS [c] FROM [information_schema.columns] WHERE [table_schema] = DATABASE()',
+            )->fetchAll() as $row
+        ) {
+            $columns[strtolower((string) $row->t)][strtolower((string) $row->c)] = true;
+        }
+
+        $loader = new MigrationLoader(ROOT . 'config/migrations.neon');
+        $loader->load();
+        $missing = [];
+        foreach ($loader::transformToDto(array_merge($loader->migrations, self::TABLES)) as $tableName => $info) {
+            if (class_exists($tableName)) {
+                $tableName = static::getTableNameFromClass($tableName);
+                if ($tableName === null) {
+                    continue;
+                }
+            }
+            // A column of a definition starts its line with its quoted name
+            preg_match_all('/^\s*`(\w+)`\s/m', $info->definition, $defined);
+            $expected = $defined[1];
+            if (isset($columns[strtolower($tableName)])) {
+                $expected = array_intersect($expected, self::addedColumns($info->modifications));
+            }
+            foreach ($expected as $column) {
+                if ( ! isset($columns[strtolower($tableName)][strtolower($column)])) {
+                    $missing[] = $tableName . '.' . $column;
+                }
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @param array<string, string[]> $modifications Statements by version
+     *
+     * @return list<string> Columns they add or rename to
+     */
+    private static function addedColumns(array $modifications): array {
+        preg_match_all(
+            '/\\b(?:ADD(?:\\s+COLUMN)?(?:\\s+IF\\s+NOT\\s+EXISTS)?|CHANGE(?:\\s+COLUMN)?\\s+`\\w+`|RENAME\\s+COLUMN\\s+`\\w+`\\s+TO)\\s+`(\\w+)`/i',
+            implode(' ', array_merge(...array_values($modifications))),
+            $added,
+        );
+
+        return $added[1];
+    }
+
+    /**
      * Install all database tables
      *
      * @param  bool  $fresh
@@ -108,11 +170,11 @@ class DbInstall implements InstallInterface
                 if (class_exists($tableName)) {
                     $tableName = static::getTableNameFromClass($tableName);
                     if ($tableName === null) {
-                        self::printDebug('Table name from class ' . $tableName . ' cannot be found - skipping');
+                        self::printDebug('Table name from class ' . $tableName . ' cannot be found - skipping', $output);
                         continue;
                     }
                 } else {
-                    self::printDebug('Class ' . $tableName . ' does not exist - using table name as is');
+                    self::printDebug('Class ' . $tableName . ' does not exist - using table name as is', $output);
                 }
                 self::printDebug('Creating table ' . $tableName, $output);
                 $definition = $info->definition;
@@ -123,7 +185,7 @@ class DbInstall implements InstallInterface
             if ( ! $fresh) {
                 self::printInfo('Updating tables', $output);
                 /** @var array<string,string> $tableVersions */
-                $tableVersions = self::renameVersionKeys((array) Info::get('db_version', []));
+                $tableVersions = self::renameVersionKeys((array) Info::get('db_version', [], useCache: false));
 
                 // Update all tables if there have been any changes to the tables
                 foreach ($tables as $tableName => $info) {

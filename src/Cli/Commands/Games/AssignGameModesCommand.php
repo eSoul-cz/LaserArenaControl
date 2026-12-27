@@ -7,6 +7,7 @@ namespace App\Cli\Commands\Games;
 use App\CQRS\Commands\ChangeStoredGameModeCommand;
 use App\CQRS\Queries\GameModes\FindModeByNameQuery;
 use App\DataObjects\Db\Games\MinimalGameRow;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\UnifiedGamesSwitch;
@@ -26,6 +27,7 @@ class AssignGameModesCommand extends Command
         private readonly UnifiedGamesSwitch $unified,
         private readonly GameIndex          $games,
         private readonly CommandBus         $commands,
+        private readonly CutoverState       $cutover,
     ) {
         parent::__construct('games:game-modes');
     }
@@ -48,6 +50,7 @@ class AssignGameModesCommand extends Command
         $offset = (int) $input->getArgument('offset');
 
         if ($this->unified->enabled) {
+            $this->cutover->assertVerified();
             return $this->assignStored($output, $limit, $offset);
         }
 

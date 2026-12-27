@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use App\CQRS\CommandHandlers\ClearGroupsCommandHandler;
 use App\CQRS\Commands\ClearGroupsCommand;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
 use App\Game\Application\Query\GameIndex;
@@ -79,7 +80,7 @@ final class ClearGroupsTest extends TestCase
         }
         $index = App::getServiceByType(GameIndex::class);
         self::assertNotNull($index);
-        $handler = new ClearGroupsCommandHandler(new UnifiedGamesSwitch($unified), $index);
+        $handler = new ClearGroupsCommandHandler(new UnifiedGamesSwitch($unified), $index, new CutoverState(DB::getConnection()));
 
         $reads = 0;
         DB::getConnection()->connection->onEvent[] = static function (Event $event) use (&$reads): void {

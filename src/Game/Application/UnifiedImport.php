@@ -7,6 +7,7 @@ namespace App\Game\Application;
 use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Services\StoredMatchResults;
 use App\Core\Extensions\GameDataExtensionInterface;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\StoredGame;
@@ -68,6 +69,7 @@ class UnifiedImport
         private readonly DibiLoadSnapshots  $loads,
         private readonly Connection         $db,
         private readonly Cache              $cache,
+        private readonly CutoverState       $cutover,
         private readonly LoggerInterface    $logger,
         private readonly StaffChoices       $choices,
         private readonly ParsedScores       $scores,
@@ -88,7 +90,7 @@ class UnifiedImport
         $id = null;
         $match = null;
         try {
-            $id = new GameWriteLock($this->db, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
+            $id = new GameWriteLock($this->db, $this->cutover, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
                 return $this->write($parsed, $match);
             });
         } finally {

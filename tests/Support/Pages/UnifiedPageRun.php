@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support\Pages;
 
 use App\Core\App;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
 use App\Game\Application\UnifiedGamesSwitch;
@@ -51,6 +52,8 @@ final readonly class UnifiedPageRun
             $db->query('DELETE FROM %n', $system->value . '_games');
         }
         self::clearCache();
+        // A worker asks once whether its database may run with the switch on; here, before the page's queries count
+        App::getServiceByType(CutoverState::class)?->mayServe();
 
         return new self($db);
     }

@@ -73,10 +73,12 @@ final class MigrationLock
     }
 
     /**
+     * @param int $seconds How long the lock stays from now, for a step that cannot renew it
+     *
      * @throws MigrationLockLost The lock is not ours any more: it expired or another run took it over
      */
-    public function renew(): void {
-        if ($this->held !== null && $this->redis->eval(self::RENEW, [self::KEY, $this->held, self::TTL], 1) !== 1) {
+    public function renew(int $seconds = self::TTL): void {
+        if ($this->held !== null && $this->redis->eval(self::RENEW, [self::KEY, $this->held, $seconds], 1) !== 1) {
             throw new MigrationLockLost('The migration lock was lost: it expired or another run took it over.');
         }
     }

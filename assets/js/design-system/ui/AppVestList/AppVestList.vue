@@ -7,7 +7,7 @@ import AppPlayerRow from '../AppPlayerRow/AppPlayerRow.vue';
 import AppPopover from '../AppPopover/AppPopover.vue';
 import AppVestStatus from '../AppVestStatus/AppVestStatus.vue';
 import type { PackSign, PlayerEntry, PlayerRecord, TeamDef, TeamKey, Vest } from '../gameTypes';
-import type { VestNote } from '../sessionTypes';
+import type { NameOption, VestNote } from '../sessionTypes';
 import './AppVestList.css';
 import { useSwapDrag } from './useSwapDrag';
 
@@ -46,6 +46,10 @@ const props = withDefaults(
         notes?: Record<number, VestNote | undefined>;
         /** Enter keeps the typed name (see `AppPlayerName`). */
         keepTyped?: boolean;
+        /** The longest name a field takes (see `AppPlayerName`). */
+        maxlength?: number;
+        /** With a group chosen: its people offered at each vest's name. */
+        people?: Record<number, readonly NameOption[] | undefined>;
     }>(),
     {
         allowed: undefined,
@@ -59,6 +63,8 @@ const props = withDefaults(
         dropTarget: null,
         notes: undefined,
         keepTyped: false,
+        maxlength: undefined,
+        people: undefined,
     },
 );
 const emit = defineEmits<{
@@ -70,10 +76,13 @@ const emit = defineEmits<{
     search: [vest: number];
     query: [vest: number, text: string];
     pickPlayer: [vest: number, record: PlayerRecord];
+    pickPerson: [vest: number, id: number];
+    commitName: [vest: number];
     vestStatus: [vest: number, value: { status: Vest['status']; info: string }];
     charged: [vest: number];
 }>();
 
+const NOBODY: readonly NameOption[] = [];
 const EMPTY: PlayerEntry = { name: '', team: null, skill: 1, vip: false, birthday: false, registered: false };
 /** With fewer than two named players in a team nothing loads; otherwise the others are left out and the game goes on. */
 const blocked = computed(() => props.vests.filter(({ num }) => props.players[num]?.name.trim() && props.players[num]?.team !== null).length < 2);
@@ -211,6 +220,8 @@ function charged(vest: number) {
                     :target="dropTarget === vest.num || (!!drag && drag.to === vest.num && drag.from !== vest.num)"
                     :note="notes?.[vest.num]"
                     :keep-typed="keepTyped"
+                    :maxlength="maxlength"
+                    :people="people && (people[vest.num] ?? NOBODY)"
                     :suggestions="suggestions?.vest === vest.num ? suggestions.players : undefined"
                     :name-tabindex="vest.num"
                     @update="emit('update', vest.num, $event)"
@@ -220,6 +231,8 @@ function charged(vest: number) {
                     @search="emit('search', vest.num)"
                     @query="emit('query', vest.num, $event)"
                     @pick-player="emit('pickPlayer', vest.num, $event)"
+                    @pick-person="emit('pickPerson', vest.num, $event)"
+                    @commit="emit('commitName', vest.num)"
                     @open-status="toggle('status', vest.num)"
                     @open-pack="toggle('pack', vest.num)"
                     @move-pointerdown="press(vest.num, $event)"

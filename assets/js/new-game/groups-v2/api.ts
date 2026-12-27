@@ -128,7 +128,11 @@ export class GroupsApi {
     }
 
     merge(id: number, person: number, into: number) {
-        return this.post(`/groups/${id}/people/${person}/merge`, { into });
+        return this.send<SessionGroup & { undo: string }>(`/groups/${id}/people/${person}/merge`, { method: 'POST', body: { into } });
+    }
+
+    unmerge(id: number, undo: string) {
+        return this.post(`/groups/${id}/merge/undo`, { undo });
     }
 
     distinct(id: number, person: number, from: number) {

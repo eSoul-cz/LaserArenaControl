@@ -5,6 +5,7 @@ import type {
     HidingMode,
     HidingStatus,
     LastGame,
+    NameOption,
     PackSign,
     PlayerRecord,
     TableOption,
@@ -32,6 +33,7 @@ import {
     AppTeamNames,
     AppVariations,
     AppVestList,
+    NAME_MAX,
 } from '@/design-system';
 import type { GameForm } from '@/game-form/useGameForm';
 import type { RandomTeams } from '@/game-form/useRandomTeams';
@@ -61,8 +63,10 @@ const props = defineProps<{
     /** The gate's switch to hide results; null until LAC answered. */
     hiding: HidingStatus | null;
     hidingBusy?: boolean;
-    /** With session groups: what their people add to the vest list. */
-    vestExtras?: { dropTarget: number | null; notes: Record<number, VestNote> };
+    /**
+     * With session groups: what their people add to the vest list. `people` and `keepTyped` only while a group is chosen.
+     */
+    vestExtras?: { dropTarget: number | null; notes: Record<number, VestNote>; people?: Record<number, NameOption[]>; keepTyped: boolean };
 }>();
 const variationsOpen = defineModel<boolean>('variationsOpen', { required: true });
 const emit = defineEmits<{
@@ -81,6 +85,8 @@ const emit = defineEmits<{
     search: [vest: number];
     query: [vest: number, text: string];
     pickPlayer: [vest: number, record: PlayerRecord];
+    pickPerson: [vest: number, id: number];
+    commitName: [vest: number];
     vestStatus: [vest: number, value: { status: Vest['status']; info: string }];
     charged: [vest: number];
     chooseTable: [id: number | null];
@@ -194,7 +200,9 @@ const system = useSystemChoice(props.page.system);
                 :packs-url="`/settings/packs?system=${page.system}`"
                 :drop-target="vestExtras?.dropTarget"
                 :notes="vestExtras?.notes"
-                :keep-typed="!!vestExtras"
+                :keep-typed="vestExtras?.keepTyped"
+                :maxlength="vestExtras ? NAME_MAX : undefined"
+                :people="vestExtras?.people"
                 @update="form.update"
                 @step-skill="form.stepSkill"
                 @assign-team="form.assignTeam"
@@ -203,6 +211,8 @@ const system = useSystemChoice(props.page.system);
                 @search="emit('search', $event)"
                 @query="(vest, text) => emit('query', vest, text)"
                 @pick-player="(vest, record) => emit('pickPlayer', vest, record)"
+                @pick-person="(vest, id) => emit('pickPerson', vest, id)"
+                @commit-name="emit('commitName', $event)"
                 @vest-status="(vest, value) => emit('vestStatus', vest, value)"
                 @charged="emit('charged', $event)"
             />

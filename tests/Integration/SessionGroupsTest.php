@@ -18,6 +18,7 @@ use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\InProcessClient;
 use Tests\Support\SessionGroupApi;
 use Tests\Support\SessionGroupsOn;
 use Tests\Support\SessionGroupWorld;
@@ -340,5 +341,18 @@ final class SessionGroupsTest extends TestCase
         self::assertNotNull($service);
 
         return $service;
+    }
+
+    #[Test]
+    public function the_public_page_takes_names_of_twenty_characters(): void {
+        $system = (int) DB::select('systems', '[id_system]')->where('[active] = 1')->orderBy('[id_system]')->fetchSingle(false);
+        DB::insert('system_vests', ['id_system' => $system, 'vest_num' => 77]);
+        try {
+            $page = (string) InProcessClient::send('GET', '/public?system=' . $system)->getBody();
+
+            self::assertMatchesRegularExpression('/name="player\[77\]\[name\]"[^>]*maxlength="20"/', $page);
+        } finally {
+            DB::delete('system_vests', ['[vest_num] = 77']);
+        }
     }
 }

@@ -61,6 +61,45 @@ const content = () =>
     );
 
 export const Stavy: Story = { render: () => ({ setup: () => () => h('div', { style: { paddingBlockEnd: '10rem' } }, [content()]) }) };
+/** A group is chosen: its people first, from the first letter; the registered players from the third on. */
+export const Skupina: Story = {
+    render: () => ({
+        setup() {
+            const people = [
+                { id: 1, name: 'Alena', note: 've skupině' },
+                { id: 2, name: 'Alík', note: 've skupině, právě hraje' },
+                { id: 3, name: 'Alžběta Nováková', note: 'na vestě 3' },
+            ];
+            const name = ref('');
+            const found = ref<PlayerRecord[]>([]);
+            const said = ref('');
+            return () =>
+                h('div', { style: { inlineSize: '12rem', paddingBlockEnd: '14rem' } }, [
+                    h(AppPlayerName, {
+                        label: 'Přezdívka hráče na vestě 1',
+                        maxlength: 20,
+                        keepTyped: true,
+                        style: { inlineSize: '100%' },
+                        modelValue: name.value,
+                        suggestions: found.value,
+                        people: name.value.trim()
+                            ? people.filter((person) => person.name.toLowerCase().startsWith(name.value.trim().toLowerCase()))
+                            : [],
+                        'onUpdate:modelValue': (value: string) => ((name.value = value), (found.value = [])),
+                        onQuery: (text: string) =>
+                            (found.value = players.filter((player) => player.nickname.toLowerCase().startsWith(text.toLowerCase()))),
+                        onPick: (player: PlayerRecord) => (name.value = player.nickname),
+                        onPickPerson: (id: number) => {
+                            name.value = people.find((person) => person.id === id)!.name;
+                            said.value = `ze skupiny: ${name.value}`;
+                        },
+                        onCommit: () => (said.value = `zůstává: ${name.value}`),
+                    }),
+                    h('p', { role: 'status', style: { margin: 0, fontSize: 'var(--step--1)' } }, said.value),
+                ]);
+        },
+    }),
+};
 export const Tmavy: Story = { name: 'Tmavý', render: () => ({ setup: () => () => darkPage(content) }) };
 export const DnesNove: Story = {
     name: 'Dnes | nově',

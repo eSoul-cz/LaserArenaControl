@@ -93,8 +93,15 @@ export interface GameForm {
     clearPlayer(vest: number): void;
     /** A person of a session group takes the vest, in their team's colour when the mode has it. */
     putPerson(vest: number, person: FormPerson, team: TeamKey | null): void;
-    /** Who the named player on the vest is; the rest of the row stays. */
-    setPerson(vest: number, person: { id: number; name: string; code: string }): void;
+    /**
+     * The row's typed name is this person of a session group: their name, account and level, and their team's colour
+     * where the row has none. The team, stars set by hand and the marks of the row stay.
+     */
+    takePerson(vest: number, person: Omit<FormPerson, 'skill'> & { skill: SkillLevel | null }, team: TeamKey | null): void;
+    /** Who the named player on the vest is (nobody without an id); the rest of the row stays. */
+    setPerson(vest: number, person: { id: number | undefined; name: string; code: string }): void;
+    /** A cleared row as it was. */
+    restorePlayer(vest: number, player: FormPlayer): void;
     /** By colour: the session group's team whose people are the whole side; it goes with the load. */
     setSideTeams(teams: Readonly<Record<number, number>>): void;
     /** The session group's game put into the form: what of it the load says, and what is saved with the form. */
@@ -266,7 +273,20 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         changed();
     }
 
-    function setPerson(vest: number, { id, name, code }: { id: number; name: string; code: string }): void {
+    function takePerson(vest: number, person: Parameters<GameForm['takePerson']>[1], team: TeamKey | null): void {
+        const player = players[vest]!;
+        Object.assign(player, { personId: person.id, name: person.name, code: person.code ?? player.code });
+        if (person.skill !== null && !player.handSkill) {
+            Object.assign(player, { skill: person.skill, realSkill: person.skill, handSkill: true });
+            // Stars over three need the longer scale.
+            if (person.skill > 3) state.maxSkill = 6;
+        }
+        if (team !== null && player.team === null && allowedTeams.value.includes(team)) player.team = team;
+        normalize(vest);
+        changed();
+    }
+
+    function setPerson(vest: number, { id, name, code }: { id: number | undefined; name: string; code: string }): void {
         Object.assign(players[vest]!, { personId: id, name, code });
         changed();
     }
@@ -330,6 +350,11 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
 
     function clearPlayer(vest: number): void {
         Object.assign(players[vest]!, blankPlayer());
+        changed();
+    }
+
+    function restorePlayer(vest: number, player: FormPlayer): void {
+        Object.assign(players[vest]!, player);
         changed();
     }
 
@@ -610,6 +635,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         },
         pickPlayer,
         clearPlayer,
+        restorePlayer,
         swap,
         clearAll,
         shuffleMode() {
@@ -632,6 +658,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             problems.value = { ...noProblems(), ...reported };
         },
         putPerson,
+        takePerson,
         setPerson,
         setSideTeams: (teams) => void (sideTeams = teams),
         setLineup: (lineup) => void (state.lineup = lineup),

@@ -57,7 +57,8 @@ function add() {
 }
 
 function pick(record: PlayerRecord) {
-    draft.name = record.nickname.slice(0, NAME_MAX);
+    // A longer LaserLiga nickname is kept: the limit is for what somebody types.
+    draft.name = record.nickname;
     draft.code = record.code;
 }
 

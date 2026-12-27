@@ -27,6 +27,8 @@ class NewGameParams extends TemplateParameters
      * @phpstan-ignore missingType.generics
      */
     public Game|array|null $loadGame = null;
+    /** The longest name a vest's field takes; more with the session groups on. */
+    public int $nameLength = 12;
     public ?System $system = null;
     /** @var System[] */
     public array $systems = [];

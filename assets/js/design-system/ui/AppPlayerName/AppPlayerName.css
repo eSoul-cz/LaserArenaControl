@@ -50,6 +50,12 @@
         overflow-wrap: anywhere;
     }
 
+    .app-player-name__note {
+        color: var(--text-muted);
+        font-size: 0.85em;
+        font-weight: 400;
+    }
+
     .app-player-name__option[aria-selected='true'] {
         background: var(--lac-panel-strong);
         font-weight: 700;

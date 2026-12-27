@@ -1418,14 +1418,39 @@ msgid "Hledat skupinu nebo člověka"
 msgstr "Search a group or a person"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.merge.text"
-msgid "%{name} a %{into} bude jeden člověk jménem %{into}: hry, platby i tým přejdou k němu. Vrátit to nejde."
-msgstr "%{name} and %{into} will be one person named %{into}: games, payments and team go along. This cannot be undone."
+msgctxt "sessionGroups.merge.done"
+msgid "Sloučeno: %{name} → %{into}"
+msgstr "Merged: %{name} → %{into}"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.merge.title"
-msgid "Sloučit dva lidi?"
-msgstr "Merge two people?"
+msgctxt "sessionGroups.merge.undo"
+msgid "Vrátit sloučení"
+msgstr "Undo merge"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.merge.undone"
+msgid "Sloučení vráceno: %{name} → %{into}"
+msgstr "Merge undone: %{name} → %{into}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.member"
+msgid "ve skupině"
+msgstr "in the group"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.onVest"
+msgid "na vestě %{vest}"
+msgstr "on vest %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.paused"
+msgid "ve skupině, pauza"
+msgstr "in the group, paused"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.playing"
+msgid "ve skupině, právě hraje"
+msgstr "in the group, playing now"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.offer.all"
@@ -2183,6 +2208,11 @@ msgid "Vesty nestačí, bez vesty zůstalo: %{count}"
 msgstr "Not enough vests; left without one: %{count}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.similar"
+msgid "Podobné jméno: %{name}"
+msgstr "Similar name: %{name}"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.taken"
 msgid "%{name}: sundáno z vesty %{vest}"
 msgstr "%{name}: taken off vest %{vest}"
@@ -2196,6 +2226,11 @@ msgstr "%{team}: on vests %{vests}"
 msgctxt "sessionGroups.vests.twice"
 msgid "Stejné jméno je už na vestě %{vest}"
 msgstr "Vest %{vest} has this name already"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.useSimilar"
+msgid "To je %{name}"
+msgstr "That is %{name}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.wishes"

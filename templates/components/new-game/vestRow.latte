@@ -3,6 +3,7 @@
     string[] $colors,
     string[] $icons,
     bool $public = false,
+    int $nameLength = 12,
 }
 
 <div class="input-group my-2 shadow-in-place vest-row rounded"
@@ -38,7 +39,7 @@
     <input id="player-name-{$vest->vestNum}" tabindex="{$vest->vestNum}" type="text"
            class="form-control player-name" autocomplete="off"
            aria-label="{_'Přezdívka hráče na vestě %s', format:[$vest->vestNum]}"
-           name="player[{$vest->vestNum}][name]" maxlength="12">
+           name="player[{$vest->vestNum}][name]" maxlength="{$nameLength}">
     {faSolid 'link', ['player-link'], ['data-toggle' => 'tooltip', 'title' => lang('Propojení hráči (sloučené výsledky)')]}
 
     <button type="button" class="btn btn-info btn-sm search-user" data-toggle="tooltip"

@@ -8,9 +8,12 @@ import {
     announce,
     nameKey,
     sentences,
+    similarNames,
+    type NameOption,
     type Person,
     type SessionGroup,
     type SessionTeam,
+    type SkillLevel,
     type TeamKey,
     type Vest,
     type VestNote,
@@ -18,12 +21,20 @@ import {
 import { asSkill, isActive, starScale } from '@/game-form/players';
 import type { GameMode } from '@/game-form/types';
 import type { GameForm } from '@/game-form/useGameForm';
-import { computed, ref, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
+import { computed, ref, shallowReactive, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
 import { shownStars } from './people';
 import type { GroupStore } from './useGroupStore';
 import { assignVests } from './vests';
 
 const RESPECT_KEY = 'lac-groups-respect-vest';
+/** How many of the group's people a name field offers. */
+const OFFERED = 6;
+
+/** A merge of two people that can still be taken back. */
+export interface Merged {
+    from: string;
+    into: string;
+}
 
 /** What the operator is asked before people go onto the vests. */
 export type VestQuestion =
@@ -58,6 +69,17 @@ export interface VestPeople {
     formGroup: ComputedRef<SessionGroup | undefined>;
     offer: ComputedRef<Person[]>;
     notes: ComputedRef<Record<number, VestNote>>;
+    /** The group's people who fit what is typed, by vest; undefined while no group with people is chosen. */
+    options: ComputedRef<Record<number, NameOption[]> | undefined>;
+    /** A person chosen among them for this vest. */
+    pick(vest: number, id: number): void;
+    /** What is typed on the vest stays: the group's person of that name or account takes it. */
+    commit(vest: number): void;
+    /** Two people of the group are one; the vests follow. */
+    merge(groupId: number, person: number, into: number): Promise<void>;
+    /** The last merge of the group, while it can be taken back. */
+    merged(groupId: number): Merged | undefined;
+    unmerge(groupId: number): Promise<void>;
     /** Onto the given vest (dragged there), or the next free one. */
     put(group: SessionGroup, person: Person, vest?: number): void;
     /** A click on a person: onto a vest, and off it. */
@@ -80,7 +102,21 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     const question = shallowRef<VestQuestion | null>(null);
     /** Groups whose people the operator adds to the game of another group. */
     const guests = new Set<number>();
-    watch(form.group, () => guests.clear(), { flush: 'sync' });
+    /** People whose name was typed on a vest, with the account the row had before them. */
+    const typed = shallowReactive(new Map<number, string>());
+    watch(
+        form.group,
+        () => {
+            guests.clear();
+            // Who was taken for a typed name was the other group's: the new one takes its own.
+            for (const vest of form.activeVests.value) {
+                const { personId, name } = form.players[vest]!;
+                if (personId !== undefined && typed.has(personId)) form.setPerson(vest, { id: undefined, name, code: typed.get(personId)! });
+            }
+            typed.clear();
+        },
+        { flush: 'sync' },
+    );
     watch(
         () => form.activeVests.value.length,
         (count) => {
@@ -111,8 +147,10 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         { immediate: true },
     );
 
-    function skillOf(group: SessionGroup, person: Person) {
-        if (person.stars !== null || person.averageSkill === null) return asSkill(shownStars(person.stars, form.maxSkill.value) ?? undefined);
+    /** The stars of a person on the form's scale; null when nothing is known about them. */
+    function levelOf(group: SessionGroup, person: Person): SkillLevel | null {
+        if (person.stars !== null) return asSkill(shownStars(person.stars, form.maxSkill.value) ?? undefined);
+        if (person.averageSkill === null) return null;
         // Without stars set, the games say: on the scale of the group's people who played.
         const ratings = group.persons.flatMap((other) => (other.averageSkill === null ? [] : [other.averageSkill]));
         return starScale(ratings, form.maxSkill.value)(person.averageSkill);
@@ -121,8 +159,53 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     const teamOf = (group: SessionGroup, person: Person) => group.teams.find((team) => team.id === person.teamId && !team.retired);
 
     function place(group: SessionGroup, person: Person, vest: number, colour: TeamKey | null): void {
-        form.putPerson(vest, { id: person.id, name: person.displayName, code: person.code, skill: skillOf(group, person) }, colour);
+        typed.delete(person.id);
+        form.putPerson(vest, { id: person.id, name: person.displayName, code: person.code, skill: levelOf(group, person) ?? 1 }, colour);
     }
+
+    /** The person takes a row that somebody typed a name on. */
+    function takeRow(group: SessionGroup, person: Person, vest: number): void {
+        const level = levelOf(group, person);
+        form.takePerson(vest, { id: person.id, name: person.displayName, code: person.code, skill: level }, teamOf(group, person)?.color ?? null);
+    }
+
+    function commit(vest: number): void {
+        const group = formGroup.value;
+        const player = form.players[vest];
+        if (!group || !player || player.personId !== undefined || !isActive(player)) return;
+        const key = nameKey(player.name);
+        const person =
+            (player.code ? group.persons.find((item) => item.code === player.code) : undefined) ??
+            // An account of another code is another player of that name.
+            group.persons.find((item) => nameKey(item.displayName) === key && (!player.code || !item.code));
+        if (!person || onVests.value.has(person.id)) return;
+        typed.set(person.id, player.code);
+        takeRow(group, person, vest);
+    }
+
+    function pick(vest: number, id: number): void {
+        const group = formGroup.value;
+        const person = group?.persons.find((item) => item.id === id);
+        if (!group || !person) return;
+        const at = onVests.value.get(id);
+        if (at !== undefined && at !== vest) {
+            // Already on another vest: they move here with their whole row.
+            form.clearPlayer(vest);
+            form.swap(at, vest);
+            announce(langText('sessionGroups.vests.put', { name: person.displayName, vest: String(vest) }));
+            return;
+        }
+        typed.delete(id);
+        takeRow(group, person, vest);
+    }
+
+    // A group chosen after the names were typed takes its people from them.
+    watch(
+        () => formGroup.value?.id,
+        (id) => {
+            if (id !== undefined) for (const vest of form.activeVests.value) commit(vest);
+        },
+    );
 
     /** Runs `add` once the game is for the group, asking first when it is for another one. */
     function adopt(group: SessionGroup, add: () => void): void {
@@ -259,16 +342,45 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         for (const id of team.people) take(id);
     }
 
+    const byTurn = (a: Person, b: Person) =>
+        Number(b.onTurn) - Number(a.onTurn) || a.played + a.queued - b.played - b.queued || a.displayName.localeCompare(b.displayName);
+
     /** Who of the game's group is not on a vest, those whose turn it is first. */
     const offer = computed(() => {
         const group = formGroup.value;
         if (!group) return [];
-        return group.persons
-            .filter((person) => !person.paused && !onVests.value.has(person.id))
-            .sort(
-                (a, b) =>
-                    Number(b.onTurn) - Number(a.onTurn) || a.played + a.queued - b.played - b.queued || a.displayName.localeCompare(b.displayName),
-            );
+        return group.persons.filter((person) => !person.paused && !onVests.value.has(person.id)).sort(byTurn);
+    });
+
+    function about(person: Person): string {
+        const vest = onVests.value.get(person.id);
+        if (vest !== undefined) return langText('sessionGroups.name.onVest', { vest: String(vest) });
+        if (person.playing) return langText('sessionGroups.name.playing');
+        return person.paused ? langText('sessionGroups.name.paused') : langText('sessionGroups.name.member');
+    }
+
+    /** Names by their key, once for a read of the group. */
+    const keys = computed(() => (formGroup.value?.persons ?? []).map((person) => ({ person, key: nameKey(person.displayName) })));
+
+    const options = computed(() => {
+        if (!formGroup.value) return undefined;
+        const result: Record<number, NameOption[]> = {};
+        for (const vest of form.activeVests.value) {
+            const player = form.players[vest]!;
+            const typedKey = player.personId === undefined ? nameKey(player.name) : '';
+            if (!typedKey) continue;
+            const fits = keys.value.filter(({ key }) => key.startsWith(typedKey) || key.split(' ').some((word) => word.startsWith(typedKey)));
+            if (!fits.length) continue;
+            result[vest] = fits
+                .map(({ person }) => person)
+                .sort(
+                    (a, b) =>
+                        Number(onVests.value.has(a.id)) - Number(onVests.value.has(b.id)) || Number(a.paused) - Number(b.paused) || byTurn(a, b),
+                )
+                .slice(0, OFFERED)
+                .map((person) => ({ id: person.id, name: person.displayName, note: about(person) }));
+        }
+        return result;
     });
 
     /** Another person of a name the group already has: its own distinction, given by LAC. */
@@ -279,19 +391,11 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         const added = answer?.persons.find((person) => !before.has(person.id));
         // The row may hold somebody else by now.
         if (added && form.players[vest]!.name.trim() === name) {
-            form.setPerson(vest, { id: added.id, name: added.displayName, code: added.code ?? '' });
+            const taken = form.players[vest]!.personId;
+            // Another person has another account.
+            form.setPerson(vest, { id: added.id, name: added.displayName, code: '' });
+            if (taken !== undefined) typed.delete(taken);
         }
-    }
-
-    /** Two people of the group are one: the vest goes to who stays, else the next load would make the merged one again. */
-    async function merge(groupId: number, person: number, into: number): Promise<void> {
-        const answer = await store.write(groupId, (api) => api.merge(groupId, person, into));
-        const stayed = answer?.persons.find((item) => item.id === into);
-        const vest = onVests.value.get(person);
-        if (!stayed || vest === undefined) return;
-        // Who stays is on one vest only.
-        if (onVests.value.has(into)) form.clearPlayer(vest);
-        else form.setPerson(vest, { id: into, name: stayed.displayName, code: stayed.code ?? '' });
     }
 
     /** A rename, an account and a team's new colour or name are on the vests too, whichever window made them. */
@@ -332,11 +436,17 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             const key = nameKey(player.name);
             const twin = seen.get(key);
             seen.set(key, twin ?? vest);
+            const known = (person: Person): VestNote => ({
+                text: langText('sessionGroups.vests.known', { name: person.displayName, games: String(person.played) }),
+                action: { label: langText('sessionGroups.vests.other'), run: () => void other(group!, vest) },
+            });
             if (player.personId !== undefined) {
                 if (!group) continue;
                 const person = group.persons.find((item) => item.id === player.personId);
                 if (!person) {
                     result[vest] = { text: langText('sessionGroups.vests.guest') };
+                } else if (typed.has(person.id) && person.played > 0) {
+                    result[vest] = known(person);
                 } else if (respect.value && person.preferredVest !== null && person.preferredVest !== vest && !taken().has(person.preferredVest)) {
                     const wished = person.preferredVest;
                     result[vest] = {
@@ -348,14 +458,21 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             }
             if (!group) continue;
             const person = group.persons.find((item) => nameKey(item.displayName) === key);
-            const different = { label: langText('sessionGroups.vests.other'), run: () => void other(group, vest) };
             if (twin !== undefined) {
-                result[vest] = { text: langText('sessionGroups.vests.twice', { vest: String(twin) }), action: different };
-            } else if (person && person.played > 0) {
                 result[vest] = {
-                    text: langText('sessionGroups.vests.known', { name: person.displayName, games: String(person.played) }),
-                    action: different,
+                    text: langText('sessionGroups.vests.twice', { vest: String(twin) }),
+                    action: { label: langText('sessionGroups.vests.other'), run: () => void other(group, vest) },
                 };
+            } else if (person) {
+                if (person.played > 0) result[vest] = known(person);
+            } else {
+                const alike = group.persons.find((item) => !onVests.value.has(item.id) && similarNames(player.name, item.displayName));
+                if (alike) {
+                    result[vest] = {
+                        text: langText('sessionGroups.vests.similar', { name: alike.displayName }),
+                        action: { label: langText('sessionGroups.vests.useSimilar', { name: alike.displayName }), run: () => pick(vest, alike.id) },
+                    };
+                }
             }
         }
         return result;
@@ -452,8 +569,74 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         if (said.some(Boolean)) useNotifications().notify({ type: 'warning', content: sentences(said) });
     }
 
+    const merges = shallowReactive(new Map<number, Merged & { undo: string; restore(): void }>());
+
+    /**
+     * The vest of the merged person goes to who stays, so that the next load does not make them again; who stays is on one
+     * vest only, so their second row is cleared. The answer puts the rows back.
+     */
+    function repoint(from: number, to: Person): () => void {
+        let taken = onVests.value.has(to.id);
+        const back = form.activeVests.value
+            .filter((vest) => form.players[vest]!.personId === from)
+            .map((vest) => {
+                const before = { ...form.players[vest]! };
+                if (!taken) {
+                    taken = true;
+                    form.setPerson(vest, { id: to.id, name: to.displayName, code: to.code ?? '' });
+                    return () => {
+                        if (form.players[vest]!.personId === to.id) form.setPerson(vest, { id: from, name: before.name, code: before.code });
+                    };
+                }
+                form.clearPlayer(vest);
+                return () => {
+                    if (!isActive(form.players[vest]!)) form.restorePlayer(vest, before);
+                };
+            });
+        return () => back.forEach((restore) => restore());
+    }
+
+    async function merge(groupId: number, person: number, into: number): Promise<void> {
+        const from = store.get(groupId)?.persons.find((item) => item.id === person)?.displayName ?? '';
+        const answer = await store.write(groupId, (api) => api.merge(groupId, person, into));
+        const stayed = answer?.persons.find((item) => item.id === into);
+        if (!answer || !stayed) return;
+        merges.set(groupId, { from, into: stayed.displayName, undo: answer.undo, restore: repoint(person, stayed) });
+    }
+
+    async function unmerge(groupId: number): Promise<void> {
+        const last = merges.get(groupId);
+        if (!last) return;
+        // Once: a second click while the first runs finds nothing.
+        merges.delete(groupId);
+        if (!(await store.write(groupId, (api) => api.unmerge(groupId, last.undo)))) return;
+        last.restore();
+        announce(langText('sessionGroups.merge.undone', { name: last.from, into: last.into }));
+    }
+
     const dropTarget = shallowRef<number | null>(null);
     const aim = (vest: number | null) => (dropTarget.value = vest);
 
-    return { respect, question, dismiss, onVests, formGroup, offer, notes, put, toggle, toggleTeam, teamOnVests, merge, loadGame, dropTarget, aim };
+    return {
+        respect,
+        question,
+        dismiss,
+        onVests,
+        formGroup,
+        offer,
+        notes,
+        options,
+        pick,
+        commit,
+        merge,
+        merged: (groupId) => merges.get(groupId),
+        unmerge,
+        put,
+        toggle,
+        toggleTeam,
+        teamOnVests,
+        loadGame,
+        dropTarget,
+        aim,
+    };
 }

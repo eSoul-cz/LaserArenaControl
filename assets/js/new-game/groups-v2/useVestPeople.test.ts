@@ -191,19 +191,6 @@ describe('people of a group on the vests', () => {
         expect(rows()).toEqual({ 2: 'Anna' });
     });
 
-    it('a typed name of somebody who has played can be made another person of that name', async () => {
-        const { form, people, server } = await setup();
-        form.group.value = 1;
-        form.setName(1, 'cyril');
-        expect(people.notes.value[1]?.action).toBeDefined();
-
-        people.notes.value[1]!.action!.run();
-        await vi.waitFor(() => expect(form.players[1]!.personId).toBeDefined());
-
-        expect(form.players[1]!.name).toBe('cyril 2');
-        expect(server.log.at(-1)).toMatchObject({ method: 'POST', body: { sameName: 'new' } });
-    });
-
     it('a merge moves the vest to the one who stays; a second vest of theirs is cleared', async () => {
         const { form, people, store, a, person, rows } = await setup();
         people.put(a, person(11));
@@ -398,5 +385,150 @@ describe('people of a group on the vests', () => {
 
         expect(form.mode.value.type).toBe('SOLO');
         expect(form.activeVests.value).toEqual([1, 2]);
+    });
+});
+
+describe('a name typed on a vest while a group is chosen', () => {
+    async function chosen() {
+        const made = await setup();
+        made.form.group.value = 1;
+        await nextTick();
+        const type = (vest: number, name: string) => made.form.setName(vest, name);
+        const offered = (vest: number) => (made.people.options.value![vest] ?? []).map((option) => option.name);
+        return { ...made, type, offered };
+    }
+
+    it('offers nothing of a group while none is chosen', async () => {
+        const { form, people } = await setup();
+        form.setName(1, 'An');
+
+        expect(people.options.value).toBeUndefined();
+    });
+
+    it('offers the group’s people by the beginning of a word, those on turn first and those on a vest last and marked', async () => {
+        const { people, a, person, type, offered } = await chosen();
+        a.persons.push(fakePerson(16, 'Adam', { onTurn: true }), fakePerson(17, 'Petr Adamec'), fakePerson(18, 'Ada'));
+        people.put(a, person(11));
+        people.put(
+            a,
+            a.persons.find((item) => item.id === 18)!,
+        );
+        type(7, 'a');
+
+        expect(offered(7)).toEqual(['Adam', 'Petr Adamec', 'Ada', 'Anna']);
+        const notes = people.options.value![7]!.map((option) => option.note);
+        expect(notes[0]).toBe('ve skupině');
+        expect(notes[3]).toBe('na vestě 1');
+    });
+
+    it('takes the person of a name that is the same without accents and case, with their stars and account', async () => {
+        const { form, people, a, type } = await chosen();
+        Object.assign(a.persons[1]!, { code: '1-BOBBB', stars: 6 });
+        form.maxSkill.value = 6;
+        type(3, '  bob ');
+        form.update(3, { vip: true });
+
+        people.commit(3);
+
+        expect(form.players[3]).toMatchObject({ name: 'Bob', personId: 12, code: '1-BOBBB', skill: 6, team: 0, vip: true });
+    });
+
+    it('keeps the stars the operator set on the row, and the team', async () => {
+        const { form, people, type } = await chosen();
+        type(3, 'bob');
+        form.update(3, { skill: 2, team: 1 });
+
+        people.commit(3);
+
+        expect(form.players[3]).toMatchObject({ personId: 12, skill: 2, team: 1 });
+    });
+
+    it('leaves a new name and a second row of one name as they are', async () => {
+        const { form, people, a, person, type } = await chosen();
+        people.put(a, person(11));
+        type(2, 'Anna');
+        type(3, 'Zoe');
+
+        people.commit(2);
+        people.commit(3);
+
+        expect(form.players[2]!.personId).toBeUndefined();
+        expect(form.players[3]!.personId).toBeUndefined();
+    });
+
+    it('a chosen suggestion who is on a vest moves to this one', async () => {
+        const { people, a, person, type, rows } = await chosen();
+        people.put(a, person(11));
+        type(4, 'An');
+
+        people.pick(4, 11);
+
+        expect(rows()).toEqual({ 4: 'Anna' });
+    });
+
+    it('a similar name gets a quiet sign that takes the person when clicked', async () => {
+        const { form, people, type } = await chosen();
+        type(3, 'Cyrill');
+        people.commit(3);
+        expect(form.players[3]!.personId).toBeUndefined();
+
+        const note = people.notes.value[3]!;
+        expect(note.text).toBe('Podobné jméno: Cyril');
+        note.action!.run();
+
+        expect(form.players[3]).toMatchObject({ name: 'Cyril', personId: 13 });
+    });
+
+    it('a taken name of somebody who has played can still be somebody else', async () => {
+        const { form, people, server, type } = await chosen();
+        type(3, 'cyril');
+        people.commit(3);
+
+        const note = people.notes.value[3]!;
+        note.action!.run();
+        await vi.waitFor(() => expect(form.players[3]!.name).toBe('Cyril 2'));
+        expect(server.log.at(-1)).toMatchObject({ method: 'POST', body: { sameName: 'new' } });
+        expect(form.players[3]!.personId).not.toBe(13);
+        expect(form.players[3]!.code).toBe('');
+    });
+
+    it('lets go of a taken person when another group is chosen', async () => {
+        const { form, people, type } = await chosen();
+        type(3, 'bob');
+        people.commit(3);
+
+        form.group.value = 6;
+        await nextTick();
+
+        expect(form.players[3]!.personId).toBeUndefined();
+    });
+});
+
+describe('a merge of two people', () => {
+    it('moves the vest to the one who stays, and undoing it gives the vest back', async () => {
+        const { server, form, people, a, person } = await setup();
+        people.put(a, person(11));
+
+        await people.merge(1, 11, 15);
+        expect(form.players[1]).toMatchObject({ personId: 15, name: 'Emil' });
+        expect(people.merged(1)).toMatchObject({ from: 'Anna', into: 'Emil' });
+
+        await people.unmerge(1);
+
+        expect(form.players[1]).toMatchObject({ personId: 11, name: 'Anna' });
+        expect(people.merged(1)).toBeUndefined();
+        expect(server.log.at(-1)).toMatchObject({ method: 'POST', url: '/groups/1/merge/undo' });
+    });
+
+    it('clears the second row of one who stays, and undoing it fills it again', async () => {
+        const { form, people, a, person, rows } = await setup();
+        people.put(a, person(11));
+        people.put(a, person(15));
+        await people.merge(1, 15, 11);
+        expect(rows()).toEqual({ 1: 'Anna' });
+
+        await people.unmerge(1);
+        expect(rows()).toEqual({ 1: 'Anna', 2: 'Emil' });
+        expect(form.players[2]!.personId).toBe(15);
     });
 });

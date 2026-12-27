@@ -3,7 +3,7 @@
  * far as the drawer can see them.
  */
 import type { Payment, Person, QueuedGame, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
-import { nameKey } from '@/design-system';
+import { nameKey, similarNames } from '@/design-system';
 import { HttpError, type RequestOptions } from '@/utils/http';
 import type { NewGroup, NewPerson, PaymentRequest, PersonPatch, SameName, Send, TeamPatch } from './api';
 
@@ -59,17 +59,6 @@ export function fakeGroup(id: number, name: string, extra: Partial<SessionGroup>
         rotation: { round: 0 },
         ...extra,
     };
-}
-
-/** One letter apart from four letters on, or one the beginning of the other from three. */
-function similar(a: string, b: string): boolean {
-    const [short, long] = [nameKey(a), nameKey(b)].sort((x, y) => x.length - y.length) as [string, string];
-    if (short === long) return false;
-    if (short.length >= 3 && long.startsWith(short)) return true;
-    if (short.length < 4 || long.length - short.length > 1) return false;
-    let i = 0;
-    while (i < short.length && short[i] === long[i]) i++;
-    return short.slice(i + (short.length === long.length ? 1 : 0)) === long.slice(i + 1);
 }
 
 /** What the server derives from the people and teams. */
@@ -172,10 +161,12 @@ export class FakeGroups {
                 if (group.gamesPlayed.some((game) => played(game, person) && played(game, body.into))) {
                     throw error(409, { values: { reason: 'same-game' } });
                 }
-                return this.change(id, (g) => {
+                const undo = JSON.stringify(group.persons);
+                const merged = this.change(id, (g) => {
                     g.persons = g.persons.filter((p) => p.id !== person);
                     for (const p of g.persons) p.similarTo = p.similarTo.filter((other) => other !== person);
                 });
+                return { ...merged, undo };
             }
             if (action === 'distinct') {
                 return this.change(id, (g) => {
@@ -247,6 +238,7 @@ export class FakeGroups {
                     );
             });
         }
+        if (resource === 'merge') return this.change(id, (g) => (g.persons = JSON.parse(String(body.undo)) as Person[]));
         if (resource === 'payments') {
             if (item === 'undo') {
                 const before = this.clicks.get(String(body.undo));
@@ -368,7 +360,7 @@ export class FakeGroups {
                 }
                 const person = fakePerson(this.next++, data.name, { ...data, teamId: team });
                 if (sameName === 'new' && same) person.label = '2';
-                person.similarTo = g.persons.filter((p) => similar(p.name, person.name)).map((p) => p.id);
+                person.similarTo = g.persons.filter((p) => similarNames(p.name, person.name)).map((p) => p.id);
                 for (const other of person.similarTo) g.persons.find((p) => p.id === other)!.similarTo.push(person.id);
                 g.persons.push(person);
             }

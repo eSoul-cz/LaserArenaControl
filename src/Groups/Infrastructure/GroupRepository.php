@@ -483,6 +483,14 @@ final readonly class GroupRepository
         );
     }
 
+    public function removePayment(int $memberId, ?string $code): void {
+        $this->db->query(
+            'DELETE FROM [session_payments] WHERE [member_id] = %i AND %and LIMIT 1',
+            $memberId,
+            [$code === null ? ['[game_code] IS NULL'] : ['[game_code] = %s', $code]],
+        );
+    }
+
     /**
      * @param list<int> $groupIds
      *
@@ -499,8 +507,22 @@ final readonly class GroupRepository
         )->fetchAll();
     }
 
-    public function updateQueueSides(int $itemId, string $sides): void {
-        $this->db->query('UPDATE [session_queue] SET [sides] = %s WHERE [id] = %i', $sides, $itemId);
+    /**
+     * @param array<string,mixed> $values
+     */
+    public function insertQueue(array $values): void {
+        $this->db->query('INSERT INTO [session_queue] %v', $values);
+    }
+
+    /**
+     * @param array<string,mixed> $values
+     */
+    public function updateQueue(int $itemId, array $values): void {
+        $this->db->query('UPDATE [session_queue] SET %a WHERE [id] = %i', $values, $itemId);
+    }
+
+    public function deleteQueue(int $itemId): void {
+        $this->db->query('DELETE FROM [session_queue] WHERE [id] = %i', $itemId);
     }
 
     /**
@@ -521,15 +543,15 @@ final readonly class GroupRepository
     }
 
     /**
-     * @return list<Row> All loads of the group not imported yet
+     * @return list<Row> The loads that may still be imported, with whoever of any group is on their vests
      */
-    public function groupLoads(int $groupId): array {
-        return $this->db->query('SELECT * FROM [session_loads] WHERE [group_id] = %i', $groupId)->fetchAll();
+    public function openLoads(): array {
+        return $this->db->query('SELECT [load_id], [vests] FROM [session_loads]')->fetchAll();
     }
 
     /**
-     * @param array<int,int>    $vests Member by vest
-     * @param array<int,int>    $teams Team by colour
+     * @param array<int,int>       $vests Member by vest
+     * @param array<int,list<int>> $teams Vests by team
      */
     public function recordLoad(string $loadId, int $groupId, array $vests, array $teams, ?int $queueId = null): void {
         $values = [
@@ -583,6 +605,33 @@ final readonly class GroupRepository
         return $groups;
     }
 
+    /** A prepared game put on the vests leaves the line */
+    public function loadQueued(int $groupId, int $itemId, string $loadId): void {
+        $this->db->query(
+            'UPDATE [session_queue] SET [loaded_code] = %s WHERE [id] = %i AND [group_id] = %i',
+            $loadId,
+            $itemId,
+            $groupId,
+        );
+    }
+
+    /**
+     * @param list<int> $memberIds
+     *
+     * @return list<int> The session groups a game belongs to: its own and its people's
+     */
+    public function sessionGroups(?int $groupId, array $memberIds): array {
+        $conditions = [['[group_id] = %i', $groupId ?? 0]];
+        if ($memberIds !== []) {
+            $conditions[] = ['[group_id] IN (SELECT [group_id] FROM [session_people] WHERE [member_id] IN %in)', $memberIds];
+        }
+
+        return array_map(
+            static fn (Row $row): int => (int) $row->group_id,
+            $this->db->query('SELECT [group_id] FROM [session_group_state] WHERE %or ORDER BY [group_id]', $conditions)->fetchAll(),
+        );
+    }
+
     public function updateLoad(string $loadId, string $vests): void {
         $this->db->query('UPDATE [session_loads] SET [vests] = %s WHERE [load_id] = %s', $vests, $loadId);
     }
@@ -605,6 +654,23 @@ final readonly class GroupRepository
         }
 
         return $ratings;
+    }
+
+    /**
+     * @param list<string> $codes
+     *
+     * @return array<string,int> Ids of the arena's players by their codes
+     */
+    public function users(array $codes): array {
+        if ($codes === []) {
+            return [];
+        }
+        $users = [];
+        foreach ($this->db->query('SELECT [id_user], [code] FROM [players] WHERE [code] IN %in', $codes)->fetchAll() as $row) {
+            $users[(string) $row->code] = (int) $row->id_user;
+        }
+
+        return $users;
     }
 
     /**

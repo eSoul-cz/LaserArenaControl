@@ -11,6 +11,7 @@ use App\Groups\Application\Teams;
 use App\Groups\Infrastructure\GroupRepository;
 use DateTimeImmutable;
 use Lsr\Core\App;
+use Lsr\Db\DB;
 use Lsr\LgDomain\Db\DibiGameRepository;
 use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\Player;
@@ -39,6 +40,7 @@ final class SessionGroupWorld
      */
     public static function school(string $name = 'ZŠ Komenského 6.B', int $games = 9): int {
         $group = self::groups()->create($name);
+        self::arrived($group->id, $games * 20 + 10);
         $ids = self::add($group->id, self::SCHOOL);
         foreach (self::add($group->id, ['Paní učitelka', 'Pan učitel']) as $teacher) {
             self::change($group->id, fn () => self::people()->update($group->id, $teacher, ['free' => true]));
@@ -70,6 +72,7 @@ final class SessionGroupWorld
      */
     public static function birthday(string $name = 'Kubovy narozeniny', int $games = 2): int {
         $group = self::groups()->create($name);
+        self::arrived($group->id, $games * 25 + 10);
         $ids = self::add($group->id, self::BIRTHDAY);
         $teams = [];
         foreach ([[0, 'Červení'], [1, 'Zelení']] as [$color, $team]) {
@@ -159,6 +162,15 @@ final class SessionGroupWorld
         });
 
         return $result[0];
+    }
+
+    /** The group was made before its first game */
+    private static function arrived(int $groupId, int $minutesAgo): void {
+        DB::getConnection()->query(
+            'UPDATE [game_groups] SET [created_at] = %dt WHERE [id_group] = %i',
+            new DateTimeImmutable('-' . $minutesAgo . ' minutes'),
+            $groupId,
+        );
     }
 
     private static function groups(): Groups {

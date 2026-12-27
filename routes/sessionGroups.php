@@ -10,7 +10,10 @@ declare(strict_types=1);
 use App\Core\App;
 use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Http\GroupsController;
+use App\Groups\Http\PaymentsController;
 use App\Groups\Http\PeopleController;
+use App\Groups\Http\QueueController;
+use App\Groups\Http\ResultsController;
 use App\Groups\Http\TeamsController;
 use Lsr\Core\Routing\Router;
 
@@ -45,3 +48,17 @@ $teams->post('divide', [TeamsController::class, 'divide']);
 $team = $teams->group('{teamId}');
 $team->patch('', [TeamsController::class, 'update']);
 $team->delete('', [TeamsController::class, 'delete']);
+
+$queue = $group->group('queue');
+$queue->post('', [QueueController::class, 'add']);
+$queue->patch('', [QueueController::class, 'reorder']);
+$queue->post('generate', [QueueController::class, 'generate']);
+$item = $queue->group('{itemId}');
+$item->patch('', [QueueController::class, 'update']);
+$item->delete('', [QueueController::class, 'delete']);
+
+$payments = $group->group('payments');
+$payments->post('', [PaymentsController::class, 'pay']);
+$payments->post('undo', [PaymentsController::class, 'undo']);
+
+$group->group('games')->group('{code}')->post('persons', [ResultsController::class, 'assign']);

@@ -287,7 +287,7 @@ final readonly class People
         }
         $this->repository->renameInTeams($personId, $into);
         $this->replaceInQueue($groupId, $personId, $into);
-        foreach ($this->repository->groupLoads($groupId) as $load) {
+        foreach ($this->repository->openLoads() as $load) {
             /** @var array<int,int> $vests */
             $vests = json_decode((string) $load->vests, true, flags: JSON_THROW_ON_ERROR);
             if (in_array($personId, $vests, true)) {
@@ -423,7 +423,7 @@ final readonly class People
             }
             unset($side);
             if ($changed) {
-                $this->repository->updateQueueSides((int) $item->id, json_encode($sides, JSON_THROW_ON_ERROR));
+                $this->repository->updateQueue((int) $item->id, ['sides' => json_encode($sides, JSON_THROW_ON_ERROR)]);
             }
         }
     }

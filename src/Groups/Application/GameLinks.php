@@ -6,16 +6,20 @@ namespace App\Groups\Application;
 
 use App\Core\Telemetry\Telemetry;
 use App\Game\Infrastructure\DibiLoadSnapshots;
+use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
+use App\Groups\Infrastructure\MemberRow;
 use Dibi\Exception as DibiException;
 use Lsr\LgDomain\Game\Game;
 use Throwable;
 
 /**
- * Links an imported game to its session group: the people by their vests and the teams by their colours, as they were
- * when the game was loaded. Names are never compared here. The import runs {@see self::forLoad()} and the writes of the
- * returned link in its own transaction. The game matters more than its group: a failure here is logged and the game is
- * stored without what failed.
+ * Links games to the people and teams of session groups: at the load, who was put on which vest is recorded (never in the
+ * console's file); at the import, the game is linked by those vests. Names are compared only when the game is loaded.
+ * The game matters more than its group: a failure here is logged, a load goes on and an imported game is stored without
+ * what failed.
+ *
+ * @phpstan-type FormRow array{vest:int,name:string,code:string|null,person:int|null,team:int|null}
  */
 final readonly class GameLinks
 {
@@ -26,7 +30,36 @@ final readonly class GameLinks
         private SessionGroupsSwitch $switch,
         private GroupRepository     $repository,
         private GroupChanges        $changes,
+        private People              $people,
     ) {
+    }
+
+    /**
+     * After a game was loaded on a console: record its people and teams for the import. A name typed without a person
+     * joins the group of the load. Nothing here stops a load: a failure is logged.
+     *
+     * @param array<string,mixed> $meta The meta data of the load file
+     * @param array<string,mixed> $data The body of the load request
+     */
+    public function loaded(array $meta, array $data): void {
+        if ( ! $this->switch->enabled) {
+            return;
+        }
+        $loadId = DibiLoadSnapshots::loadId($meta);
+        $groupId = $meta['group'] ?? null;
+        if ($loadId === null || ! is_numeric($groupId) || (int) $groupId < 1) {
+            return;
+        }
+        try {
+            // The group of a tournament or a table becomes a session group only when somebody opens it
+            $group = $this->repository->find((int) $groupId);
+            if ($group === null || ( ! $group->adopted && in_array($group->id, $this->repository->heldGroups(), true))) {
+                return;
+            }
+            $this->record($loadId, $group->id, $meta, $data);
+        } catch (Throwable $e) {
+            Telemetry::logger(LOG_DIR, 'groups')->exception($e);
+        }
     }
 
     /**
@@ -48,7 +81,7 @@ final readonly class GameLinks
             }
             /** @var array<int,int> $vests */
             $vests = json_decode((string) $load->vests, true, flags: JSON_THROW_ON_ERROR);
-            /** @var array<int,int> $teams */
+            /** @var array<int,list<int>> $teams */
             $teams = json_decode((string) $load->teams, true, flags: JSON_THROW_ON_ERROR);
 
             return new LoadLink((int) $load->group_id, $vests, $teams);
@@ -58,16 +91,13 @@ final readonly class GameLinks
         }
     }
 
-    /** Before the game is stored: the person on each vest */
+    /** Before a new game is stored: the person on each vest, of whatever group they are */
     public function link(LoadLink $link, Game $game): void {
         try {
-            $members = array_fill_keys(
-                array_map(static fn ($member) => $member->id, $this->repository->members([$link->groupId])),
-                true,
-            );
+            $groups = $this->repository->memberGroups(array_values($link->vests));
             foreach ($game->players() as $player) {
                 $memberId = $link->vests[$player->vest] ?? null;
-                if ($memberId !== null && isset($members[$memberId])) {
+                if ($memberId !== null && isset($groups[$memberId])) {
                     $player->rosterMemberId = $memberId;
                 }
             }
@@ -77,28 +107,162 @@ final readonly class GameLinks
     }
 
     /**
-     * After the game is stored: the teams that played it.
+     * After a game is stored: the teams that played it, and a new revision of every group the game belongs to.
      *
-     * @return int|null The new revision of the group, for {@see GroupChanges::publish()} after the commit
+     * @return array<int,int> Revision by group, for {@see self::publish()} after the commit
      */
-    public function stored(LoadLink $link, Game $game): ?int {
+    public function stored(Game $game, ?LoadLink $link): array {
+        if ( ! $this->switch->enabled) {
+            return [];
+        }
         try {
-            $teams = array_map(static fn ($team) => (int) $team->id, $this->repository->teams($link->groupId));
-            foreach ($link->teams as $color => $teamId) {
-                if ($game->team($color) !== null && in_array($teamId, $teams, true)) {
-                    $this->repository->playedAs($game->code, $color, $teamId);
+            $members = [];
+            foreach ($game->players() as $player) {
+                if ($player->rosterMemberId !== null) {
+                    $members[] = $player->rosterMemberId;
                 }
             }
+            $groups = $this->repository->sessionGroups($game->groupId, $members);
+            if ($link !== null && in_array($link->groupId, $groups, true)) {
+                $colors = [];
+                foreach ($game->players() as $player) {
+                    $colors[$player->vest] = $player->team?->color;
+                }
+                $teams = array_map(static fn ($team) => (int) $team->id, $this->repository->teams($link->groupId));
+                foreach ($link->teamColors($colors) as $color => $teamId) {
+                    if (in_array($teamId, $teams, true)) {
+                        $this->repository->playedAs($game->code, $color, $teamId);
+                    }
+                }
+            }
+            $revisions = [];
+            foreach ($groups as $groupId) {
+                $revisions[$groupId] = $this->repository->touch($groupId);
+            }
 
-            return $this->repository->touch($link->groupId);
+            return $revisions;
         } catch (Throwable $e) {
             $this->failed($e);
-            return null;
+            return [];
         }
     }
 
-    public function publish(LoadLink $link, int $revision): void {
-        $this->changes->publish($link->groupId, $revision);
+    /** @param array<int,int> $revisions */
+    public function publish(array $revisions): void {
+        foreach ($revisions as $groupId => $revision) {
+            $this->changes->publish($groupId, $revision);
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $meta
+     * @param array<string,mixed> $data
+     */
+    private function record(string $loadId, int $groupId, array $meta, array $data): void {
+        $rows = self::rows($data, (array) ($meta['vests'] ?? []));
+        $others = [];
+        $this->changes->change($groupId, function () use ($loadId, $groupId, $rows, $data, &$others): void {
+            $vests = $this->people($groupId, $rows);
+            $others = array_diff($this->repository->memberGroups(array_values($vests)), [$groupId]);
+
+            $active = [];
+            foreach ($this->repository->teams($groupId) as $team) {
+                if ($team->retired_at === null) {
+                    $active[(int) $team->id] = true;
+                }
+            }
+            $teams = [];
+            $formTeams = is_array($data['team'] ?? null) ? $data['team'] : [];
+            foreach ($rows as $row) {
+                $teamId = $row['team'] === null ? null : $formTeams[$row['team']]['team'] ?? null;
+                if (is_numeric($teamId) && isset($active[(int) $teamId])) {
+                    $teams[(int) $teamId][] = $row['vest'];
+                }
+            }
+
+            $queueId = null;
+            if (is_numeric($data['groupQueue'] ?? null)) {
+                $queueId = (int) $data['groupQueue'];
+                $this->repository->loadQueued($groupId, $queueId, $loadId);
+            }
+            $this->repository->recordLoad($loadId, $groupId, $vests, $teams, $queueId);
+        });
+        // A person of another group on a vest: that group shows the game too
+        foreach (array_unique($others) as $other) {
+            $this->changes->publish($other, $this->repository->bump($other));
+        }
+    }
+
+    /**
+     * The person on each vest: the one the form named, else the group's person of the typed name or account, else a new
+     * one. Two rows of one name are two people.
+     *
+     * @param list<FormRow> $rows
+     *
+     * @return array<int,int> Person by vest
+     */
+    private function people(int $groupId, array $rows): array {
+        $vests = [];
+        $known = $this->repository->memberGroups(array_values(array_filter(array_column($rows, 'person'))));
+        foreach ($rows as $row) {
+            if ($row['person'] !== null && isset($known[$row['person']]) && ! in_array($row['person'], $vests, true)) {
+                $vests[$row['vest']] = $row['person'];
+            }
+        }
+        foreach ($rows as $row) {
+            if (isset($vests[$row['vest']]) || NameKey::of($row['name']) === '') {
+                continue;
+            }
+            $key = NameKey::of($row['name']);
+            $free = array_filter(
+                $this->repository->members([$groupId]),
+                static fn (MemberRow $member) => ! in_array($member->id, $vests, true),
+            );
+            $member = array_find($free, static fn (MemberRow $member) => $row['code'] !== null && $member->code === $row['code'])
+                ?? array_find($free, static fn (MemberRow $member) => NameKey::of($member->displayName()) === $key);
+            $vests[$row['vest']] = $member->id ?? $this->people->add(
+                $groupId,
+                [
+                    [
+                        'name'          => mb_substr($row['name'], 0, 50),
+                        'code'          => $row['code'],
+                        'label'         => null,
+                        'stars'         => null,
+                        'preferredVest' => null,
+                        'teamId'        => null,
+                        'addedBy'       => 'staff',
+                    ],
+                ],
+                'new',
+            )[0];
+        }
+
+        return $vests;
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @param array<array-key,mixed> $loaded The vests the console got
+     *
+     * @return list<FormRow>
+     */
+    private static function rows(array $data, array $loaded): array {
+        $rows = [];
+        foreach (is_array($data['player'] ?? null) ? $data['player'] : [] as $vest => $player) {
+            if ( ! is_array($player) || ! in_array((int) $vest, $loaded, false)) {
+                continue;
+            }
+            $code = is_string($player['code'] ?? null) ? trim($player['code']) : '';
+            $rows[] = [
+                'vest'   => (int) $vest,
+                'name'   => is_string($player['name'] ?? null) ? trim($player['name']) : '',
+                'code'   => $code === '' || mb_strlen($code) > 20 ? null : $code,
+                'person' => is_numeric($player['person'] ?? null) ? (int) $player['person'] : null,
+                'team'   => is_numeric($player['team'] ?? null) ? (int) $player['team'] : null,
+            ];
+        }
+
+        return $rows;
     }
 
     /**

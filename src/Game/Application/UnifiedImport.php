@@ -18,7 +18,6 @@ use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\GameModels\Game\Player as LegacyPlayer;
 use App\GameModels\Game\Team as LegacyTeam;
 use App\Groups\Application\GameLinks;
-use App\Groups\Application\LoadLink;
 use App\Models\GameGroup;
 use DateTimeImmutable;
 use Lsr\Caching\Cache;
@@ -92,15 +91,13 @@ class UnifiedImport
     public function store(LaserMaxxGame $parsed): void {
         $id = null;
         $match = null;
-        /** @var array{LoadLink,int}|null $linked */
-        $linked = null;
+        /** @var array<int,int> $revisions */
+        $revisions = [];
         try {
-            $id = new GameWriteLock($this->db, $this->cutover, $this->lockWaitSeconds)->write(function () use ($parsed, &$match, &$linked): int {
-                return $this->write($parsed, $match, $linked);
+            $id = new GameWriteLock($this->db, $this->cutover, $this->lockWaitSeconds)->write(function () use ($parsed, &$match, &$revisions): int {
+                return $this->write($parsed, $match, $revisions);
             });
-            if ($linked !== null) {
-                $this->groupLinks->publish(...$linked);
-            }
+            $this->groupLinks->publish($revisions);
         } finally {
             // A process that read the game while the transaction was open may have cached the old one.
             $parsed->clearCache();
@@ -119,13 +116,13 @@ class UnifiedImport
      * @param LaserMaxxGame<*, *> $parsed
      *
      * @param-out TournamentGame|null $match The match whose results changed with the game
-     * @param array{LoadLink,int}|null     $linked
-     * @param-out array{LoadLink,int}|null $linked The session group the game was linked to and its new revision
+     * @param array<int,int>     $revisions
+     * @param-out array<int,int> $revisions The new revision of each session group of the game
      *
      * @return int The id of the stored game
      * @throws Throwable
      */
-    private function write(LaserMaxxGame $parsed, ?TournamentGame &$match, ?array &$linked): int {
+    private function write(LaserMaxxGame $parsed, ?TournamentGame &$match, array &$revisions): int {
         // Before anything is read: the group of the load is locked first, as every write of a group locks it
         $link = $this->groupLinks->forLoad($parsed->getMeta());
         $stored = $this->storedGame($parsed);
@@ -179,10 +176,7 @@ class UnifiedImport
             $this->snapshots->save($id, $snapshot);
         }
         $this->saveExtensions($parsed);
-        if ($link !== null) {
-            $revision = $this->groupLinks->stored($link, $game);
-            $linked = $revision === null ? null : [$link, $revision];
-        }
+        $revisions = $this->groupLinks->stored($game, $link);
         if ($stored !== null || $bonus) {
             // The match takes its results from the stored game: its bonus points, typed places and results
             $match = $this->matches->update($game->code);
@@ -308,6 +302,11 @@ class UnifiedImport
             }
             $player->assignId($old->id ?? throw new RuntimeException('The stored player has no id.'));
             $player->rosterMemberId = $old->rosterMemberId;
+            // A result given to another person of a session group carries their name and account, not the file's
+            if ($old->rosterMemberId !== null) {
+                $player->name = $old->name;
+                $player->userId = $old->userId;
+            }
         }
         $this->keepHits($game, $stored);
     }

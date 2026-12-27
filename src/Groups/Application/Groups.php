@@ -189,7 +189,13 @@ final readonly class Groups
             );
             // The import of its result finds the group and the people by the load
             if ($game->loadId !== null) {
-                $this->repository->recordLoad($game->loadId, $id, $members, $teams);
+                $teamVests = [];
+                foreach ($game->players as $player) {
+                    if ($player['color'] !== null && isset($teams[$player['color']])) {
+                        $teamVests[$teams[$player['color']]][] = $player['vest'];
+                    }
+                }
+                $this->repository->recordLoad($game->loadId, $id, $members, $teamVests);
             }
             return [$id, $this->repository->touch($id)];
         });

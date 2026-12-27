@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Groups\Application\View;
 
+use App\Groups\Domain\Ranking;
+
 /** A group with everything the drawer shows of it */
 final readonly class GroupDetail extends GroupSummary
 {
@@ -14,6 +16,7 @@ final readonly class GroupDetail extends GroupSummary
      * @param list<QueuedGame> $queue
      * @param list<Payment>    $payments
      * @param array{round:int} $rotation
+     * @param Ranking          $ranking  As LaserLiga ranks the people and teams of the group
      */
     public function __construct(
         int                $id,
@@ -33,6 +36,7 @@ final readonly class GroupDetail extends GroupSummary
         public array       $payments,
         public ?Suggested  $suggestion,
         public array       $rotation,
+        public Ranking     $ranking,
     ) {
         parent::__construct($id, $name, $state, $people, $games, $unpaidPeople, $playing, $lastActivity, $resultsHidden);
     }

@@ -397,6 +397,7 @@ final readonly class GroupDetails
             $paid,
             $this->suggest($row, $persons, $teamRows, $teamPeople, $gameRows, $games, $queue),
             ['round' => $rotation->round],
+            GroupRanking::of($groupId, $members, $teamRows, $teamPeople, $gameRows, $players, $sides, $teamGames),
         );
     }
 

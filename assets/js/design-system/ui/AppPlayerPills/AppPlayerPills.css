@@ -1,0 +1,27 @@
+/* AppPlayerPills: the pills of AppPreparedGames on their own. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-player-pills {
+        --team-color: var(--lac-secondary);
+        --team-text: var(--lac-secondary-contrast);
+
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-player-pills__pill {
+        max-inline-size: 100%;
+        padding: var(--space-3xs) var(--space-xs);
+        border-radius: var(--radius-small);
+        background: var(--team-color);
+        color: var(--team-text);
+        font-size: 0.75rem;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+}

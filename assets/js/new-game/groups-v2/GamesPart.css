@@ -1,0 +1,46 @@
+/* The part "Hry". */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-group-games {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-m);
+    }
+
+    .app-group-games__section {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-xs);
+    }
+
+    .app-group-games__section h3 {
+        margin: 0;
+        font-size: var(--step-0);
+    }
+
+    .app-group-games__list {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-group-games__empty {
+        margin: 0;
+        color: var(--text-muted);
+    }
+
+    .app-group-games__people {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs);
+        max-block-size: 40dvb;
+        overflow: auto;
+        margin: var(--space-xs) 0 0;
+        padding: 0;
+        list-style: none;
+    }
+}

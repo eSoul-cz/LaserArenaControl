@@ -5,6 +5,7 @@
 import { langText } from '@/copy';
 import { announce, nameKey, type Person, type SessionGroup, type SessionTeam, type TeamKey, type Vest, type VestNote } from '@/design-system';
 import { asSkill, isActive, starScale } from '@/game-form/players';
+import type { GameMode } from '@/game-form/types';
 import type { GameForm } from '@/game-form/useGameForm';
 import { computed, ref, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
 import { shownStars } from './people';
@@ -20,10 +21,18 @@ export type VestQuestion =
     | { kind: 'colour'; team: SessionTeam; colours: TeamKey[]; pick(colour: TeamKey): void }
     | { kind: 'vests'; team: SessionTeam; free: number; waiting: number; put(): void };
 
+/** A game to put into the form: a prepared one (`queueItem`) or two suggested teams. */
+export interface GameToLoad {
+    solo: boolean;
+    sides: readonly { color: TeamKey; teamId: number | null; people: readonly number[] }[];
+    queueItem?: number;
+}
+
 export interface VestPeopleOptions {
     form: GameForm;
     store: GroupStore;
     vests: MaybeRefOrGetter<readonly Pick<Vest, 'num' | 'status'>[]>;
+    modes?: MaybeRefOrGetter<readonly Pick<GameMode, 'id' | 'type'>[]>;
     storage?: Pick<Storage, 'getItem' | 'setItem'>;
 }
 
@@ -46,12 +55,14 @@ export interface VestPeople {
     teamOnVests(group: SessionGroup, team: SessionTeam): boolean;
     /** Two people of the group are one; the vests follow. */
     merge(groupId: number, person: number, into: number): Promise<void>;
+    /** A whole game of the group into the form, in place of who is on the vests now. */
+    loadGame(group: SessionGroup, game: GameToLoad): void;
     /** The vest a person is being dragged over. */
     dropTarget: Readonly<ShallowRef<number | null>>;
     aim(vest: number | null): void;
 }
 
-export function useVestPeople({ form, store, vests, storage = localStorage }: VestPeopleOptions): VestPeople {
+export function useVestPeople({ form, store, vests, modes = [], storage = localStorage }: VestPeopleOptions): VestPeople {
     const respect = ref(storage.getItem(RESPECT_KEY) !== '0');
     watch(respect, (value) => storage.setItem(RESPECT_KEY, value ? '1' : '0'));
 
@@ -61,7 +72,11 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     watch(form.group, () => guests.clear(), { flush: 'sync' });
     watch(
         () => form.activeVests.value.length,
-        (count) => count === 0 && guests.clear(),
+        (count) => {
+            if (count > 0) return;
+            guests.clear();
+            form.setQueueItem(null);
+        },
     );
 
     /** The vest of each person on one. */
@@ -365,8 +380,47 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     });
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 
+    function loadGame(group: SessionGroup, game: GameToLoad): void {
+        // The form becomes this group's game: nobody of another group stays.
+        for (const vest of [...form.activeVests.value]) form.clearPlayer(vest);
+        form.groupCreated(group.id, group.name);
+        const type = game.solo ? 'SOLO' : 'TEAM';
+        if (form.mode.value.type !== type) {
+            const mode = toValue(modes).find((item) => item.type === type);
+            if (mode) form.modeId.value = mode.id;
+        }
+        const sides = game.sides.map((side) => ({
+            ...side,
+            team: group.teams.find((team) => team.id === side.teamId),
+        }));
+        const players = sides.flatMap((side) =>
+            side.people.flatMap((id) => {
+                const person = group.persons.find((item) => item.id === id);
+                return person ? [{ person, colour: form.showTeams.value ? side.color : null }] : [];
+            }),
+        );
+        const given = assignVests(
+            players.map((player) => player.person),
+            toValue(vests),
+            new Set(),
+            respect.value,
+        );
+        for (const { person, colour } of players) {
+            const vest = given.get(person.id);
+            if (vest !== undefined) place(group, person, vest, colour);
+        }
+        // A side that is no team must not keep the name a team left on its colour.
+        for (const side of sides) {
+            if (side.team) form.setTeamName(side.color, side.team.name);
+            else form.resetTeamName(side.color);
+        }
+        form.setQueueItem(game.queueItem === undefined ? null : { id: game.queueItem, group: group.id });
+        const left = players.length - given.size;
+        if (left > 0) announce(langText('sessionGroups.vests.short', { count: String(left) }), true);
+    }
+
     const dropTarget = shallowRef<number | null>(null);
     const aim = (vest: number | null) => (dropTarget.value = vest);
 
-    return { respect, question, dismiss, onVests, formGroup, offer, notes, put, toggle, toggleTeam, teamOnVests, merge, dropTarget, aim };
+    return { respect, question, dismiss, onVests, formGroup, offer, notes, put, toggle, toggleTeam, teamOnVests, merge, loadGame, dropTarget, aim };
 }

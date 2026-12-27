@@ -268,4 +268,69 @@ describe('people of a group on the vests', () => {
 
         expect(people.offer.value.map((item) => item.displayName)).toEqual(['Emil', 'Anna', 'Bob', 'Cyril']);
     });
+
+    it('a prepared game takes over the vests, and the load says which one it was', async () => {
+        const { form, people, a, b, person, rows } = await setup();
+        people.put(b, person(61));
+
+        people.loadGame(a, {
+            solo: false,
+            sides: [
+                { color: 0, teamId: 21, people: [11, 12] },
+                { color: 1, teamId: 22, people: [13] },
+            ],
+            queueItem: 900,
+        });
+
+        // The other group's person is gone, the wished vest kept, each side in its colour and name.
+        expect(rows()).toEqual({ 1: 'Anna', 5: 'Bob', 2: 'Cyril' });
+        const body = form.toLoadBody('load');
+        expect(body).toMatchObject({
+            groupSelect: '1',
+            groupQueue: 900,
+            team: { 0: { name: 'Draci', team: '21' }, 1: { name: 'Sovy', team: '22' } },
+        });
+
+        form.group.value = 6;
+        expect(form.toLoadBody('load')).not.toHaveProperty('groupQueue');
+    });
+
+    it('a side without a team does not keep a team’s name on its colour', async () => {
+        const { form, people, a } = await setup();
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11] }] });
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: null, people: [15] }] });
+
+        expect(form.toLoadBody('load').team[0]).toEqual({ name: 'Red team' });
+    });
+
+    it('clearing the vests forgets the prepared game', async () => {
+        const { form, people, a } = await setup();
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11] }], queueItem: 900 });
+        await nextTick();
+        form.clearPlayer(1);
+        await nextTick();
+        form.setName(1, 'Zed');
+
+        expect(form.toLoadBody('load')).not.toHaveProperty('groupQueue');
+    });
+
+    it('a solo game switches to a solo mode and wears no colours', async () => {
+        const server = new FakeGroups([testers()]);
+        const store = useGroupStore(new GroupsApi(server.send), '');
+        const form = newForm();
+        const offer = catalog();
+        const people = useVestPeople({
+            form,
+            store,
+            vests: offer.vests.map(({ num }) => ({ num, status: 'ok' })),
+            modes: offer.modes,
+            storage: memoryStorage(),
+        });
+        const group = (await store.load(1))!;
+
+        people.loadGame(group, { solo: true, sides: [{ color: 0, teamId: null, people: [11, 15] }] });
+
+        expect(form.mode.value.type).toBe('SOLO');
+        expect(form.activeVests.value).toEqual([1, 2]);
+    });
 });

@@ -85,7 +85,8 @@ export function buildLoadBody(
         maxSkill: MaxSkill;
         /** By colour: the session group's team that is the side. */
         sideTeams?: Readonly<Record<number, number>>;
-        groupQueue?: number;
+        /** The prepared game of the group that is in the form. */
+        queueItem?: { id: number; group: number } | null;
     },
 ): LoadBody {
     const { mode } = form;
@@ -120,6 +121,7 @@ export function buildLoadBody(
         body.groupName = form.group && form.group.choice !== 'new' ? form.group.name : '';
     }
     if (extra.tableSelect !== undefined) body.tableSelect = extra.tableSelect === null ? '' : String(extra.tableSelect);
-    if (extra.groupQueue !== undefined) body.groupQueue = extra.groupQueue;
+    // Only while the game is still that group's.
+    if (extra.queueItem && form.group?.choice === extra.queueItem.group) body.groupQueue = extra.queueItem.id;
     return body;
 }

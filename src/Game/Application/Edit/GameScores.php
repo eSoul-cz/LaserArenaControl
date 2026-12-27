@@ -58,7 +58,7 @@ final readonly class GameScores
         Scoresheets::write($sheet, $game);
         $original->apply($game);
         // The mode it had gives the game as it was, whatever changes there were between
-        if ($original->mode !== null && $to->number === $original->mode) {
+        if ($original->mode !== null && $to->number === $original->mode && $to->type === $original->type) {
             $original->forget($game);
 
             return $game;

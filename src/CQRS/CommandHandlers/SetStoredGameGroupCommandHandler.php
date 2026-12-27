@@ -21,10 +21,8 @@ final readonly class SetStoredGameGroupCommandHandler implements CommandHandlerI
     public function __construct(private StoredGameEdits $edits) {
     }
 
-    /**
-     * @param SetStoredGameGroupCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof SetStoredGameGroupCommand);
         $group = null;
         try {
             $written = $this->edits->edit($command->code, static function (StoredGame $stored) use ($command, &$group): EditedGame {

@@ -42,12 +42,11 @@ final readonly class PairStoredMatchCommandHandler implements CommandHandlerInte
     }
 
     /**
-     * @param PairStoredMatchCommand $command
-     *
      * @throws RuntimeException On a conflicting pairing of teams or players, before anything is written
      * @throws EditRefused When the game is gone
      */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof PairStoredMatchCommand);
         if ($this->games->byCode($command->code) === null) {
             throw new EditRefused(EditRefusal::ImportedGameNotFound);
         }

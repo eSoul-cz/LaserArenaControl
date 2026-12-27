@@ -29,10 +29,8 @@ final readonly class SetMatchResultsCommandHandler implements CommandHandlerInte
     ) {
     }
 
-    /**
-     * @param SetMatchResultsCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof SetMatchResultsCommand);
         $match = $this->matches->read($command->match);
         $code = $match->code;
         if ($code === null || $this->games->byCode($code) === null) {

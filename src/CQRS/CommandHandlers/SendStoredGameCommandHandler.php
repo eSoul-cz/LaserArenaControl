@@ -15,10 +15,8 @@ final readonly class SendStoredGameCommandHandler implements CommandHandlerInter
     public function __construct(private StoredGameSender $sender) {
     }
 
-    /**
-     * @param SendStoredGameCommand $command
-     */
     public function handle(CommandInterface $command): bool {
+        assert($command instanceof SendStoredGameCommand);
         try {
             return $this->sender->resend($command->code);
         } catch (Throwable) {

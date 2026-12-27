@@ -36,10 +36,8 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
     ) {
     }
 
-    /**
-     * @param ChangeStoredGameModeCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof ChangeStoredGameModeCommand);
         try {
             $stored = $this->edits->edit(
                 $command->code,
@@ -75,6 +73,10 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
             throw new EditRefused(EditRefusal::TournamentNotSolo);
         }
         if ($command->nameOnly) {
+            // Set since the command that only names modes chose the game
+            if ($stored->modeNumber !== null && $stored->modeNumber !== $id) {
+                throw new EditRefused(EditRefusal::ModeAlreadySet);
+            }
             if ($to->type !== $game->type) {
                 throw new EditRefused(EditRefusal::ModeOfOtherType);
             }

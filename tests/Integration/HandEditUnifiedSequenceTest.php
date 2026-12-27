@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use Generator;
+use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -117,6 +118,17 @@ final class HandEditUnifiedSequenceTest extends TestCase
         $this->finish($other);
         $after = $this->state('game');
         self::assertSame(['SOLO', 'Hand edit group'], [$after['gameType'], $after['group']]);
+    }
+
+    #[Test]
+    public function a_stored_game_made_solo_stays_solo_when_its_team_mode_file_is_imported_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        // As the migration stores a game that looks solo: its mode is a team one
+        DB::update('games', ['game_type' => 'SOLO'], ['[id] = %i', $this->row('game')->id]);
+
+        $this->importAgain('game', self::TEAM_EVO5);
+
+        self::assertSame('SOLO', $this->state('game')['gameType']);
     }
 
     #[Test]

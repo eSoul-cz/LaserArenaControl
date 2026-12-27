@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use App\Cli\Commands\Games\AssignGameModesCommand;
+use App\CQRS\Commands\ChangeStoredGameModeCommand;
 use Generator;
 use Lsr\Core\App;
+use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -226,6 +228,20 @@ final class HandEditUnifiedModeChangeTest extends TestCase
 
         self::assertSame('csgo', $this->row('game')->mode_code);
         self::assertSame(9105, (int) DB::select('game_legacy_modes', '[mode_id]')->where('[game_id] = %i', $game)->fetchSingle(false));
+    }
+
+    #[Test]
+    public function naming_the_modes_leaves_a_game_given_a_mode_meanwhile(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $before = $this->row('game')->meta;
+
+        $response = App::getServiceByType(CommandBus::class)?->dispatch(
+            new ChangeStoredGameModeCommand($this->world()->code('game'), self::TMA, nameOnly: true),
+        );
+
+        self::assertSame(['reason' => 'mode_already_set'], $response?->values);
+        self::assertSame($before, $this->row('game')->meta);
+        self::assertSame(1, (int) DB::select('game_legacy_modes', '[mode_id]')->where('[game_id] = %i', $this->row('game')->id)->fetchSingle(false));
     }
 
     #[Test]

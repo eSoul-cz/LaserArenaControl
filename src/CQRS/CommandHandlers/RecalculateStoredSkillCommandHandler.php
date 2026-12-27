@@ -27,10 +27,8 @@ final readonly class RecalculateStoredSkillCommandHandler implements CommandHand
     ) {
     }
 
-    /**
-     * @param RecalculateStoredSkillCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof RecalculateStoredSkillCommand);
         try {
             $written = $this->edits->edit(
                 $command->code,

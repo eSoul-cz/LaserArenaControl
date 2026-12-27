@@ -117,6 +117,17 @@ final class HandEditUnifiedLaserLigaTest extends TestCase
         }
 
         $this->finish($other);
+
+        // The same write once nothing holds the games
+        self::assertNull($this->accountOf((int) $player->id));
+        new DibiLigaState($db, $cache, new GameWriteLock($db, 1))->setAccount($stored->game, (int) $player->id, 1);
+        self::assertSame(1, $this->accountOf((int) $player->id));
         self::assertTrue($refused, 'The account was written while another write held the games');
+    }
+
+    private function accountOf(int $player): ?int {
+        $user = DB::select('game_players', '[user_id]')->where('[id] = %i', $player)->fetchSingle(false);
+
+        return $user === null ? null : (int) $user;
     }
 }

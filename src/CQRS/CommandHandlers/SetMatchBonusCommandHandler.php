@@ -25,10 +25,8 @@ final readonly class SetMatchBonusCommandHandler implements CommandHandlerInterf
     ) {
     }
 
-    /**
-     * @param SetMatchBonusCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof SetMatchBonusCommand);
         try {
             $this->edits->edit(
                 // Which game the match has, once nothing else pairs it

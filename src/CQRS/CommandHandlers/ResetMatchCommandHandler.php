@@ -32,10 +32,8 @@ final readonly class ResetMatchCommandHandler implements CommandHandlerInterface
     ) {
     }
 
-    /**
-     * @param ResetMatchCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof ResetMatchCommand);
         /** @var TournamentGame|null $match */
         $match = null;
         $played = true;

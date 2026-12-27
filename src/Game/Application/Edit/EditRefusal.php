@@ -17,6 +17,7 @@ enum EditRefusal: string
     case ModeNotFound = 'mode_not_found';
     case ModeOfOtherSystem = 'mode_of_other_system';
     case ModeOfOtherType = 'mode_of_other_type';
+    case ModeAlreadySet = 'mode_already_set';
     case TournamentNotSolo = 'tournament_not_solo';
     case NoTeams = 'no_teams';
     case NoScoring = 'no_scoring';
@@ -55,6 +56,7 @@ enum EditRefusal: string
                 self::ModeNotFound           => lang('Herní mód nebyl nalezen', domain: 'results'),
                 self::ModeOfOtherSystem      => lang('Herní mód nepodporuje systém hry (%s)', domain: 'results'),
                 self::ModeOfOtherType        => lang('Herní mód není stejného typu jako hra', domain: 'results'),
+                self::ModeAlreadySet         => lang('Hra už herní mód má', domain: 'results'),
                 self::TournamentNotSolo      => lang('Turnajový zápas se hraje v týmech, hru nelze změnit na sólo', domain: 'results'),
                 self::NoTeams                => lang('Hra se hrála bez týmů, nelze ji změnit na týmový mód', domain: 'results'),
                 self::NoScoring              => lang('Skóre nelze spočítat: u hry chybí bodování', domain: 'results'),

@@ -22,10 +22,8 @@ final readonly class RecalculateStoredScoresCommandHandler implements CommandHan
     ) {
     }
 
-    /**
-     * @param RecalculateStoredScoresCommand $command
-     */
     public function handle(CommandInterface $command): GameEditResponse {
+        assert($command instanceof RecalculateStoredScoresCommand);
         try {
             $stored = $this->edits->edit($command->code, function (StoredGame $stored): EditedGame {
                 $this->scores->recalculate($stored->game);

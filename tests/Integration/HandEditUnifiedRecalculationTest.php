@@ -50,7 +50,9 @@ final class HandEditUnifiedRecalculationTest extends TestCase
         // The console ranks a survival before the bonus of the mode: those places alone are set anew
         if ($fixture === self::SURVIVAL_EVO5) {
             self::assertPlacesFollowScores($after);
-            unset($imported['players'], $after['players']);
+            foreach (array_keys($imported['players']) as $vest) {
+                unset($imported['players'][$vest]['position'], $after['players'][$vest]['position']);
+            }
         }
         self::assertSame(array_replace($imported, ['sync' => false]), $after);
         self::assertSame(0, $this->cachedPrints());

@@ -24,6 +24,8 @@ use Lsr\Caching\Cache;
 use Lsr\Db\DB;
 use Lsr\Lg\Results\AbstractResultsParser;
 use Nette\Caching\Cache as NetteCache;
+use PHPUnit\Framework\Attributes\AfterClass;
+use PHPUnit\Framework\Attributes\BeforeClass;
 use Redis;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -47,6 +49,21 @@ trait CutoverScenario
     private const string PLAYED = 'evo5-0504010-0030_archive-1-team-deathmach.game';
 
     private string $dir = '';
+
+    /** The move is tested on the tables of an old installation, which is what it runs on */
+    #[BeforeClass]
+    public static function oldGameTables(): void {
+        if (str_ends_with((string) DB::query('SELECT DATABASE()')->fetchSingle(), '_test')) {
+            OldSchema::create();
+        }
+    }
+
+    #[AfterClass]
+    public static function newGameTables(): void {
+        if (str_ends_with((string) DB::query('SELECT DATABASE()')->fetchSingle(), '_test')) {
+            OldSchema::restore();
+        }
+    }
 
     protected function setUp(): void {
         $this->requireDisposableDatabase();

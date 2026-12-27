@@ -66,6 +66,8 @@ final class CutoverRehearsalTest extends TestCase
 
             self::assertSame(2, $cutover->getStatusCode(), $cutover->getDisplay());
             self::assertStringContainsString('result_file_imports.retry_at', $cutover->getDisplay());
+            // Loading the copy again would not add them: the advice leads to the old version and to the reason
+            self::assertStringContainsString('logs/db-', $cutover->getDisplay());
             self::assertNull(new CutoverState(DB::getConnection())->record());
         } finally {
             $this->addImportColumns();

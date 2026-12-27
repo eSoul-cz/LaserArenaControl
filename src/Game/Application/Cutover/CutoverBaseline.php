@@ -29,6 +29,11 @@ final readonly class CutoverBaseline
     public const string GAMES = 'games';
     /** The games of the legacy tables, which the old version writes while the switch is off */
     public const string OLD_GAMES = 'old_games';
+    /**
+     * The legacy mode numbers of the games, kept apart from {@see self::GAMES}: a number goes away with its mode by a
+     * foreign key, which is no edit, while another number, or one for a game that had none, is one
+     */
+    private const string MODE_NUMBERS = 'mode_numbers';
     /** `page_info` key of a database whose copy was taken; a dump loaded over it takes the key with it */
     private const string COPY = 'unified_copy';
     /** `page_info` key of a database the new version used before anything remembered its copy */
@@ -98,8 +103,8 @@ final readonly class CutoverBaseline
     /**
      * The tables of a game of the unified schema: the columns staff can change (compared per game), and the others,
      * which the old version has from the result files or the SQL file of the way back, which only say where a row
-     * belongs, or which a foreign key empties when what they point to is deleted (music, mode number, table, account):
-     * a deletion on both sides is no edit of the game. Of `meta` only the results typed for a tournament match are
+     * belongs, or which a foreign key empties when what they point to is deleted (music, table, account): a deletion on
+     * both sides is no edit of the game. The mode number is compared apart ({@see self::MODE_NUMBERS}). Of `meta` only the results typed for a tournament match are
      * compared.
      */
     public const array GAME_COLUMNS = [
@@ -122,7 +127,7 @@ final readonly class CutoverBaseline
             'compared' => ['name', 'score', 'bonus', 'position'],
             'other'    => ['id', 'game_id', 'tournament_team_id', 'color'],
         ],
-        'game_legacy_modes' => ['compared' => [], 'other' => ['game_id', 'mode_id']],
+        'game_legacy_modes' => ['compared' => ['mode_id'], 'other' => ['game_id']],
         'table_games'       => ['compared' => [], 'other' => ['code', 'id_table']],
     ];
 
@@ -286,7 +291,7 @@ final readonly class CutoverBaseline
         if ($this->copied() || ! $this->hasLegacyGames()) {
             return;
         }
-        $this->db->query('DELETE FROM %n WHERE [source] <> %s', self::TABLE, self::GAMES);
+        $this->db->query('DELETE FROM %n WHERE [source] NOT IN %in', self::TABLE, [self::GAMES, self::MODE_NUMBERS]);
         $columns = $this->columns();
         $this->fillSources(self::TABLE, $columns);
         $this->fillOldGames(self::TABLE);
@@ -301,7 +306,7 @@ final readonly class CutoverBaseline
     public function capture(): void {
         $columns = $this->columns();
         if ($this->copied()) {
-            $this->db->query('DELETE FROM %n WHERE [source] = %s', self::TABLE, self::GAMES);
+            $this->db->query('DELETE FROM %n WHERE [source] IN %in', self::TABLE, [self::GAMES, self::MODE_NUMBERS]);
         } else {
             $this->db->query('DELETE FROM %n', self::TABLE);
             $this->fillSources(self::TABLE, $columns);
@@ -383,7 +388,10 @@ final readonly class CutoverBaseline
      * @throws Exception
      */
     public function editedGames(): array {
-        $changes = $this->compare(fn (string $target) => $this->fillGames($target), "`source` = '" . self::GAMES . "'")[self::GAMES] ?? null;
+        $changes = $this->compare(
+            fn (string $target) => $this->fillGames($target),
+            "`source` IN ('" . self::GAMES . "', '" . self::MODE_NUMBERS . "')",
+        )[self::GAMES] ?? null;
 
         return $changes === null ? [] : [...$changes['changed'], ...$changes['deleted']];
     }
@@ -420,10 +428,33 @@ final readonly class CutoverBaseline
                 }
             }
 
-            return $changes;
+            return self::withModeNumbers($changes);
         } finally {
             $this->db->query('DROP TEMPORARY TABLE [cutover_now]');
         }
+    }
+
+    /**
+     * A changed number, or one given to a game that was verified without any, is a change of that game.
+     *
+     * @param array<string, array{new: list<string>, changed: list<string>, deleted: list<string>}> $changes
+     *
+     * @return array<string, array{new: list<string>, changed: list<string>, deleted: list<string>}>
+     */
+    private static function withModeNumbers(array $changes): array {
+        $numbers = $changes[self::MODE_NUMBERS] ?? null;
+        unset($changes[self::MODE_NUMBERS]);
+        if ($numbers === null) {
+            return $changes;
+        }
+        $games = $changes[self::GAMES] ?? ['new' => [], 'changed' => [], 'deleted' => []];
+        $edited = [...$numbers['changed'], ...array_diff($numbers['new'], $games['new'])];
+        if ($edited !== []) {
+            $games['changed'] = array_values(array_unique([...$games['changed'], ...$edited]));
+            $changes[self::GAMES] = $games;
+        }
+
+        return $changes;
     }
 
     /**
@@ -535,6 +566,12 @@ final readonly class CutoverBaseline
              ) [tm] ON [tm.game_id] = [g.id]",
             $target,
             self::GAMES,
+        );
+        $this->db->query(
+            'INSERT INTO %n ([source], [row_key], [label], [hash])
+             SELECT %s, [g.id], [g.code], MD5([m.mode_id]) FROM [games] [g] JOIN [game_legacy_modes] [m] ON [m.game_id] = [g.id]',
+            $target,
+            self::MODE_NUMBERS,
         );
     }
 

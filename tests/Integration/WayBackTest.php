@@ -206,6 +206,20 @@ final class WayBackTest extends TestCase
         self::assertFalse(new CutoverState(DB::getConnection())->verified());
     }
 
+    /** With the switch off the application reads this database: what is in it beside the games is not lost. */
+    #[Test]
+    public function going_back_by_the_switch_does_not_say_that_nothing_was_entered(): void {
+        $this->moveAndSwitchOn();
+        $this->insert('game_groups', ['id_group' => 901, 'name' => 'Entered after the move', 'created_at' => new DateTimeImmutable()]);
+        $this->restart(false);
+
+        // In Czech, the language the texts are written in: it does not wait for the translations
+        $output = $this->switchBack(['--lang' => 'cs'])->getDisplay();
+
+        self::assertStringNotContainsString('Od převodu nikdo nic nezadal', $output);
+        self::assertStringContainsString('zůstává v této databázi', $output);
+    }
+
     /**
      * On, off again by the way back, play, on again: LaserLiga keeps what it got from the new version, no game is lost
      * or gets another code, and the games can be moved again.
@@ -481,7 +495,8 @@ final class WayBackTest extends TestCase
         DB::insert($table, $row);
     }
 
-    private function switchBack(): CommandTester {
+    /** @param array<string, mixed> $options */
+    private function switchBack(array $options = []): CommandTester {
         $application = new Application();
         foreach ([WayBackCommand::class, ImportGameCommand::class] as $class) {
             $command = App::getContainer()->createInstance($class);
@@ -489,7 +504,7 @@ final class WayBackTest extends TestCase
             $application->addCommand($command);
         }
         $tester = new CommandTester($application->find('games:way-back'));
-        $tester->execute(['--switch-off' => true, '--output' => $this->wayBackFile(), '--lang' => 'en']);
+        $tester->execute($options + ['--switch-off' => true, '--output' => $this->wayBackFile(), '--lang' => 'en']);
 
         return $tester;
     }

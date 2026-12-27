@@ -35,6 +35,10 @@ use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Lock\Exception\LockConflictedException;
+use Symfony\Component\Lock\Key;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\PersistingStoreInterface;
 use Tests\Support\CutoverScenario;
 
 /**
@@ -176,6 +180,70 @@ final class CutoverStateTest extends TestCase
         self::assertFalse(new CutoverState(DB::getConnection())->verified());
     }
 
+    /** The short lock of the scan can run out in a long step: a scan of the running application may have taken it. */
+    #[Test]
+    public function a_move_that_loses_the_lock_of_the_scan_stops_unverified(): void {
+        $locks = new LockFactory(new class implements PersistingStoreInterface {
+            private int $saved = 0;
+
+            public function save(Key $key): void {
+                if (++$this->saved > 1) {
+                    throw new LockConflictedException();
+                }
+            }
+
+            public function delete(Key $key): void {
+            }
+
+            public function exists(Key $key): bool {
+                return false;
+            }
+
+            public function putOffExpiration(Key $key, float $ttl): void {
+            }
+        });
+        $command = App::getContainer()->createInstance(CutoverCommand::class, ['locks' => $locks]);
+        assert($command instanceof CutoverCommand);
+        $tester = new CommandTester($command);
+
+        $exit = $tester->execute(
+            ['--mode-mapping' => $this->dir . '/modes.json', '--accept-unmapped' => true, '--without-result-files' => true, '--lang' => 'en'],
+        );
+
+        self::assertSame(2, $exit, $tester->getDisplay());
+        self::assertNull(new CutoverState(DB::getConnection())->record());
+    }
+
+    /** @return iterable<string, array{bool, string, int}> Whether the old game had a number, what is done to it, the exit */
+    public static function numberChanges(): iterable {
+        yield 'another number chosen' => [true, 'UPDATE [game_legacy_modes] SET [mode_id] = %i WHERE [game_id] = %i', 2];
+        yield 'a number given to a game without one' => [false, 'INSERT INTO [game_legacy_modes] ([mode_id], [game_id]) VALUES (%i, %i)', 2];
+        // What the foreign key does when the mode is deleted
+        yield 'the number gone with its mode' => [true, 'DELETE FROM [game_legacy_modes] WHERE %i > 0 AND [game_id] = %i', 0];
+    }
+
+    #[Test]
+    #[DataProvider('numberChanges')]
+    public function a_repeated_move_keeps_a_mode_number_the_staff_chose(bool $numbered, string $change, int $expected): void {
+        [$first, $second] = DB::query('SELECT [id_mode] FROM [game_modes] ORDER BY [id_mode] LIMIT 2')->fetchPairs();
+        DB::query('UPDATE [evo5_games] SET [id_mode] = %in', $numbered ? [$first] : [null]);
+        self::assertSame(Command::SUCCESS, $this->cutover()->getStatusCode());
+        $this->restart(true);
+        $game = DB::query('SELECT [id] FROM [games] WHERE [system] = %s', 'evo5')->fetchSingle(false);
+        DB::query($change, (int) $second, (int) $game);
+        $number = DB::query('SELECT [mode_id] FROM [game_legacy_modes] WHERE [game_id] = %i', $game)->fetchSingle(false);
+        $this->restart(false);
+        DB::query('UPDATE [evo5_players] SET [score] = 111');
+        $this->restart(true);
+
+        $again = $this->cutover();
+
+        self::assertSame($expected, $again->getStatusCode(), $again->getDisplay());
+        if ($expected !== Command::SUCCESS) {
+            self::assertSame($number, DB::query('SELECT [mode_id] FROM [game_legacy_modes] WHERE [game_id] = %i', $game)->fetchSingle(false));
+        }
+    }
+
     /** @return iterable<string, array{string}> */
     public static function changedInputs(): iterable {
         yield 'mode mapping' => ['mapping'];
@@ -227,18 +295,23 @@ final class CutoverStateTest extends TestCase
     }
 
     /**
-     * MariaDB's CHECKSUM TABLE takes in whatever a virtual column left behind in the table's buffer: reading a row
-     * changed it, and the move said that somebody had written into the old tables.
+     * The checksum is of what is stored: MariaDB's CHECKSUM TABLE takes in whatever a virtual column left in the
+     * table's buffer, so that reading a row changed it, and the move said somebody had written into the old tables.
+     * A new installation has such a column (`kd` of the players), an old one does not.
      */
     #[Test]
-    public function reading_the_old_tables_does_not_change_their_checksum(): void {
+    public function a_virtual_column_is_no_part_of_the_checksum_of_the_old_tables(): void {
         $state = new CutoverState(DB::getConnection());
         $before = $state->content();
+        $native = DB::getConnection()->connection;
+        $native->nativeQuery('ALTER TABLE evo6_players ADD `kd` decimal(11,4) GENERATED ALWAYS AS (`hits` / `deaths`) VIRTUAL');
+        try {
+            DB::query('SELECT [id_player], [kd] FROM [evo6_players] FOR UPDATE')->fetchAll();
 
-        // The server opens the tables afresh, with nothing left over in their buffers
-        DB::getConnection()->connection->nativeQuery('FLUSH TABLES');
-
-        self::assertSame($before, $state->content());
+            self::assertSame($before, $state->content());
+        } finally {
+            $native->nativeQuery('ALTER TABLE evo6_players DROP COLUMN `kd`');
+        }
     }
 
     #[Test]

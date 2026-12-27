@@ -40,6 +40,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\LockFactory;
 use Throwable;
 
@@ -148,6 +149,17 @@ class CutoverCommand extends Command implements SignalableCommandInterface
 
         // Never held longer than its short lifetime: a killed run must not stop the imports for an hour
         $scan = $this->locks->createLock(ResultsImportJob::LOCK, MigrationLock::TTL);
+        $scanRuns = static fn (): string => lang(
+            'Aplikace právě prochází výsledkové soubory. Zastavte ji (kromě databáze a Redisu) a zkuste to znovu.',
+            context: 'cutover',
+        );
+        // Acquiring a lock already held renews it, also one that ran out while the installer worked. Where a scan of the
+        // application has taken it meanwhile, the move may not go on beside it
+        $refreshScan = static function () use ($scan): void {
+            if ( ! $scan->acquire()) {
+                throw new LockConflictedException('The lock of the results scan is taken.');
+            }
+        };
         try {
             if ($this->alreadyVerified()) {
                 return self::SUCCESS;
@@ -184,12 +196,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 return $this->refuse();
             }
             if ( ! $scan->acquire()) {
-                $this->report->fail(
-                    static fn (): string => lang(
-                        'Aplikace právě prochází výsledkové soubory. Zastavte ji (kromě databáze a Redisu) a zkuste to znovu.',
-                        context: 'cutover',
-                    ),
-                );
+                $this->report->fail($scanRuns);
                 return $this->refuse();
             }
 
@@ -201,8 +208,10 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 $this->state->moving();
             }
 
-            // Acquiring a lock already held renews it, also one that ran out while the installer worked
-            return $this->cutover($input, $mapping, $deathOwnFile, $scan->acquire(...));
+            return $this->cutover($input, $mapping, $deathOwnFile, $refreshScan);
+        } catch (LockConflictedException) {
+            $this->report->fail($scanRuns);
+            return $this->refuse();
         } catch (MigrationStopped) {
             $this->report->fail(
                 static fn (): string => lang('Zastaveno. Spusťte znovu, převod bude pokračovat.', context: 'cutover'),
@@ -240,7 +249,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     }
 
     /**
-     * @param Closure(): bool $refreshScan
+     * @param Closure(): void $refreshScan Throws when the lock of the results scan is lost
      *
      * @throws Throwable
      */
@@ -272,7 +281,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         if ($missing !== []) {
             $this->report->fail(
                 static fn (): string => sprintf(
-                    lang('V databázi chybí sloupce, které nová verze potřebuje: %s. Vyprázdněte databázi nové verze, vymažte Redis a nahrajte kopii znovu.', context: 'cutover'),
+                    lang('V databázi chybí sloupce, které nová verze potřebuje: %s. Instalace je nepřidala a opakované spuštění je nepřidá; proč, stojí v logs/db-*.log. Vraťte se zatím ke staré verzi (v její databázi se nic nezměnilo) a pošlete tento výpis s logem vývojářům.', context: 'cutover'),
                     implode(', ', $missing),
                 ),
             );

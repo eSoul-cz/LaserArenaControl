@@ -198,7 +198,8 @@ such a database, or one without legacy games. With the switch off the old code w
 installer of a start with it off takes their checksum and the next one with it on compares: a changed database is not
 verified until the cutover ran again. A repeated cutover moves what differs, and refuses when games were edited in the
 new tables since the verification. Games played with the switch on that `games:way-back --switch-off` wrote into the old
-tables stay as the new tables have them. Columns a foreign key empties are no part of what counts as edited.
+tables stay as the new tables have them. Columns a foreign key empties are no part of what counts as edited; a mode number chosen by hand is, one gone with its
+deleted mode is not.
 
 No arena switches back and forth on one database: the old version runs on the old database again. `games:way-back`
 writes a SQL file for it (the games it does not have, with their codes, and the games LaserLiga got, marked as sent) and

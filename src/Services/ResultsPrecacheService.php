@@ -45,7 +45,11 @@ readonly class ResultsPrecacheService
             return $this->queueGamePrecache(...$codes);
         } catch (Throwable $e) {
             // Only a warm-up: a game is stored whether or not the queue runs, also by a command without RoadRunner
-            Telemetry::logger(LOG_DIR, 'precache')->warning('Games were not queued for precaching.', ['exception' => $e]);
+            try {
+                Telemetry::logger(LOG_DIR, 'precache')->warning('Games were not queued for precaching.', ['exception' => $e]);
+            } catch (Throwable) {
+                // Nor may a log that cannot be written fail the save
+            }
             return false;
         }
     }

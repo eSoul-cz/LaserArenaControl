@@ -606,7 +606,12 @@ class WayBackCommand extends Command
             }
         }
         if ($nothing) {
-            $report->ok(static fn (): string => lang('Od převodu nikdo nic nezadal ani neupravil.', context: 'cutover'));
+            // On the same database what was entered beside the games is not listed, so it may not be said that nothing was
+            $report->ok(
+                $here
+                    ? static fn (): string => lang('Hry od převodu nikdo neupravil. Ostatní, co se od převodu zadalo, zůstává v této databázi a aplikace to má dál.', context: 'cutover')
+                    : static fn (): string => lang('Od převodu nikdo nic nezadal ani neupravil.', context: 'cutover'),
+            );
         }
         $lost = $here ? [] : $this->baseline->lost();
         if ($lost !== []) {

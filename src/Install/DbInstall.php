@@ -65,8 +65,12 @@ class DbInstall implements InstallInterface
     protected static array $classTables = [];
 
     /**
-     * Columns the table definitions have and the database lacks. A database can record a modification as applied without
-     * it: then no later installation adds it.
+     * Columns the installation promises the database and the database lacks: every column of a table it does not have,
+     * and the columns the modifications add. A database can record a modification as applied without its column: then no
+     * later installation adds it.
+     *
+     * A column that only the definition of a table has is no part of it: a database made before it never got it (the
+     * players' generated `kd`), so nothing may read it.
      *
      * @return list<string> `table.column`
      * @throws Exception
@@ -93,7 +97,11 @@ class DbInstall implements InstallInterface
             }
             // A column of a definition starts its line with its quoted name
             preg_match_all('/^\s*`(\w+)`\s/m', $info->definition, $defined);
-            foreach ($defined[1] as $column) {
+            $expected = $defined[1];
+            if (isset($columns[strtolower($tableName)])) {
+                $expected = array_intersect($expected, self::addedColumns($info->modifications));
+            }
+            foreach ($expected as $column) {
                 if ( ! isset($columns[strtolower($tableName)][strtolower($column)])) {
                     $missing[] = $tableName . '.' . $column;
                 }
@@ -101,6 +109,21 @@ class DbInstall implements InstallInterface
         }
 
         return $missing;
+    }
+
+    /**
+     * @param array<string, string[]> $modifications Statements by version
+     *
+     * @return list<string> Columns they add or rename to
+     */
+    private static function addedColumns(array $modifications): array {
+        preg_match_all(
+            '/\\b(?:ADD(?:\\s+COLUMN)?(?:\\s+IF\\s+NOT\\s+EXISTS)?|CHANGE(?:\\s+COLUMN)?\\s+`\\w+`|RENAME\\s+COLUMN\\s+`\\w+`\\s+TO)\\s+`(\\w+)`/i',
+            implode(' ', array_merge(...array_values($modifications))),
+            $added,
+        );
+
+        return $added[1];
     }
 
     /**

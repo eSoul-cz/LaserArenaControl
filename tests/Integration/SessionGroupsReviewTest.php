@@ -549,6 +549,64 @@ final class SessionGroupsReviewTest extends TestCase
         self::assertSame(array_fill(0, 8, 1), array_column($after['persons'], 'prepaid'));
     }
 
+    #[Test]
+    public function payments_saved_through_the_old_endpoint_reach_the_session_group(): void {
+        $group = $this->oldGroup(['Ela' => new PlayerPayInfoDto('Ela', 3, 1)]);
+        $codes = [];
+        foreach ([3, 2, 1] as $days) {
+            $codes[] = SessionGroupWorld::game(
+                $group,
+                [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Ela'], 'ids' => []]],
+                new DateTimeImmutable('-' . $days . ' days'),
+            );
+        }
+        self::assertSame([$codes[0]], array_column($this->ok('GET', '/groups/' . $group)['payments'], 'code'));
+        $save = function (array $paid) use ($group): void {
+            ModelRepository::clearInstances();
+            $payment = [];
+            foreach ($paid as $name => $games) {
+                $payment[$name] = ['playerName' => $name, 'gamesPlayed' => 3, 'gamesPaid' => $games];
+            }
+            $this->ok('POST', '/gameGroups/' . $group, ['meta' => ['payment' => $payment]]);
+        };
+
+        $save(['Ela' => 3, 'Host' => 1]);
+        $save(['Ela' => 3, 'Host' => 1]);
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $people = array_column($detail['persons'], 'id', 'name');
+        self::assertSame(
+            [...array_map(static fn (string $code) => [$people['Ela'], $code], $codes), [$people['Host'], null]],
+            array_map(static fn (array $payment) => [$payment['personId'], $payment['code']], $detail['payments']),
+        );
+
+        $save(['Ela' => 2, 'Host' => 0]);
+
+        self::assertSame(
+            [$codes[0], $codes[1]],
+            array_column($this->ok('GET', '/groups/' . $group)['payments'], 'code'),
+        );
+    }
+
+    #[Test]
+    public function payments_sent_with_bringing_a_group_back_are_counted(): void {
+        $group = $this->oldGroup([]);
+        SessionGroupWorld::game(
+            $group,
+            [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Ela'], 'ids' => []]],
+            new DateTimeImmutable('-3 days'),
+        );
+        DB::update(GameGroup::TABLE, ['active' => 0], ['[id_group] = %i', $group]);
+        ModelRepository::clearInstances();
+
+        $this->ok('POST', '/gameGroups/' . $group, [
+            'active' => 1,
+            'meta'   => ['payment' => ['Ela' => ['playerName' => 'Ela', 'gamesPlayed' => 1, 'gamesPaid' => 1]]],
+        ]);
+
+        self::assertCount(1, $this->ok('GET', '/groups/' . $group)['payments']);
+    }
+
     /**
      * @param array<string,PlayerPayInfoDto> $payments
      *

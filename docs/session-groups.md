@@ -1,11 +1,8 @@
 # Session groups
 
-The groups of the new game page with people and teams, and the server side of paying. One switch turns them on:
+The groups of the new game page with people, teams, paying and prepared games. One switch turns them on:
 `LAC_SESSION_GROUPS`, off by default, and only with `LAC_UNIFIED_GAMES` on. With it off nothing changes: no route, query
 or screen; the installer creates the new tables empty.
-
-**Do not turn it on at an arena yet.** A payment saved through the old group endpoint (`POST /gameGroups/{id}`) reaches
-the old group only, not the payments of its session group. This note goes with the change that gives both one source.
 
 ## Turning them on
 
@@ -25,11 +22,17 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
   is left alone, and so is every group while the state of a console cannot be read. This replaces the daily clean-up of
   old groups and runs every hour.
 - A game loaded or running can become a group: its result is linked to the group's people when it is imported.
+- At each load of a group LAC records who was put on which vest (never in the console's file). The import links the
+  results by the vests; a name typed without a person joins the group. Another import of the file and hand edits keep the
+  links. A game with people of two groups shows in both, each counts its own people.
 - Which games are paid is worked out from the payments: a game paid ahead pays the person's oldest unpaid game.
+- The session group keeps the payments. A payment saved through the old group endpoint (`POST /gameGroups/{id}`) is
+  copied to it: what it adds to the paid games of a name, or takes off.
 
 ## Code
 
 `src/Groups`: `Domain` (rules without the framework), `Application`, `Infrastructure`, `Http`; routes
-`routes/sessionGroups.php`, tables `config/migrations/sessionGroups.neon`.
+`routes/sessionGroups.php`, tables `config/migrations/sessionGroups.neon`. The load request names the person of a vest
+(`player[<vest>][person]`), the team of a side (`team[<colour>][team]`) and the prepared game it came from (`groupQueue`).
 
 `php tests/bin/session-groups-demo.php` (with both switches on) makes a school and a birthday to try the drawer with.

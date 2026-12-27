@@ -100,6 +100,13 @@ final readonly class GroupRepository
         );
     }
 
+    /** @return Row|null The row of `game_groups`, as it is stored now; locked until the end of the transaction */
+    public function legacyRow(int $groupId): ?Row {
+        $row = $this->db->query('SELECT * FROM [game_groups] WHERE [id_group] = %i FOR UPDATE', $groupId)->fetch();
+
+        return $row instanceof Row ? $row : null;
+    }
+
     /**
      * Waits for other writes of the group; every write of a group takes this first. The row of `game_groups`, then the
      * state: the order in which the old endpoint and the taking over lock them, so that two writes cannot block each

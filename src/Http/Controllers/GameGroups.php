@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Groups\Application\GroupChanges;
 use App\Groups\Application\GroupError;
+use App\Groups\Application\Paying;
 use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Infrastructure\GroupMirror;
 use App\Models\GameGroup;
@@ -28,6 +29,7 @@ class GameGroups extends Controller
         private readonly SessionGroupsSwitch $sessionGroups,
         private readonly GroupMirror         $mirror,
         private readonly GroupChanges        $groupChanges,
+        private readonly Paying              $paying,
     ) {
     }
 
@@ -136,12 +138,19 @@ class GameGroups extends Controller
             // other stored, not over what its request read before.
             $row = DB::query('SELECT * FROM %n WHERE [id_group] = %i FOR UPDATE', GameGroup::TABLE, $group->id)->fetch();
             ModelRepository::clearInstances(GameGroup::class);
-            $response = $row instanceof Row
-                ? $this->change(GameGroup::get((int) $group->id, $row), $request)
-                : $this->respond(['error' => 'Group not found'], 404);
-            // A session group keeps the same name and state as this one
-            if ($this->sessionGroups->enabled && $response->getStatusCode() === 200) {
+            $stored = $row instanceof Row ? GameGroup::get((int) $group->id, $row) : null;
+            $paidBefore = $stored?->getMeta()['payment'] ?? [];
+            $response = $stored === null
+                ? $this->respond(['error' => 'Group not found'], 404)
+                : $this->change($stored, $request);
+            // A session group keeps the same name, state and payments as this one
+            if ($this->sessionGroups->enabled && $stored !== null && $response->getStatusCode() === 200) {
                 $revision = $this->mirror->follow((int) $group->id);
+                /** @var null|array{payment?:mixed}|string $meta */
+                $meta = $request->getPost('meta');
+                if ($revision !== null && is_array($meta) && is_array($meta['payment'] ?? null)) {
+                    $this->paying->legacy((int) $group->id, $paidBefore, $stored->getMeta()['payment'] ?? []);
+                }
             }
             $connection->commit();
         } catch (Throwable $e) {

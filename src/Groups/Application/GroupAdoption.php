@@ -108,9 +108,10 @@ final readonly class GroupAdoption
      * @return list<array<string,mixed>> The paid games the old drawer counted
      */
     private function payments(int $groupId): array {
+        // From the row, not from the model cache: the old endpoint may have saved them a moment ago
         ModelRepository::clearInstances(GameGroup::class);
         $payments = [];
-        foreach (GameGroup::get($groupId)->getMeta()['payment'] ?? [] as $payment) {
+        foreach (GameGroup::get($groupId, $this->repository->legacyRow($groupId))->getMeta()['payment'] ?? [] as $payment) {
             $payments[] = $payment instanceof PlayerPayInfoDto ? $payment->jsonSerialize() : (array) $payment;
         }
 

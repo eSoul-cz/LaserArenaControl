@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Groups\Domain\NameKey;
+use App\Groups\Domain\Owed;
 use App\Groups\Domain\PaymentAccount;
 use App\Groups\Domain\PaymentCell;
 use App\Groups\Domain\PaymentChange;
 use App\Groups\Domain\PaymentRow;
 use App\Groups\Domain\Payments;
 use App\Groups\Infrastructure\GroupRepository;
+use App\Groups\Infrastructure\MemberRow;
+use App\Models\Group\PlayerPayInfoDto;
 use InvalidArgumentException;
 use JsonException;
 
@@ -50,6 +54,74 @@ final readonly class Paying
     /** So many games for everybody */
     public function everybody(int $groupId, int $games): string {
         return $this->apply($groupId, static fn (array $accounts) => Payments::everybody($accounts, $games));
+    }
+
+    /**
+     * The old group endpoint saved the payments of a group that is a session group too: what it added to the paid games of
+     * a name, or took off, is added to or taken off the person of that name. The session group keeps the payments; nothing
+     * goes the other way. Inside the caller's transaction, with the group locked.
+     *
+     * @param array<array-key,mixed> $before `meta.payment` as it was
+     * @param array<array-key,mixed> $after  As it is saved now
+     */
+    public function legacy(int $groupId, array $before, array $after): void {
+        $names = [];
+        $paid = [];
+        foreach ([[-1, $before], [1, $after]] as [$sign, $payments]) {
+            foreach ($payments as $payment) {
+                $payment = $payment instanceof PlayerPayInfoDto ? $payment->jsonSerialize() : (array) $payment;
+                $name = trim((string) ($payment['playerName'] ?? ''));
+                $key = NameKey::of($name);
+                if ($key === '') {
+                    continue;
+                }
+                $names[$key] = $name;
+                $paid[$key] = ($paid[$key] ?? 0) + $sign * max(0, (int) ($payment['gamesPaid'] ?? 0));
+            }
+        }
+
+        $members = $this->repository->members([$groupId]);
+        $games = [];
+        foreach (array_filter($paid) as $key => $count) {
+            $key = (string) $key;
+            $member = array_find($members, static fn (MemberRow $member) => NameKey::of($member->displayName()) === $key)
+                ?? array_find($members, static fn (MemberRow $member) => NameKey::of($member->name) === $key);
+            // Somebody who paid and is not in the group yet joins it, as when the group was taken over
+            if ($member === null && $count < 0) {
+                continue;
+            }
+            $id = $member->id
+                ?? $this->repository->insertMember($groupId, mb_substr($names[$key], 0, 50), null, source: 'derived');
+            $games[$id] = ($games[$id] ?? 0) + $count;
+        }
+        if ($games === []) {
+            return;
+        }
+
+        $accounts = $this->accounts($groupId);
+        $add = $remove = [];
+        foreach ($games as $id => $count) {
+            $account = $accounts[$id];
+            if ($count > 0) {
+                $codes = array_slice(Owed::of($account)->owed, 0, $count);
+                foreach ([...$codes, ...array_fill(0, $count - count($codes), null)] as $code) {
+                    $add[] = new PaymentRow($id, $code);
+                }
+                continue;
+            }
+            // Taken off: what was paid ahead first, then the latest games
+            $order = array_flip($account->finished);
+            $rows = $account->payments;
+            usort(
+                $rows,
+                static fn (?string $a, ?string $b) => ($b === null ? PHP_INT_MAX : $order[$b] ?? PHP_INT_MAX - 1)
+                    <=> ($a === null ? PHP_INT_MAX : $order[$a] ?? PHP_INT_MAX - 1),
+            );
+            foreach (array_slice($rows, 0, -$count) as $code) {
+                $remove[] = new PaymentRow($id, $code);
+            }
+        }
+        $this->write(new PaymentChange($add, $remove));
     }
 
     public function undo(int $groupId, string $undo): void {

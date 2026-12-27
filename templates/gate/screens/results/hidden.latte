@@ -8,7 +8,7 @@
 {var bool $includeTeams = $game->mode?->isTeam() && $game->mode?->settings?->partTeams}
 
 {define containerClasses}
-	{if $board !== null}{$board->classes}{else}results results-game-{$game->id} {if !$includeTeams}no-teams{/if}{/if} results-hidden hidden-{$hiddenStyle->value}
+	{if $board !== null}{$board->classes}{else}results {if !$includeTeams}no-teams{/if}{/if} results-game-{$game->id} results-hidden hidden-{$hiddenStyle->value}
 {/define}
 
 {define message}

@@ -143,10 +143,54 @@ final class HidingStateTest extends TestCase
     #[Test]
     public function what_was_covered_before_the_switch_was_set_again_stays_covered(): void {
         $start = self::time('2026-03-10 18:00');
-        $state = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:00'))->keeping([$start - 600]);
+        $open = HidingState::start(HidingMode::OPEN, 0, self::at('2026-03-10 18:00'))->loaded('evo5', $start + 60, false);
+        $again = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:10'))
+            ->after($open, ['evo5' => $start + 60])
+            ->loaded('evo5', $start + 700, false);
 
-        self::assertTrue($state->covers('evo6', $start - 600));
-        self::assertFalse($state->covers('evo6', $start - 1200));
+        foreach ([$start - 1200, $start + 60, $start + 300, $start + 700] as $hidden) {
+            self::assertTrue($again->covers('evo5', $hidden), (string) ($hidden - $start));
+        }
+        // The new setting rules what is loaded from now on.
+        self::assertFalse($again->loaded('evo5', $start + 1500, false)->covers('evo5', $start + 1500));
+
+        // And once more after five, when the first one is long over.
+        $morning = HidingState::start(HidingMode::OPEN, 0, self::at('2026-03-11 09:00'))->after($again, []);
+        self::assertTrue($morning->covers('evo5', $start + 60));
+        self::assertEquals($morning, HidingState::fromArray($morning->toArray()));
+    }
+
+    #[Test]
+    public function the_game_on_a_console_when_the_switch_is_set_is_not_counted_when_loaded_again(): void {
+        $start = self::time('2026-03-10 18:00');
+        $state = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:00'))
+            ->after(null, ['evo5' => $start - 100])
+            ->loaded('evo5', $start + 50, true);
+
+        self::assertSame(1, $state->remaining);
+        $next = $state->loaded('evo5', $start + 600, false);
+        self::assertSame(0, $next->remaining);
+        self::assertTrue($next->covers('evo5', $start + 600));
+    }
+
+    #[Test]
+    public function a_load_made_before_the_switch_and_told_after_it_is_not_counted(): void {
+        $start = self::time('2026-03-10 18:00');
+        $state = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:00'))->loaded('evo5', $start - 5, false);
+
+        self::assertSame(1, $state->remaining);
+    }
+
+    #[Test]
+    public function a_covered_game_loaded_again_after_the_end_stays_covered(): void {
+        $start = self::time('2026-03-10 18:00');
+        $state = HidingState::start(HidingMode::MINUTES, 1, self::at('2026-03-10 18:00'))
+            ->loaded('evo5', $start + 30, false)
+            ->loaded('evo5', $start + 120, true);
+
+        self::assertTrue($state->covers('evo5', $start + 120));
+        self::assertTrue($state->loaded('evo5', $start + 200, true)->covers('evo5', $start + 200));
+        self::assertFalse($state->loaded('evo5', $start + 900, false)->covers('evo5', $start + 900));
     }
 
     #[Test]

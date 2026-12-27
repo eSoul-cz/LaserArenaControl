@@ -26,10 +26,11 @@ final readonly class HidingState
      * @param int                $games      The games the staff chose ({@see HidingMode::GAMES})
      * @param int                $minutes    The minutes the staff chose ({@see HidingMode::MINUTES})
      * @param int                $remaining  Games still to be loaded and counted
-     * @param list<int>          $kept       Load times of games covered before the switch was set again
+     * @param list<int>          $kept       Load times of covered games loaded again after the switch ended
      * @param array<string,int>  $loads      System => load time of its last covered load
      * @param array<string,int>  $closed     System => load time of its first game after the counted ones
      * @param int|null           $exhaustedAt Load time of the last game counted
+     * @param self|null          $before     The switch as it was set before: what it hid stays hidden
      */
     public function __construct(
         public HidingMode $mode,
@@ -42,6 +43,7 @@ final readonly class HidingState
         public array      $loads = [],
         public array      $closed = [],
         public ?int       $exhaustedAt = null,
+        public ?self      $before = null,
     ) {
     }
 
@@ -87,6 +89,9 @@ final readonly class HidingState
         if (in_array($loaded, $this->kept, true)) {
             return true;
         }
+        if ($loaded < $this->since && $this->before?->covers($system, $loaded)) {
+            return true;
+        }
         if ($loaded >= $this->until) {
             return false;
         }
@@ -109,15 +114,21 @@ final readonly class HidingState
      * @param bool $replaces No game was played from the system's last load: this is the same game loaded again
      */
     public function loaded(string $system, int $time, bool $replaces): self {
+        $replaces = $replaces && isset($this->loads[$system]);
+        $loads = $this->loads;
+        // A hidden game loaded again stays hidden, however late.
+        if ($replaces && $time >= $this->until && $this->covers($system, $loads[$system])) {
+            $loads[$system] = $time;
+            return $this->with(kept: [...$this->kept, $time], loads: $loads);
+        }
         if ($time >= $this->until || isset($this->closed[$system])) {
             return $this;
         }
-        $replaces = $replaces && isset($this->loads[$system]);
-        $loads = $this->loads;
         $closed = $this->closed;
         $remaining = $this->remaining;
         $exhaustedAt = $this->exhaustedAt;
-        if ($this->mode !== HidingMode::GAMES || $replaces) {
+        // A load made before the switch and told after it is what was on the console then: nothing to count.
+        if ($this->mode !== HidingMode::GAMES || $replaces || $time < $this->since) {
             $loads[$system] = $time;
         } elseif ($remaining > 0) {
             $loads[$system] = $time;
@@ -128,27 +139,23 @@ final readonly class HidingState
             $closed[$system] = $time;
         }
 
-        return new self(
-            $this->mode,
-            $this->since,
-            $this->until,
-            $this->games,
-            $this->minutes,
-            $remaining,
-            $this->kept,
-            $loads,
-            $closed,
-            $exhaustedAt,
+        return $this->with(
+            remaining: $remaining,
+            loads: $loads,
+            closed: $closed,
+            exhaustedAt: $exhaustedAt,
         );
     }
 
     /**
-     * The state at the moment it is switched on, with what stays covered from before.
+     * The state at the moment it is switched on.
      *
-     * @param list<int> $kept
+     * @param self|null         $before The switch as it was set before, unless the staff uncovered the results
+     * @param array<string,int> $loads  System => load time of the game on its console now
      */
-    public function keeping(array $kept): self {
-        return new self($this->mode, $this->since, $this->until, $this->games, $this->minutes, $this->remaining, $kept);
+    public function after(?self $before, array $loads): self {
+        // A setting more than a day over covers no game a gate could still show.
+        return $this->with(loads: $loads, before: $before?->withoutOlderThan($this->since - 86_400));
     }
 
     /**
@@ -157,7 +164,7 @@ final readonly class HidingState
      * @return array<string,mixed>
      */
     public function toArray(): array {
-        return ['mode' => $this->mode->value] + get_object_vars($this);
+        return ['mode' => $this->mode->value, 'before' => $this->before?->toArray()] + get_object_vars($this);
     }
 
     /** Null for anything this class did not write. */
@@ -169,10 +176,22 @@ final readonly class HidingState
         if ($data['mode'] === null) {
             return null;
         }
+        if (isset($data['before'])) {
+            $data['before'] = self::fromArray($data['before']);
+        }
         try {
             return new self(...$data);
         } catch (Error) {
             return null;
         }
+    }
+
+    private function withoutOlderThan(int $time): ?self {
+        return $this->until <= $time ? null : $this->with(before: $this->before?->withoutOlderThan($time));
+    }
+
+    /** A copy with some of its values changed. */
+    private function with(mixed ...$changes): self {
+        return new self(...array_replace(get_object_vars($this), $changes));
     }
 }

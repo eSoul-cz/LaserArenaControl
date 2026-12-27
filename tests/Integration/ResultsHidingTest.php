@@ -11,6 +11,7 @@ use App\Gate\Hiding\HidingMode;
 use App\Gate\Hiding\ResultsHiding;
 use App\Gate\Models\GateScreenModel;
 use App\Gate\Models\GateType;
+use App\Gate\Screens\Results\ResultsScreen;
 use App\Gate\Settings\HiddenResultsStyle;
 use App\Gate\Settings\ResultsSettings;
 use App\Models\SystemType;
@@ -163,6 +164,10 @@ final class ResultsHidingTest extends TestCase
 
             $content = $page->document->body;
             self::assertNotNull($content);
+            // The order of the rows' coming in would be the order of the results.
+            self::assertStringNotContainsString('--delay', $page->body);
+            // Every mode's screen says which game it is, so that a reload of the gate keeps it.
+            self::assertMatchesRegularExpression('/results-game-\d+ results-hidden/', $page->body);
             foreach ($secrets as $secret) {
                 if (strlen($secret) > 3) {
                     self::assertStringNotContainsString($secret, $page->body);
@@ -236,6 +241,94 @@ final class ResultsHidingTest extends TestCase
         $status = $hiding->status();
         self::assertSame(0, $status->remaining);
         self::assertTrue($status->hidden);
+    }
+
+    #[Test]
+    public function setting_the_switch_again_keeps_what_was_hidden(): void {
+        $hiding = $this->hiding();
+        $game = $this->world()->game('tma');
+        $hiding->hide(HidingMode::OPEN);
+        self::assertTrue($hiding->hides($game));
+
+        $hiding->hide(HidingMode::GAMES, 1);
+
+        self::assertTrue($hiding->hides($game));
+    }
+
+    #[Test]
+    public function the_game_on_the_console_is_not_counted_when_loaded_again_after_the_switch_was_set(): void {
+        $game = clone $this->world()->game('tma');
+        $game->players->getAll();
+        $game->teams->getAll();
+        $game->id = null;
+        $game->start = null;
+        $game->end = null;
+        $game->setMetaValue('loadTime', time() - 100);
+        Info::set('evo5-game-loaded', $game);
+        try {
+            $this->hiding()->hide(HidingMode::GAMES, 1);
+            $this->hiding()->gameLoaded(SystemType::EVO5, ['loadTime' => time() + 1]);
+
+            self::assertSame(1, $this->hiding()->status()->remaining);
+        } finally {
+            Info::set('evo5-game-loaded', null);
+        }
+    }
+
+    #[Test]
+    public function the_strip_stays_while_a_gate_with_a_longer_results_time_still_hides(): void {
+        $game = clone $this->world()->game('tma');
+        $game->players->getAll();
+        $game->teams->getAll();
+        $game->id = null;
+        $game->start = new DateTimeImmutable('-900 seconds');
+        $game->end = new DateTimeImmutable('-300 seconds');
+        $game->setMetaValue('loadTime', time() - 900);
+        Info::set('evo5-game-started', $game);
+        Info::set(ResultsHiding::INFO_KEY, ['mode' => 'minutes', 'since' => time() - 3600, 'until' => time() - 10, 'minutes' => 60]);
+        $this->configure(new ResultsSettings(3600));
+        try {
+            $status = $this->hiding()->status();
+
+            self::assertTrue($status->lingering);
+        } finally {
+            $this->configure(new ResultsSettings());
+            Info::set('evo5-game-started', null);
+        }
+    }
+
+    #[Test]
+    public function announcing_uncovers_a_game_loaded_to_be_hidden(): void {
+        $game = $this->world()->game('tma');
+        $game->players->getAll();
+        $game->teams->getAll();
+        $game->setMetaValue('resultsHidden', true);
+        $game->save();
+        try {
+            $this->configure(new ResultsSettings());
+            self::assertTrue($this->hiding()->announce());
+            ModelRepository::clearInstances();
+
+            self::assertStringNotContainsString('results.hidden', $this->screen()->headers['X-Screen']);
+        } finally {
+            $game->setMetaValue('resultsHidden', false);
+            $game->save();
+            Info::set('gate-game', null);
+        }
+    }
+
+    #[Test]
+    public function the_settings_of_a_new_screen_start_at_the_defaults(): void {
+        App::getServiceByType(ResultsScreen::class)
+            ->setSettings(new ResultsSettings(hiddenStyle: HiddenResultsStyle::CLASSIFIED));
+
+        $response = InProcessClient::send(
+            'GET',
+            '/settings/gate/settings/' . ResultsScreen::getDiKey() . '?gateKey=1&screenKey=1',
+        );
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        self::assertMatchesRegularExpression('/value="reveal"[^>]*checked/s', (string) $response->getBody());
     }
 
     #[Test]

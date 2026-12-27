@@ -10,7 +10,8 @@ const LOADED = `${KEY}-table`;
 
 export interface SavedForm {
     /** Once, when the page opens: the game the server sent (`?game=`), else the form the browser saved. */
-    restore(serverGame?: GameImport | null): void;
+    /** @return Whether the saved form still asked for its results to be hidden */
+    restore(serverGame?: GameImport | null): boolean;
     /** A game was loaded to this table (null: to none), under this group where it is known. */
     tableLoaded(table: number | null, group: number | null): void;
     /** The tables were read: the first group to sit down at the loaded table is that load's own. */
@@ -90,21 +91,31 @@ export function useSavedForm(
         return true;
     }
 
-    function restore(serverGame?: GameImport | null): void {
+    function restore(serverGame?: GameImport | null): boolean {
         const saved = serverGame ? null : storage.getItem(KEY);
-        if (!serverGame && saved === null) return;
+        if (!serverGame && saved === null) return false;
+        let hid = false;
         try {
             // The server's game is a finished one (its skills are ratings); the saved form holds stars.
             if (serverGame) form.import(serverGame, 'rating');
-            else form.import(JSON.parse(saved!) as GameImport, 'stars', ours);
+            else {
+                const data = JSON.parse(saved!) as GameImport;
+                form.import(data, 'stars', ours);
+                // A form saved with the checkbox that the gate's switch replaced: ask for the switch once.
+                if (data.hideResults) {
+                    hid = true;
+                    keep(KEY, { ...data, hideResults: undefined });
+                }
+            }
         } catch (error) {
             // Nothing half restored, and a damaged saved form (or one of another version) is forgotten.
             console.error('The game cannot be put into the form', error);
             form.clearAll();
             if (!serverGame) storage.removeItem(KEY);
-            return;
+            return false;
         }
         if (serverGame) leaveGame();
+        return hid;
     }
 
     const adopt = (sent: string, group: GroupOption) => {

@@ -53,8 +53,9 @@ class Gate extends Controller
     }
 
     public function screenSettings(string $screen, Request $request): ResponseInterface {
+        // A screen of its own: the shared one holds the settings of whichever gate was rendered last.
         /** @var GateScreen $screenObject */
-        $screenObject = App::getService($screen);
+        $screenObject = App::getContainer()->createService($screen);
         $this->params['screen'] = GateScreenModel::createFromScreen($screenObject);
         $this->params['gateKey'] = $request->getGet('gateKey');
         $this->params['screenKey'] = $request->getGet('screenKey');

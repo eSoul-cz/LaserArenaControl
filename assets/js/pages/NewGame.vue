@@ -69,7 +69,7 @@ const catalog = computed<FormCatalog>(() => ({
 const form = useGameForm(catalog);
 const random = useRandomTeams(form);
 const saved = useSavedForm(form);
-saved.restore(props.game);
+const savedHid = saved.restore(props.game);
 watch(tables.list, () => saved.seen(tables.groupAt), { immediate: true });
 
 const drawer = shallowRef<DrawerId | null>(null);
@@ -115,8 +115,15 @@ async function run(name: 'load' | 'start' | 'stop', task: () => Promise<unknown>
     }
 }
 // A load can use up or end the hiding of results; without the hub only this page asks.
-const load = () => run('load', () => loader.load()).then(hiding.refresh);
-const start = () => run('start', () => loader.start()).then(hiding.refresh);
+// A game must not reach the console before the hiding it asks for is on.
+async function send(name: 'load' | 'start', task: () => Promise<unknown>): Promise<void> {
+    await run(name, async () => {
+        if (await hiding.settled()) await task();
+    });
+    await hiding.refresh();
+}
+const load = () => send('load', () => loader.load());
+const start = () => send('start', () => loader.start());
 const stop = () => run('stop', async () => control?.stop());
 
 const downloadCommand = shallowRef<'retry' | 'cancel' | null>(null);
@@ -241,6 +248,7 @@ function clearAll(): void {
 
 const board = useResultBoard();
 const hiding = useResultsHiding(shell.eventsUrl);
+if (savedHid) void hiding.hideNextGame();
 const detail = useGroupDetail(() => props.priceGroups, board.print, shell.eventsUrl);
 
 const vestStatus = useVestStatus(() => props.vests);

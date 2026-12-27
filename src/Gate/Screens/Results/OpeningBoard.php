@@ -21,7 +21,8 @@ final class OpeningBoard
 {
     /** Classes that tell a result */
     private const string TELLING_CLASSES = '/^(text-(gold|dark-silver|bronze|danger)$|dead$|win|lose)/';
-    private const array LAYOUT_PROPERTIES = ['--cols', '--rows', '--multiplier', '--delay'];
+    /** Not `--delay`: the templates count it by the rank. */
+    private const array LAYOUT_PROPERTIES = ['--cols', '--rows', '--multiplier'];
 
     private function __construct(public readonly string $classes, public readonly string $html) {
     }
@@ -81,7 +82,10 @@ final class OpeningBoard
             }
         }
 
-        return new self(trim(str_replace('content ', ' ', $classes . ' ')), $root->innerHTML);
+        // The hidden screen's own template names the game for every mode.
+        $classes = preg_replace('/\b(content|results-game-\d+)(?=\s)/', ' ', $classes . ' ') ?? $classes;
+
+        return new self(trim($classes), $root->innerHTML);
     }
 
     /** Puts the elements of each parent in a random order. */

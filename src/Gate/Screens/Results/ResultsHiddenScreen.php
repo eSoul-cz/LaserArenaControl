@@ -15,8 +15,9 @@ use Lsr\Core\Requests\Dto\ErrorResponse;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * Shown instead of hidden results, in one of the styles of {@see HiddenResultsStyle}. Nothing of the
- * game's results is in the page: no names of players or teams and no numbers.
+ * Shown instead of hidden results, in one of the styles of {@see HiddenResultsStyle}. The animated ones hold the
+ * game's real data behind made-up numbers; the blacked-out one holds who played and nothing of how; the podium
+ * holds nothing of the game.
  */
 class ResultsHiddenScreen extends AbstractResultsScreen
 {

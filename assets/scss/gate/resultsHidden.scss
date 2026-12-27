@@ -45,7 +45,7 @@ html:has(#gate .content.results-hidden) {
 		padding: 3vmin 6vmin;
 	}
 
-	// (a) The message comes over the results, which stop and blur under it.
+	// (a) The message comes over the results, which blur under it while their numbers keep changing.
 	.hidden-overlay {
 		display: grid;
 		inset: 0;
@@ -176,7 +176,7 @@ html:has(#gate .content.results-hidden) {
 
 	// (d) The results screen itself: it opens as the results do and is blacked out (resultsHidden.ts).
 	&.hidden-classified {
-		.marked {
+		.marked, .marker-host {
 			position: relative;
 		}
 

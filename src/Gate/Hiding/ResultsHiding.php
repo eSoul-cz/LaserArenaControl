@@ -11,6 +11,8 @@ use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game;
 use App\Gate\Gate;
 use App\Gate\GateGames;
+use App\Gate\Models\GateScreenModel;
+use App\Gate\Settings\ResultsSettings;
 use App\Models\SystemType;
 use App\Services\EventService;
 use Closure;
@@ -28,6 +30,8 @@ use Throwable;
 final readonly class ResultsHiding
 {
     public const string INFO_KEY = 'gate-results-hiding';
+    /** The code of the game whose results were announced by hand. */
+    private const string ANNOUNCED_KEY = 'gate-results-announced';
 
     public function __construct(
         private Gate               $gate,
@@ -80,15 +84,14 @@ final readonly class ResultsHiding
      */
     public function hide(HidingMode $mode, int $value = 0): HidingStatus {
         $state = $this->locked(function (?HidingState $old) use ($mode, $value): HidingState {
-            $now = $this->clock->now();
-            $state = HidingState::start($mode, $value, $now);
-            $game = $this->currentGame();
-            if ($game === null) {
-                return $state;
+            $loads = [];
+            foreach (GameFactory::getSupportedSystems() as $system) {
+                $game = $this->games->fromState($this->games->read($system . '-game-loaded'));
+                if ($game !== null) {
+                    $loads[$system] = self::loadTime($game);
+                }
             }
-            $loaded = self::loadTime($game);
-            // Hidden now, so it stays hidden: results do not show up because the switch was set again.
-            return $old !== null && $old->covers(self::system($game), $loaded) ? $state->keeping([$loaded]) : $state;
+            return HidingState::start($mode, $value, $this->clock->now())->after($old, $loads);
         });
         $this->changed();
         return $state === null ? HidingStatus::off() : HidingStatus::on($state);
@@ -112,9 +115,15 @@ final readonly class ResultsHiding
             return false;
         }
         $this->locked(static fn (): null => null);
+        Info::set(self::ANNOUNCED_KEY, $game->code);
         $this->gate->showResults($game);
         $this->changed();
         return true;
+    }
+
+    /** Whether the game's results were announced: its own wish to stay hidden, from when it was loaded, is over. */
+    public function announced(string $code): bool {
+        return Info::fresh(self::ANNOUNCED_KEY) === $code;
     }
 
     /**
@@ -181,8 +190,8 @@ final readonly class ResultsHiding
     }
 
     /**
-     * The game on the gate: loaded or played since the last 5:00, or finished a short while ago. Results asked for by
-     * hand are not it.
+     * The game a gate may be showing: finished no longer ago than its longest results screen lasts, else loaded or
+     * played since the last 5:00. Results asked for by hand are not it.
      *
      * @phpstan-ignore missingType.generics
      */
@@ -192,14 +201,25 @@ final readonly class ResultsHiding
             return null;
         }
         $now = $this->clock->now();
-        if (self::loadTime($game) < HidingState::nextEnd($now)->modify('-1 day')->getTimestamp()) {
-            return null;
+        if ($game->isFinished()) {
+            return $now->getTimestamp() - $game->end->getTimestamp() <= $this->resultsTime() ? $game : null;
         }
-        $results = (int) ($this->config->getConfig('ENV')['GAME_RESULTS_TIME'] ?? Constants::GAME_RESULTS_TIME);
-        if ($game->isFinished() && $now->getTimestamp() - $game->end->getTimestamp() > $results) {
-            return null;
+        // A game still running over five was loaded before it.
+        return $game->isStarted() || self::loadTime($game) >= HidingState::nextEnd($now)->modify('-1 day')->getTimestamp()
+            ? $game
+            : null;
+    }
+
+    /** The longest any gate shows the results of a game. */
+    private function resultsTime(): int {
+        $time = (int) ($this->config->getConfig('ENV')['GAME_RESULTS_TIME'] ?? Constants::GAME_RESULTS_TIME);
+        foreach (GateScreenModel::getAll() as $screen) {
+            $settings = $screen->getSettings();
+            if ($settings instanceof ResultsSettings) {
+                $time = max($time, $settings->time);
+            }
         }
-        return $game;
+        return $time;
     }
 
     /** Whether a game of the system was played from a load made at the time or later. */

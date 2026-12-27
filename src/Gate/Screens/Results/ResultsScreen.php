@@ -105,7 +105,7 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
         }
 
         // Hidden by the gate's switch, or by the flag a game was loaded with
-        if (($game->getMeta()['resultsHidden'] ?? false) || $this->hiding->hides($game)) {
+        if ((($game->getMeta()['resultsHidden'] ?? false) && ! $this->hiding->announced($game->code)) || $this->hiding->hides($game)) {
             $childScreen = App::getService('gate.screens.results.hidden');
             assert($childScreen instanceof ResultsHiddenScreen);
             $childScreen->setSettings($this->getSettings())->setReloadTime(null)->setGame($game)->setParams($this->params);

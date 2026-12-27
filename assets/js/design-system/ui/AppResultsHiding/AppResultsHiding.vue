@@ -37,7 +37,11 @@ function clamp(value: string, max: number): number {
     return Number.isFinite(number) && number >= 1 ? Math.min(number, max) : 1;
 }
 
+// Set by a press in this component: only after one is the focus moved.
+let acted = false;
+
 function choose(mode: HidingMode, value = 0): void {
+    acted = true;
     open.value = false;
     emit('hide', mode, value);
 }
@@ -59,16 +63,35 @@ const detail = computed(() => {
     });
 });
 
+function act(event: 'show' | 'announce'): void {
+    acted = true;
+    if (event === 'show') emit('show');
+    else emit('announce');
+}
+
 const root = useTemplateRef<HTMLElement>('root');
 // The button that was pressed goes with its state: the focus would fall to the page, where Enter loads the game.
 watch(
     () => props.status?.hidden,
     async (hidden, was) => {
+        // It ended by itself or another window set it: Enter must keep doing what the staff meant it to.
+        const own = acted;
+        acted = false;
         if (was === undefined) return;
         const focused = root.value?.contains(document.activeElement) || document.activeElement === document.body;
         if (!hidden) say(langText('setup.hiding.shown'));
         await nextTick();
-        if (focused) root.value?.querySelector<HTMLButtonElement>('[data-focus]')?.focus();
+        if (focused && own) root.value?.querySelector<HTMLButtonElement>('[data-focus]')?.focus();
+    },
+);
+
+// An action that changed nothing (nothing to announce, a failed request) moves no focus later.
+watch(
+    () => props.busy,
+    async (busy) => {
+        if (busy) return;
+        await nextTick();
+        acted = false;
     },
 );
 </script>
@@ -78,10 +101,10 @@ watch(
         <AppNotice v-if="status?.hidden" :title="title" class="app-results-hiding__strip">
             <p class="app-results-hiding__detail">{{ detail }}</p>
             <template #actions>
-                <AppColorButton color="warning" icon="eye" data-focus :disabled="busy" @click="emit('show')">
+                <AppColorButton color="warning" icon="eye" data-focus :disabled="busy" @click="act('show')">
                     {{ langText('setup.hiding.show') }}
                 </AppColorButton>
-                <AppColorButton color="primary" icon="ranking-star" :disabled="busy" @click="emit('announce')">
+                <AppColorButton color="primary" icon="ranking-star" :disabled="busy" @click="act('announce')">
                     {{ langText('setup.hiding.announce') }}
                 </AppColorButton>
                 <AppColorButton color="secondary" outline :disabled="busy" @click="open = true">

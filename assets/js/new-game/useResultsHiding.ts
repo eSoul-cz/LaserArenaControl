@@ -27,44 +27,69 @@ export function useResultsHiding(eventsUrl: string) {
         timer = window.setTimeout(() => void refresh(), wait);
     }
 
-    async function refresh(): Promise<void> {
+    let failing = false;
+
+    /** @return Whether the server answered */
+    async function refresh(): Promise<boolean> {
         const number = ++reads;
         try {
             const next = await request<HidingStatus>(HIDING_URL);
+            failing = false;
             // A late answer of an older read, or of one made before a change, is out of date.
             if (number === reads) take(next);
+            return true;
         } catch (error) {
-            useNotifications().notifyError(error);
+            // Said once; asked again until it answers, else the control stays disabled or out of date.
+            if (!failing) useNotifications().notifyError(error);
+            failing = true;
+            window.clearTimeout(timer);
+            if (!gone) timer = window.setTimeout(() => void refresh(), LINGERING_CHECK_MS);
+            return false;
         }
     }
 
-    async function change(url: string, body?: { mode: HidingMode; value: number }): Promise<void> {
+    async function change(url: string, body?: { mode: HidingMode; value: number }): Promise<boolean> {
         busy.value = true;
         const number = ++reads;
         try {
             const next = await request<HidingStatus>(url, { method: 'POST', body });
             if (number === reads) take(next);
+            return true;
         } catch (error) {
             if (error instanceof HttpError && error.status === 404) {
                 useNotifications().notify({ type: 'warning', content: langText('setup.hiding.nothingToAnnounce') });
             } else {
                 useNotifications().notifyError(error);
             }
+            return false;
         } finally {
             busy.value = false;
         }
     }
 
-    const hide = (mode: HidingMode, value: number) => change(HIDING_URL, { mode, value });
+    /** The change being made, which a load or start of a game waits for. */
+    let pending: Promise<boolean> | null = null;
+    function track(work: Promise<boolean>): Promise<boolean> {
+        pending = work;
+        void work.finally(() => {
+            if (pending === work) pending = null;
+        });
+        return work;
+    }
 
-    /** An old prepared game that hides its results: they are hidden for the game about to be loaded. */
-    async function hideNextGame(): Promise<void> {
-        await refresh();
+    const hide = (mode: HidingMode, value: number) => track(change(HIDING_URL, { mode, value }));
+
+    async function nextGame(): Promise<boolean> {
+        // What the server holds is not known: setting it now could cut a longer hiding short.
+        if (!(await refresh())) return false;
         const now = status.value;
         // Already hidden for that game as well.
-        if (now?.hidden && !now.lingering && (now.mode !== 'games' || now.remaining > 0)) return;
-        await hide('games', 1);
+        if (now?.hidden && !now.lingering && (now.mode !== 'games' || now.remaining > 0)) return true;
+        return change(HIDING_URL, { mode: 'games', value: 1 });
     }
+
+    /** An old prepared game that hides its results: they are hidden for the game about to be loaded. */
+    const hideNextGame = () => track(nextGame());
 
     const events = useLacEvents(eventsUrl);
     events.on(['gate-reload', 'game-loaded', 'game-started', 'game-imported'], () => void refresh());
@@ -84,6 +109,8 @@ export function useResultsHiding(eventsUrl: string) {
         refresh,
         hide,
         hideNextGame,
+        /** Resolves to false when the change still being made fails. */
+        settled: () => pending ?? Promise.resolve(true),
         show: () => change(`${HIDING_URL}/show`),
         announce: () => change(`${HIDING_URL}/announce`),
     };

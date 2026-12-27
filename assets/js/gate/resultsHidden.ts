@@ -1,6 +1,6 @@
 import GateScreen from './gateScreen';
 import {PlayerData} from '../components/gate/types';
-import ResultsAnimation, {AnimationState} from '../components/gate/animateResults';
+import ResultsAnimation, {AnimationState, updateAccuracySVG} from '../components/gate/animateResults';
 import {dropHighlights} from '../components/gate';
 
 const gameResultsExp = /results-game-(\d+)/;
@@ -193,28 +193,42 @@ class Blackout {
 		bar.style.width = `${box.width}px`;
 		bar.style.height = `${box.height * .9}px`;
 		bar.style.animationDelay = `${delay}ms`;
-		host.classList.add('marked');
+		// An image's box lies on its parent, which keeps what else it holds.
+		host.classList.add(target === host ? 'marked' : 'marker-host');
 		return [host, bar];
 	}
 
 	/** Takes out of the page what lies under the boxes, each element keeping its size. */
 	private remove(): void {
 		const targets = Array.from(this.content.querySelectorAll<HTMLElement>('.marked'));
-		const sizes = targets.map(target => [target.offsetWidth, target.offsetHeight]);
-		targets.forEach((target, index) => {
-			target.style.boxSizing = 'border-box';
-			target.style.width = `${sizes[index][0]}px`;
-			target.style.height = `${sizes[index][1]}px`;
-			target.style.flex = '0 0 auto';
-			for (const node of Array.from(target.childNodes)) {
-				if (node instanceof HTMLImageElement) {
-					node.removeAttribute('src');
-					node.style.visibility = 'hidden';
-				} else if (!(node instanceof HTMLElement && node.matches('.marker, .marked'))) {
+		const images = Array.from(this.content.querySelectorAll('img'));
+		const sizes = [...targets, ...images].map(element => [element.offsetWidth, element.offsetHeight]);
+		[...targets, ...images].forEach((element, index) => {
+			element.style.boxSizing = 'border-box';
+			element.style.width = `${sizes[index][0]}px`;
+			element.style.height = `${sizes[index][1]}px`;
+			element.style.flex = '0 0 auto';
+		});
+		for (const image of images) {
+			image.removeAttribute('src');
+			image.style.visibility = 'hidden';
+		}
+		targets.forEach(target => this.empty(target));
+	}
+
+	/** Removes what is written, leaving the boxes and the elements that carry one. */
+	private empty(element: Element): void {
+		for (const node of Array.from(element.childNodes)) {
+			if (!(node instanceof Element)) {
+				node.remove();
+			} else if (!node.matches('.marker, .marked, img')) {
+				if (node.querySelector('.marker, .marked, img')) {
+					this.empty(node);
+				} else {
 					node.remove();
 				}
 			}
-		});
+		}
 	}
 }
 
@@ -237,11 +251,18 @@ class HiddenResultsAnimation extends ResultsAnimation {
     /** One made-up value of everything, for a screen that must not move. */
     still(): void {
         for (const playerData of this.playersData) {
+            // The rows wait unseen for an animation that does not come.
+            playerData.player.classList.remove('animate-in');
+            playerData.player.classList.add('animating');
             this.updatePlayerIteration(playerData, undefined);
         }
         for (const team of this.teamsData.values()) {
             team.scoreValueEl.innerText = Math.round(team.currentScore).toLocaleString();
         }
+        // Order and bar heights by the made-up numbers, not by the game's.
+        this.reorderPlayers();
+        this.reorderTeams();
+        this.showInfo();
     }
 
     protected updatePlayerIteration(playerData: PlayerData, state: AnimationState) {

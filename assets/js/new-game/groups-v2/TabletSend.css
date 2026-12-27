@@ -1,0 +1,29 @@
+/* The tablets in the dialog "Na tablet". */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-tablet-send {
+        display: grid;
+        gap: var(--space-xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-tablet-send li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-xs);
+    }
+
+    .app-tablet-send__who {
+        display: grid;
+        flex: 1 1 12rem;
+        overflow-wrap: anywhere;
+    }
+
+    .app-tablet-send__who small {
+        color: var(--text-muted);
+    }
+}

@@ -23,13 +23,15 @@ const props = withDefaults(
         allOnVests?: boolean;
         playing?: boolean;
         adding?: boolean;
+        /** The tablet: no vests to put the team on. */
+        noVests?: boolean;
     }>(),
-    { balance: null, allOnVests: false, playing: false, adding: false },
+    { balance: null, allOnVests: false, playing: false, adding: false, noVests: false },
 );
 
 const emit = defineEmits<{
-    /** `done` shows LAC's name again. */
-    rename: [name: string, done: () => void];
+    /** `done` shows LAC's name again. `from` is the name that was there when the typing began. */
+    rename: [name: string, done: () => void, from: string];
     colour: [colour: TeamKey];
     pause: [];
     vests: [];
@@ -43,6 +45,11 @@ const colouring = ref(false);
 const draft = shallowRef<string | null>(null);
 /** The typed text on its way to LAC: the blur after Enter does not send it again. */
 let sent: string | null = null;
+let from = '';
+function type(event: Event) {
+    if (draft.value === null) from = props.team.name;
+    draft.value = (event.target as HTMLInputElement).value;
+}
 const root = useTemplateRef<HTMLLIElement>('root');
 const input = useTemplateRef<HTMLInputElement>('input');
 const colourButton = useTemplateRef<HTMLButtonElement>('colourButton');
@@ -58,10 +65,15 @@ function commit() {
     if (name === undefined || draft.value === sent) return;
     if (!name || name === props.team.name) return void (draft.value = null);
     const mine = (sent = draft.value);
-    emit('rename', name, () => {
-        if (sent === mine) sent = null;
-        if (draft.value === mine) draft.value = null;
-    });
+    emit(
+        'rename',
+        name,
+        () => {
+            if (sent === mine) sent = null;
+            if (draft.value === mine) draft.value = null;
+        },
+        from,
+    );
 }
 
 async function onEnter() {
@@ -124,7 +136,7 @@ installTooltips();
                 autocomplete="off"
                 :aria-label="langText('sessionGroups.team.name', { name: team.name })"
                 :value="draft ?? team.name"
-                @input="draft = ($event.target as HTMLInputElement).value"
+                @input="type"
                 @keydown.enter.prevent="onEnter"
                 @keydown.esc="draft !== null && ($event.preventDefault(), (draft = null))"
                 @blur="commit"
@@ -163,7 +175,7 @@ installTooltips();
         </p>
         <div class="app-team-card__actions">
             <AppColorButton
-                v-if="team.people.length"
+                v-if="team.people.length && !noVests"
                 size="s"
                 outline
                 :color="allOnVests ? 'secondary' : 'primary'"

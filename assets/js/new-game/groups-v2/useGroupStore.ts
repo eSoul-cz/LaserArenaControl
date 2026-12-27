@@ -27,6 +27,8 @@ export interface GroupStore {
     write<T>(id: number | null, task: (api: GroupsApi) => Promise<T>): Promise<T | undefined>;
     /** Something changed in some group: the list is out of date. */
     onChange(listener: () => void): void;
+    /** A tablet was sent a group, given back, or came: read the tablets again. Returns the function that stops. */
+    onTablets(listener: () => void): () => void;
 }
 
 const isGroup = (value: unknown): value is SessionGroup => typeof value === 'object' && value !== null && 'revision' in value && 'persons' in value;
@@ -84,5 +86,10 @@ export function useGroupStore(api: GroupsApi, eventsUrl: string): GroupStore {
     events.on(['game-loaded', 'game-started', 'game-imported'], readAll);
     events.onReconnect(readAll);
 
-    return { api, get: (id) => groups.get(id), apply, load, write, onChange: (listener) => void listeners.push(listener) };
+    function onTablets(listener: () => void) {
+        const offs = [events.on('tablets', listener), events.onReconnect(listener)];
+        return () => offs.forEach((off) => off());
+    }
+
+    return { api, get: (id) => groups.get(id), apply, load, write, onChange: (listener) => void listeners.push(listener), onTablets };
 }

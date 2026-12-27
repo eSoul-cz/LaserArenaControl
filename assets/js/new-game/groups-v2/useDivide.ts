@@ -34,7 +34,7 @@ export function useDivide(store: GroupStore, group: () => SessionGroup) {
             before = new Map(store.get(id)!.persons.map((person) => [person.id, person.teamId]));
             return api.divide(id, data);
         });
-        if (!answer) return;
+        if (!answer?.undo) return;
         const people = answer.persons.filter(
             (person) => !person.paused && person.teamId !== null && (data.who === 'all' || before.get(person.id) === null),
         ).length;

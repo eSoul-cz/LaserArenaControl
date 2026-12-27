@@ -56,6 +56,17 @@ export interface DividePlan {
 export type PaymentRequest =
     { cells: { personId: number; code: string; paid: boolean }[] } | { person: number } | { game: string } | { everybody: number };
 
+/** A customers' tablet as the staff see it. */
+export interface CustomerTablet {
+    id: number;
+    name: string;
+    /** The group it shows; null: the public page. */
+    groupId: number | null;
+    groupName: string | null;
+    lastSeen: string;
+    online: boolean;
+}
+
 export interface GroupsPage {
     groups: SessionGroupSummary[];
     more: boolean;
@@ -83,18 +94,18 @@ export function sameNameConflict(error: unknown): SameNameConflict | null {
 }
 
 export class GroupsApi {
-    constructor(private readonly send: Send = request) {}
+    constructor(protected readonly send: Send = request) {}
 
-    private post(url: string, body: object = {}) {
+    protected post(url: string, body: object = {}) {
         return this.send<SessionGroup>(url, { method: 'POST', body: body as Record<string, unknown> });
     }
 
-    private patch(url: string, body: object) {
+    protected patch(url: string, body: object) {
         return this.send<SessionGroup>(url, { method: 'PATCH', body: body as Record<string, unknown> });
     }
 
-    private remove(url: string) {
-        return this.send<SessionGroup>(url, { method: 'DELETE' });
+    protected remove(url: string, body?: object) {
+        return this.send<SessionGroup>(url, { method: 'DELETE', ...(body && { body: body as Record<string, unknown> }) });
     }
 
     list(state: 'active' | 'archived', search: string, page: number) {
@@ -177,7 +188,8 @@ export class GroupsApi {
         return (await this.division<{ plan: DividePlan }>(id, { ...data, dryRun: true })).plan;
     }
 
-    async divide(id: number, data: Divide) {
+    /** The group with what takes the division back; the tablet has no way back. */
+    async divide(id: number, data: Divide): Promise<SessionGroup & { undo?: string }> {
         const { group, undo } = await this.division<{ group: SessionGroup; undo: string }>(id, data);
         return { ...group, undo };
     }
@@ -208,6 +220,23 @@ export class GroupsApi {
 
     undoPayment(id: number, undo: string) {
         return this.post(`/groups/${id}/payments/undo`, { undo });
+    }
+
+    /* The customers' tablets (G-34): each answers with all of them. */
+    tablets() {
+        return this.send<{ tablets: CustomerTablet[] }>('/tablets');
+    }
+
+    sendToTablet(id: number, tabletId: number) {
+        return this.send<{ tablets: CustomerTablet[] }>(`/groups/${id}/tablet`, { method: 'POST', body: { tabletId } });
+    }
+
+    takeBackTablet(tablet: number) {
+        return this.send<{ tablets: CustomerTablet[] }>(`/tablets/${tablet}/group`, { method: 'DELETE' });
+    }
+
+    forgetTablet(tablet: number) {
+        return this.send<{ tablets: CustomerTablet[] }>(`/tablets/${tablet}`, { method: 'DELETE' });
     }
 
     setPersons(id: number, code: string, assignments: { vest: number; personId: number | null }[]) {

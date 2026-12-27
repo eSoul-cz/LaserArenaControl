@@ -39,6 +39,11 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ add: [draft: PersonDraft]; lines: [names: string[], team: number | string | null]; query: [text: string] }>();
 
+defineSlots<{
+    /** Beside the label of the name, such as help with choosing a nickname. */
+    hint?: () => unknown;
+}>();
+
 const id = useId();
 const draft = reactive<PersonDraft>({ name: '', code: null, stars: null, preferredVest: null, team: null });
 const line = useTemplateRef<HTMLFormElement>('line');
@@ -98,7 +103,10 @@ defineExpose({
         @submit.prevent="add"
     >
         <div class="app-person-add__part app-person-add__name" @paste="paste">
-            <span class="app-person-add__label" aria-hidden="true">{{ langText('sessionGroups.add.name') }}</span>
+            <span class="app-person-add__label-row">
+                <span class="app-person-add__label" aria-hidden="true">{{ langText('sessionGroups.add.name') }}</span>
+                <slot name="hint" />
+            </span>
             <AppPlayerName
                 v-model="draft.name"
                 :suggestions="suggestions"

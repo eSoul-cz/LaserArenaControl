@@ -6,6 +6,7 @@ import GamesPart from './GamesPart.vue';
 import './GroupView.css';
 import PayPart from './PayPart.vue';
 import PeoplePart from './PeoplePart.vue';
+import TabletSend from './TabletSend.vue';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
 
@@ -124,6 +125,7 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                     <AppBadge v-if="group.playing">{{ langText('sessionGroups.playing') }}</AppBadge>
                 </p>
             </div>
+            <TabletSend v-if="group.state === 'active'" :group="group" :store="store" />
             <AppButton variant="ghost" size="s" @click="archive">
                 <i class="fa-solid" :class="group.state === 'active' ? 'fa-box-archive' : 'fa-rotate-left'" aria-hidden="true"></i>
                 {{ group.state === 'active' ? langText('sessionGroups.archive') : langText('sessionGroups.restore') }}

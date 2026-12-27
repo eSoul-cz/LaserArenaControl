@@ -52,7 +52,8 @@ function kind(game: QueuedGame, index: number): string {
     return [
         index === 0 ? langText('sessionGroups.play.next') : langText('sessionGroups.play.later', { place: String(index + 1) }),
         origin,
-        game.addedBy !== 'staff' && langText('sessionGroups.play.customer'),
+        game.addedBy === 'tablet' && langText('sessionGroups.play.fromTablet'),
+        game.addedBy === 'phone' && langText('sessionGroups.play.fromPhone'),
         paused.length && langText('sessionGroups.play.paused', { names: paused.map((person) => person.displayName).join(', ') }),
     ]
         .filter(Boolean)

@@ -29,3 +29,4 @@ includes:
 	- configs/tables.neon
 	- configs/competition.neon
 	- configs/game.neon
+	- configs/groups.neon

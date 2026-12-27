@@ -155,6 +155,15 @@ final readonly class CutoverBaseline
         'game_legacy_ids'            => 'own',
         'game_snapshots'             => 'own',
         'mode_load_snapshots'        => 'own',
+        'session_group_state'        => 'own',
+        'session_people'             => 'own',
+        'session_distinct'           => 'own',
+        'session_teams'              => 'own',
+        'session_team_people'        => 'own',
+        'session_team_games'         => 'own',
+        'session_payments'           => 'payments',
+        'session_queue'              => 'own',
+        'session_loads'              => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
         'print_templates'            => 'own',
@@ -247,6 +256,8 @@ final readonly class CutoverBaseline
             'highlights' => static fn (): string => lang('zajímavosti z her', context: 'cutover'),
             'prepared'   => static fn (): string => lang('připravené hry', context: 'cutover'),
             'outbox'     => static fn (): string => lang('neodeslané změny pro LaserLigu', context: 'cutover'),
+            // The old version counts paid games in its own groups, which the session groups no longer write
+            'payments'   => static fn (): string => lang('platby zapsané ve skupinách', context: 'cutover'),
         ];
         $lost = [];
         foreach (self::NOT_COMPARED as $table => $kind) {

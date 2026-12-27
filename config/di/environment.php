@@ -25,6 +25,14 @@ if (
     $parameters['modeSnapshot']['mappingFile'] = CutoverPreflight::MAPPING;
 }
 $config = ['parameters' => $parameters];
+// Session groups leave the drawer 12 hours after their last game, so they are looked at every hour, not once a day
+// Only with the unified tables, as the session groups themselves: otherwise the old clean-up runs, once a day
+if (
+    ($parameters['sessionGroups']['enabled'] ?? false) === true
+    && ($parameters['unifiedGames']['enabled'] ?? false) === true
+) {
+    $config['scheduler']['jobs']['clearGroups']['cron'] = '30 * * * *';
+}
 if (Telemetry::isEnabled($env)) {
     // A branch, not a value: the variables of OpenTelemetry switch the export (config/di/extensions/otel.neon)
     $config['parameters']['telemetry']['enabled'] = true;

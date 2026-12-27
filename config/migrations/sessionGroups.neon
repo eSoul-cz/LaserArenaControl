@@ -1,0 +1,236 @@
+# LAC's own tables of the session groups, beside `session_groups` and `roster_members` of lsr/lg-domain. A session group
+# has the id of its row in `game_groups` (App\Groups\Infrastructure\GroupMirror).
+tables:
+	session_group_state:
+		order: 78
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`revision` int unsigned NOT NULL DEFAULT 0,
+			`last_activity_at` datetime NOT NULL,
+			`archived_at` datetime NULL,
+			`results_hidden` tinyint(1) NOT NULL DEFAULT 0,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	session_people:
+		order: 78
+		definition: '''
+		(
+			`member_id` int unsigned NOT NULL,
+			`group_id` int unsigned NOT NULL,
+			`label` varchar(20) NULL,
+			`stars` tinyint unsigned NULL,
+			`preferred_vest` tinyint unsigned NULL,
+			`paused_at` datetime NULL,
+			`free` tinyint(1) NOT NULL DEFAULT 0,
+			`added_by` enum('staff','tablet','phone') NOT NULL DEFAULT 'staff',
+			`added_at` datetime NOT NULL,
+			PRIMARY KEY (`member_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: group_id
+				columns: [group_id]
+		foreignKeys:
+			-
+				column: member_id
+				refTable: roster_members
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# Two people the staff said are not one, although their names look alike; member_id < other_id
+	session_distinct:
+		order: 78
+		definition: '''
+		(
+			`member_id` int unsigned NOT NULL,
+			`other_id` int unsigned NOT NULL,
+			PRIMARY KEY (`member_id`, `other_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: other_id
+				columns: [other_id]
+		foreignKeys:
+			-
+				column: member_id
+				refTable: roster_members
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+			-
+				column: other_id
+				refTable: roster_members
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	session_teams:
+		order: 78
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`group_id` int unsigned NOT NULL,
+			`name` varchar(50) NOT NULL,
+			`color` tinyint unsigned NOT NULL,
+			`paused_at` datetime NULL,
+			`fixed_at` datetime NULL,
+			`retired_at` datetime NULL,
+			`continues_team_id` int unsigned NULL,
+			`sort` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: group_id
+				columns: [group_id]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	session_team_people:
+		order: 79
+		definition: '''
+		(
+			`team_id` int unsigned NOT NULL,
+			`member_id` int unsigned NOT NULL,
+			`sort` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`team_id`, `member_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: member_id
+				columns: [member_id]
+		foreignKeys:
+			-
+				column: team_id
+				refTable: session_teams
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+			-
+				column: member_id
+				refTable: roster_members
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# Which team of the group played as which side of a game
+	session_team_games:
+		order: 79
+		definition: '''
+		(
+			`game_code` varchar(30) NOT NULL,
+			`color` tinyint unsigned NOT NULL,
+			`team_id` int unsigned NOT NULL,
+			PRIMARY KEY (`game_code`, `color`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: team_id
+				columns: [team_id]
+		foreignKeys:
+			-
+				column: team_id
+				refTable: session_teams
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# One paid game of a person; without a game code it is paid ahead
+	session_payments:
+		order: 79
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`member_id` int unsigned NOT NULL,
+			`game_code` varchar(30) NULL,
+			`paid_at` datetime NOT NULL,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: member_game
+				columns: [member_id, game_code]
+				unique: true
+		foreignKeys:
+			-
+				column: member_id
+				refTable: roster_members
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# Prepared games of a group, in the order they are played
+	session_queue:
+		order: 79
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`group_id` int unsigned NOT NULL,
+			`sort` int NOT NULL DEFAULT 0,
+			`origin` enum('teams','people','rotation') NOT NULL,
+			`added_by` enum('staff','tablet','phone') NOT NULL DEFAULT 'staff',
+			`solo` tinyint(1) NOT NULL DEFAULT 0,
+			`sides` JSON NOT NULL,
+			`created_at` datetime NOT NULL,
+			-- The load that took the game out of the line
+			`loaded_code` varchar(64) NULL,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: group_sort
+				columns: [group_id, sort]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# Who was put on which vest of a load, until its result file is imported; by the load id (hash and time of the load)
+	session_loads:
+		order: 79
+		definition: '''
+		(
+			`load_id` varchar(64) NOT NULL,
+			`group_id` int unsigned NOT NULL,
+			`vests` JSON NOT NULL,
+			`teams` JSON NOT NULL,
+			`queue_id` int unsigned NULL,
+			`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (`load_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: group_id
+				columns: [group_id]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE

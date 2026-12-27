@@ -21,6 +21,7 @@ use App\GameModels\Game\PrintStyle;
 use App\GameModels\Vest;
 use App\Gate\Models\GateScreenModel;
 use App\Gate\Models\MusicGroupDto;
+use App\Groups\Application\SessionGroupsSwitch;
 use App\Http\Inertia\VuePageController;
 use App\Http\Templates\NewGame\NewGameParams;
 use App\Models\GameGroup;
@@ -71,6 +72,7 @@ class NewGame extends VuePageController
         SerializerInterface        $serializer,
         private readonly PackBoard $packs,
         private readonly Cache     $cache,
+        private readonly SessionGroupsSwitch $sessionGroups,
     ) {
         $this->constructBase($featureConfig, $session, $unified, $reader, $legacyData, $serializer);
     }
@@ -149,6 +151,8 @@ class NewGame extends VuePageController
             ],
             // The game asked for by `?game=` (the games list's "+"), as the form imports a finished game.
             'game'           => $this->gameData($game),
+            // Only with LAC_SESSION_GROUPS: without it the page gets exactly what it got before
+            ...($this->sessionGroups->enabled ? ['sessionGroups' => true] : []),
         ]);
     }
 

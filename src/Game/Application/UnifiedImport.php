@@ -17,6 +17,8 @@ use App\Game\Infrastructure\LegacyModeMappingFile;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\GameModels\Game\Player as LegacyPlayer;
 use App\GameModels\Game\Team as LegacyTeam;
+use App\Groups\Application\GameLinks;
+use App\Groups\Application\LoadLink;
 use App\Models\GameGroup;
 use DateTimeImmutable;
 use Lsr\Caching\Cache;
@@ -74,6 +76,7 @@ class UnifiedImport
         private readonly StaffChoices       $choices,
         private readonly ParsedScores       $scores,
         private readonly StoredMatchResults $matches,
+        private readonly GameLinks          $groupLinks,
         private readonly string             $mappingFile = '',
         /** Seconds to wait for the other write of a game, see {@see GameWriteLock} */
         private readonly int                $lockWaitSeconds = 20,
@@ -89,10 +92,15 @@ class UnifiedImport
     public function store(LaserMaxxGame $parsed): void {
         $id = null;
         $match = null;
+        /** @var array{LoadLink,int}|null $linked */
+        $linked = null;
         try {
-            $id = new GameWriteLock($this->db, $this->cutover, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
-                return $this->write($parsed, $match);
+            $id = new GameWriteLock($this->db, $this->cutover, $this->lockWaitSeconds)->write(function () use ($parsed, &$match, &$linked): int {
+                return $this->write($parsed, $match, $linked);
             });
+            if ($linked !== null) {
+                $this->groupLinks->publish(...$linked);
+            }
         } finally {
             // A process that read the game while the transaction was open may have cached the old one.
             $parsed->clearCache();
@@ -111,12 +119,23 @@ class UnifiedImport
      * @param LaserMaxxGame<*, *> $parsed
      *
      * @param-out TournamentGame|null $match The match whose results changed with the game
+     * @param array{LoadLink,int}|null     $linked
+     * @param-out array{LoadLink,int}|null $linked The session group the game was linked to and its new revision
      *
      * @return int The id of the stored game
      * @throws Throwable
      */
-    private function write(LaserMaxxGame $parsed, ?TournamentGame &$match): int {
+    private function write(LaserMaxxGame $parsed, ?TournamentGame &$match, ?array &$linked): int {
+        // Before anything is read: the group of the load is locked first, as every write of a group locks it
+        $link = $this->groupLinks->forLoad($parsed->getMeta());
         $stored = $this->storedGame($parsed);
+        // A new game of a session group gets the people and teams of its load; a stored one keeps what it has
+        if ($stored !== null) {
+            $link = null;
+        }
+        if ($link !== null) {
+            $parsed->group = GameGroup::get($link->groupId);
+        }
         if ($stored === null) {
             if (empty($parsed->code)) {
                 $parsed->code = uniqid($parsed::getCodePrefix(), false);
@@ -139,7 +158,10 @@ class UnifiedImport
             $parsed,
             // Before the skill: the catalogue mode decides whether a game has team mates, and what the game keeps of the
             // stored one counts, as a recalculation of the stored game counts it.
-            function (Game $game) use ($parsed, $stored, &$snapshot): void {
+            function (Game $game) use ($parsed, $stored, &$snapshot, $link): void {
+                if ($link !== null) {
+                    $this->groupLinks->link($link, $game);
+                }
                 if ($stored === null) {
                     $snapshot = $this->assignMode($game, $parsed);
                 } else {
@@ -157,6 +179,10 @@ class UnifiedImport
             $this->snapshots->save($id, $snapshot);
         }
         $this->saveExtensions($parsed);
+        if ($link !== null) {
+            $revision = $this->groupLinks->stored($link, $game);
+            $linked = $revision === null ? null : [$link, $revision];
+        }
         if ($stored !== null || $bonus) {
             // The match takes its results from the stored game: its bonus points, typed places and results
             $match = $this->matches->update($game->code);

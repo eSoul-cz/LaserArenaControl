@@ -1,0 +1,26 @@
+# The session groups of the new game page (src/Groups, routes/sessionGroups.php)
+parameters:
+	sessionGroups:
+		# The groups with people, teams and payments; needs the unified tables too; env LAC_SESSION_GROUPS
+		enabled: false
+services:
+	groups.switch: App\Groups\Application\SessionGroupsSwitch(%sessionGroups.enabled%)
+	groups.repository: App\Groups\Infrastructure\GroupRepository
+	groups.mirror: App\Groups\Infrastructure\GroupMirror
+	groups.current: App\Groups\Infrastructure\CurrentGames
+	groups.details: App\Groups\Application\GroupDetails
+	groups.changes: App\Groups\Application\GroupChanges
+	groups.adoption: App\Groups\Application\GroupAdoption
+	groups.groups: App\Groups\Application\Groups
+	groups.people: App\Groups\Application\People
+	groups.teams: App\Groups\Application\Teams
+	groups.clearing: App\Groups\Application\ClearSessionGroups
+	groups.gameLinks: App\Groups\Application\GameLinks
+
+search:
+	groups.controllers:
+		in: %constants.appDir%src/Groups/Http
+		extends:
+			- Lsr\Core\Controllers\Controller
+		tags:
+			- controllers

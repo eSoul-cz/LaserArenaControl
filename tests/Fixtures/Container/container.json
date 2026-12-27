@@ -235,6 +235,10 @@
             "type": "App\\Cli\\Commands\\Games\\WayBackCommand",
             "tags": []
         },
+        "#App\\Cli\\Commands\\Groups\\MigrateGroupsCommand": {
+            "type": "App\\Cli\\Commands\\Groups\\MigrateGroupsCommand",
+            "tags": []
+        },
         "#App\\Cli\\Commands\\InstallCommand": {
             "type": "App\\Cli\\Commands\\InstallCommand",
             "tags": []
@@ -326,6 +330,27 @@
         },
         "#App\\Competition\\Controllers\\TournamentResults": {
             "type": "App\\Competition\\Controllers\\TournamentResults",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\GroupsController": {
+            "type": "App\\Groups\\Http\\GroupsController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\PeopleController": {
+            "type": "App\\Groups\\Http\\PeopleController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TeamsController": {
+            "type": "App\\Groups\\Http\\TeamsController",
             "tags": {
                 "controllers": true,
                 "nette.inject": true
@@ -740,6 +765,10 @@
             "tags": []
         },
         "#console.lazy:games:way-back": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
+        "#console.lazy:groups:migrate": {
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
@@ -1417,6 +1446,54 @@
         },
         "gotenberg": {
             "type": "App\\Services\\GotenbergService",
+            "tags": []
+        },
+        "groups.adoption": {
+            "type": "App\\Groups\\Application\\GroupAdoption",
+            "tags": []
+        },
+        "groups.changes": {
+            "type": "App\\Groups\\Application\\GroupChanges",
+            "tags": []
+        },
+        "groups.clearing": {
+            "type": "App\\Groups\\Application\\ClearSessionGroups",
+            "tags": []
+        },
+        "groups.current": {
+            "type": "App\\Groups\\Infrastructure\\CurrentGames",
+            "tags": []
+        },
+        "groups.details": {
+            "type": "App\\Groups\\Application\\GroupDetails",
+            "tags": []
+        },
+        "groups.gameLinks": {
+            "type": "App\\Groups\\Application\\GameLinks",
+            "tags": []
+        },
+        "groups.groups": {
+            "type": "App\\Groups\\Application\\Groups",
+            "tags": []
+        },
+        "groups.mirror": {
+            "type": "App\\Groups\\Infrastructure\\GroupMirror",
+            "tags": []
+        },
+        "groups.people": {
+            "type": "App\\Groups\\Application\\People",
+            "tags": []
+        },
+        "groups.repository": {
+            "type": "App\\Groups\\Infrastructure\\GroupRepository",
+            "tags": []
+        },
+        "groups.switch": {
+            "type": "App\\Groups\\Application\\SessionGroupsSwitch",
+            "tags": []
+        },
+        "groups.teams": {
+            "type": "App\\Groups\\Application\\Teams",
             "tags": []
         },
         "guzzle": {
@@ -2724,6 +2801,11 @@
                 "#App\\Cli\\Commands\\Games\\WayBackCommand"
             ]
         ],
+        "App\\Cli\\Commands\\Groups\\MigrateGroupsCommand": [
+            [
+                "#App\\Cli\\Commands\\Groups\\MigrateGroupsCommand"
+            ]
+        ],
         "App\\Cli\\Commands\\InstallCommand": [
             [
                 "#App\\Cli\\Commands\\InstallCommand"
@@ -3534,6 +3616,88 @@
                 "gate.widgets.top_skills"
             ]
         ],
+        "App\\Groups\\Application\\ClearSessionGroups": [
+            [
+                "groups.clearing"
+            ]
+        ],
+        "App\\Groups\\Application\\GameLinks": [
+            [
+                "groups.gameLinks"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupAdoption": [
+            [
+                "groups.adoption"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupChanges": [
+            [
+                "groups.changes"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupDetails": [
+            [
+                "groups.details"
+            ]
+        ],
+        "App\\Groups\\Application\\Groups": [
+            [
+                "groups.groups"
+            ]
+        ],
+        "App\\Groups\\Application\\People": [
+            [
+                "groups.people"
+            ]
+        ],
+        "App\\Groups\\Application\\SessionGroupsSwitch": [
+            [
+                "groups.switch"
+            ]
+        ],
+        "App\\Groups\\Application\\Teams": [
+            [
+                "groups.teams"
+            ]
+        ],
+        "App\\Groups\\Http\\GroupController": [
+            [
+                "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\TeamsController"
+            ]
+        ],
+        "App\\Groups\\Http\\GroupsController": [
+            [
+                "#App\\Groups\\Http\\GroupsController"
+            ]
+        ],
+        "App\\Groups\\Http\\PeopleController": [
+            [
+                "#App\\Groups\\Http\\PeopleController"
+            ]
+        ],
+        "App\\Groups\\Http\\TeamsController": [
+            [
+                "#App\\Groups\\Http\\TeamsController"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\CurrentGames": [
+            [
+                "groups.current"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\GroupMirror": [
+            [
+                "groups.mirror"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\GroupRepository": [
+            [
+                "groups.repository"
+            ]
+        ],
         "App\\Http\\Controllers\\Api\\AgentEndpoint": [
             [
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint"
@@ -4297,6 +4461,9 @@
                 "#App\\Competition\\Controllers\\SettingsController",
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
+                "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
                 "#App\\Http\\Controllers\\Api\\Cache",
@@ -4489,6 +4656,9 @@
                 "#App\\Competition\\Controllers\\SettingsController",
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
+                "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
                 "#App\\Http\\Controllers\\Api\\Cache",
@@ -5233,6 +5403,7 @@
                 "#App\\Cli\\Commands\\Games\\RecalculateSkillsGameCommand",
                 "#App\\Cli\\Commands\\Games\\SyncGameCommand",
                 "#App\\Cli\\Commands\\Games\\WayBackCommand",
+                "#App\\Cli\\Commands\\Groups\\MigrateGroupsCommand",
                 "#App\\Cli\\Commands\\InstallCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncMusicCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncPlayersCommand",
@@ -5266,6 +5437,7 @@
                 "#console.lazy:games:simulate",
                 "#console.lazy:games:sync",
                 "#console.lazy:games:way-back",
+                "#console.lazy:groups:migrate",
                 "#console.lazy:install",
                 "#console.lazy:laserliga:sync-music",
                 "#console.lazy:laserliga:sync-players",
@@ -5318,6 +5490,7 @@
                 "#console.lazy:games:simulate",
                 "#console.lazy:games:sync",
                 "#console.lazy:games:way-back",
+                "#console.lazy:groups:migrate",
                 "#console.lazy:install",
                 "#console.lazy:laserliga:sync-music",
                 "#console.lazy:laserliga:sync-players",
@@ -5361,6 +5534,7 @@
                 "#App\\Cli\\Commands\\Games\\RecalculateSkillsGameCommand",
                 "#App\\Cli\\Commands\\Games\\SyncGameCommand",
                 "#App\\Cli\\Commands\\Games\\WayBackCommand",
+                "#App\\Cli\\Commands\\Groups\\MigrateGroupsCommand",
                 "#App\\Cli\\Commands\\InstallCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncMusicCommand",
                 "#App\\Cli\\Commands\\LaserLiga\\SyncPlayersCommand",
@@ -5394,6 +5568,7 @@
                 "#console.lazy:games:simulate",
                 "#console.lazy:games:sync",
                 "#console.lazy:games:way-back",
+                "#console.lazy:groups:migrate",
                 "#console.lazy:install",
                 "#console.lazy:laserliga:sync-music",
                 "#console.lazy:laserliga:sync-players",
@@ -5836,6 +6011,9 @@
             "routeFiles": []
         },
         "rrMemoryGuard": 0.8,
+        "sessionGroups": {
+            "enabled": false
+        },
         "symfony": {
             "normalizer": {
                 "context": {

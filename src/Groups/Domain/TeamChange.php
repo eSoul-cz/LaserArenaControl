@@ -30,6 +30,20 @@ final readonly class TeamChange
      * @return list<self> Only the teams whose people change
      */
     public static function plan(array $teams, array $wanted, array $taken = []): array {
-        throw new \LogicException('Not implemented.');
+        $moved = array_merge($taken, ...array_values($wanted));
+        $changes = [];
+        foreach ($teams as $team) {
+            $people = $wanted[$team->id] ?? array_values(array_diff($team->people, $moved));
+            if (count($people) === count($team->people) && array_diff($people, $team->people) === []) {
+                continue;
+            }
+            $action = match (true) {
+                ! $team->fixed => TeamAction::Update,
+                $people === [] => TeamAction::Retire,
+                default => TeamAction::Replace,
+            };
+            $changes[] = new self($team->id, $action, $people);
+        }
+        return $changes;
     }
 }

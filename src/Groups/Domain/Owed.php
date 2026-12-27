@@ -11,6 +11,35 @@ namespace App\Groups\Domain;
 final class Owed
 {
     public static function of(PaymentAccount $account): Standing {
-        throw new \LogicException('Not implemented.');
+        $own = array_fill_keys([...$account->finished, ...$account->running], true);
+        $paid = [];
+        $prepaid = 0;
+        foreach ($account->payments as $code) {
+            if ($code !== null && isset($own[$code])) {
+                $paid[$code] = true;
+            } else {
+                $prepaid++;
+            }
+        }
+        $owed = [];
+        if ( ! $account->free) {
+            foreach ($account->finished as $code) {
+                if (isset($paid[$code])) {
+                    continue;
+                }
+                if ($prepaid > 0) {
+                    $paid[$code] = true;
+                    $prepaid--;
+                } else {
+                    $owed[] = $code;
+                }
+            }
+        }
+        $all = [...$account->finished, ...$account->running];
+        return new Standing(
+            array_values(array_filter($all, static fn (string $code): bool => isset($paid[$code]))),
+            $owed,
+            $prepaid,
+        );
     }
 }

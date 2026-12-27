@@ -21,14 +21,39 @@ final class Payments
      * @throws InvalidArgumentException A cell of a person without an account, or of a game the person didn't play
      */
     public static function cells(array $accounts, array $cells): PaymentChange {
-        throw new \LogicException('Not implemented.');
+        /** @var array<int,list<?string>> $rows The rows as they will be, by person */
+        $rows = [];
+        foreach ($cells as $cell) {
+            $account = $accounts[$cell->personId] ?? null;
+            if ($account === null || ! in_array($cell->code, [...$account->finished, ...$account->running], true)) {
+                throw new InvalidArgumentException('No such person in that game.');
+            }
+            $rows[$cell->personId] ??= $account->payments;
+            $now = self::withPayments($account, $rows[$cell->personId]);
+            if (in_array($cell->code, Owed::of($now)->paid, true) === $cell->paid) {
+                continue;
+            }
+            $rows[$cell->personId] = $cell->paid
+                ? [...$rows[$cell->personId], $cell->code]
+                : self::unpay($now, $cell->code);
+        }
+        $add = $remove = [];
+        foreach ($rows as $person => $after) {
+            $before = $accounts[$person]->payments;
+            array_push($add, ...self::missing($person, $after, $before));
+            array_push($remove, ...self::missing($person, $before, $after));
+        }
+        return new PaymentChange($add, $remove);
     }
 
     /**
      * Everything one person owes.
      */
     public static function person(PaymentAccount $account): PaymentChange {
-        throw new \LogicException('Not implemented.');
+        return new PaymentChange(array_map(
+            static fn (string $code): PaymentRow => new PaymentRow($account->personId, $code),
+            Owed::of($account)->owed,
+        ));
     }
 
     /**
@@ -37,7 +62,17 @@ final class Payments
      * @param iterable<PaymentAccount> $accounts
      */
     public static function game(iterable $accounts, string $code): PaymentChange {
-        throw new \LogicException('Not implemented.');
+        $add = [];
+        foreach ($accounts as $account) {
+            if (
+                ! $account->free
+                && in_array($code, [...$account->finished, ...$account->running], true)
+                && ! in_array($code, Owed::of($account)->paid, true)
+            ) {
+                $add[] = new PaymentRow($account->personId, $code);
+            }
+        }
+        return new PaymentChange($add);
     }
 
     /**
@@ -49,6 +84,69 @@ final class Payments
      * @throws InvalidArgumentException $games below 1
      */
     public static function everybody(iterable $accounts, int $games): PaymentChange {
-        throw new \LogicException('Not implemented.');
+        if ($games < 1) {
+            throw new InvalidArgumentException('At least one game.');
+        }
+        $add = [];
+        foreach ($accounts as $account) {
+            $missing = $account->free ? 0 : $games - count($account->payments);
+            if ($missing < 1) {
+                continue;
+            }
+            // What is owed gets its own rows, the rest stays prepaid.
+            $codes = array_slice(Owed::of($account)->owed, 0, $missing);
+            foreach ([...$codes, ...array_fill(0, $missing - count($codes), null)] as $code) {
+                $add[] = new PaymentRow($account->personId, $code);
+            }
+        }
+        return new PaymentChange($add);
+    }
+
+    /**
+     * The rows with a paid game unpaid. When prepaid games would pay it again, they go: the other games they paid get
+     * rows of their own first.
+     *
+     * @return list<?string>
+     */
+    private static function unpay(PaymentAccount $account, string $code): array {
+        $rows = array_values(array_filter($account->payments, static fn (?string $row): bool => $row !== $code));
+        $without = self::withPayments($account, $rows);
+        $paid = Owed::of($without)->paid;
+        if ( ! in_array($code, $paid, true)) {
+            return $rows;
+        }
+        $own = [...$account->finished, ...$account->running];
+        return array_values(array_filter(
+            [...$rows, ...array_diff($paid, $rows, [$code])],
+            static fn (?string $row): bool => $row !== null && in_array($row, $own, true),
+        ));
+    }
+
+    /**
+     * @param list<?string> $payments
+     */
+    private static function withPayments(PaymentAccount $account, array $payments): PaymentAccount {
+        return new PaymentAccount($account->personId, $account->finished, $account->running, $payments, $account->free);
+    }
+
+    /**
+     * The rows of $rows that $other doesn't have, counting repeats.
+     *
+     * @param list<?string> $rows
+     * @param list<?string> $other
+     *
+     * @return list<PaymentRow>
+     */
+    private static function missing(int $person, array $rows, array $other): array {
+        $missing = [];
+        foreach ($rows as $code) {
+            $at = array_search($code, $other, true);
+            if ($at === false) {
+                $missing[] = new PaymentRow($person, $code);
+            } else {
+                unset($other[$at]);
+            }
+        }
+        return $missing;
     }
 }

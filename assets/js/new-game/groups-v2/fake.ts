@@ -161,6 +161,10 @@ export class FakeGroups {
                 return this.change(id, (g) => (g.persons = g.persons.filter((p) => p.id !== person)));
             }
             if (action === 'merge') {
+                const played = (game: SessionGroup['gamesPlayed'][number], who: unknown) => game.players.some((player) => player.personId === who);
+                if (group.gamesPlayed.some((game) => played(game, person) && played(game, body.into))) {
+                    throw error(409, { values: { reason: 'same-game' } });
+                }
                 return this.change(id, (g) => {
                     g.persons = g.persons.filter((p) => p.id !== person);
                     for (const p of g.persons) p.similarTo = p.similarTo.filter((other) => other !== person);

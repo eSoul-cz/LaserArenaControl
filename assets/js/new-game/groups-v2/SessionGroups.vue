@@ -52,10 +52,15 @@ watch(
         index.show(open && id === null);
         if (!open) return;
         if (id === null) void readRunning();
-        else void props.store.load(id);
+        else void read(id);
     },
     { immediate: true },
 );
+
+/** Gone, or LAC could not take the group over while a game was being saved: the list, to open it again. */
+async function read(id: number) {
+    if (!(await props.store.load(id)) && shown.value === id) shown.value = null;
+}
 
 const root = useTemplateRef<HTMLDivElement>('root');
 async function toList() {

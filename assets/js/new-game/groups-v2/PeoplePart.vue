@@ -23,7 +23,7 @@ import { request } from '@/utils/http';
 import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
 import { sameNameConflict, type Divide, type GroupsApi, type NewPerson, type PersonPatch, type SameNameConflict } from './api';
 import DividePanel from './DividePanel.vue';
-import { distinctNames, shownStars, storedStars } from './people';
+import { distinctNames, mergeable, shownStars, storedStars } from './people';
 import './PeoplePart.css';
 import PersonDialog from './PersonDialog.vue';
 import type { GroupStore } from './useGroupStore';
@@ -377,7 +377,7 @@ defineExpose({ focus: () => mainLine.value?.focus() });
 
         <PersonDialog
             :person="edited"
-            :others="group.persons.filter((person) => person.id !== editing)"
+            :others="editing === null ? [] : mergeable(group, editing)"
             @close="editing = null"
             @save="save"
             @remove="remove"

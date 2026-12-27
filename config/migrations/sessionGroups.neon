@@ -304,3 +304,37 @@ tables:
 				refColumn: id
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# The customers' tablets: the device's key (its hash), and the group sent to it with the token that opens it
+	session_tablets:
+		order: 79
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`name` varchar(20) NOT NULL,
+			`secret_hash` char(64) NOT NULL,
+			`group_id` int unsigned NULL,
+			`token` char(64) NULL,
+			`seen_at` datetime NOT NULL,
+			`created_at` datetime NOT NULL,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: secret_hash
+				columns: [secret_hash]
+				unique: true
+			-
+				name: token
+				columns: [token]
+				unique: true
+			-
+				name: group_id
+				columns: [group_id]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: SET NULL
+				onUpdate: CASCADE

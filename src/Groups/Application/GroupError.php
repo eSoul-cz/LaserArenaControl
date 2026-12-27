@@ -27,6 +27,11 @@ final class GroupError extends RuntimeException
         return new self(404, 'not-found', lang('Nenalezeno', context: 'groups'));
     }
 
+    /** A tablet that is not let in */
+    public static function access(string $reason, string $message): self {
+        return new self(401, $reason, $message);
+    }
+
     /**
      * @param array<string,mixed> $data
      */

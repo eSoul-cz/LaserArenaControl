@@ -28,6 +28,7 @@ final readonly class ClearSessionGroups
         private GroupMirror     $mirror,
         private GroupChanges    $changes,
         private GroupDetails    $details,
+        private Tablets         $tablets,
     ) {
     }
 
@@ -106,6 +107,8 @@ final readonly class ClearSessionGroups
         } else {
             $this->changes->publish($group->id, $revision);
         }
+        // A tablet the group was sent to gives it back
+        $this->tablets->takeBackGroup($group->id);
         $deleted ? $response->deleted++ : $response->hidden++;
     }
 

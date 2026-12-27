@@ -25,7 +25,7 @@ class QueueController extends GroupController
                 $groupId,
                 $input->choice('origin', ['teams', 'people', 'rotation']),
                 $input->bool('solo'),
-                self::sides($input),
+                $input->sides(),
                 $input->choice('addedBy', ['staff', 'tablet', 'phone']),
                 $input->bool('first'),
             );
@@ -50,25 +50,11 @@ class QueueController extends GroupController
     }
 
     public function update(int $groupId, int $itemId, Request $request): ResponseInterface {
-        return $this->change($groupId, fn () => $this->queue->update($groupId, $itemId, self::sides($this->input($request))));
+        return $this->change($groupId, fn () => $this->queue->update($groupId, $itemId, $this->input($request)->sides()));
     }
 
     public function delete(int $groupId, int $itemId): ResponseInterface {
         return $this->change($groupId, fn () => $this->queue->delete($groupId, $itemId));
-    }
-
-    /**
-     * @return list<array{color:int,teamId:int|null,people:list<int>}>
-     */
-    private static function sides(Input $input): array {
-        return array_map(
-            static fn (Input $side) => [
-                'color'  => $side->int('color', 0, 15) ?? 0,
-                'teamId' => $side->int('teamId'),
-                'people' => $side->ids('people'),
-            ],
-            $input->items('sides', 16),
-        );
     }
 
     /**

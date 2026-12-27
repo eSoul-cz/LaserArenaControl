@@ -21,22 +21,7 @@ class PeopleController extends GroupController
     public function add(int $groupId, Request $request): ResponseInterface {
         return $this->change($groupId, function () use ($groupId, $request): void {
             $input = $this->input($request);
-            $people = array_map(
-                static function (Input $person): array {
-                    $code = $person->text('code', 20);
-                    return [
-                        'name'          => $person->name('name', $code !== null),
-                        'code'          => $code,
-                        'label'         => $person->text('label', 20),
-                        'stars'         => $person->int('stars', 1, 6),
-                        'preferredVest' => $person->int('preferredVest', 1, 255),
-                        'teamId'        => $person->int('teamId'),
-                        'addedBy'       => $person->choice('addedBy', ['staff', 'tablet', 'phone']),
-                    ];
-                },
-                $input->items('people', 200),
-            );
-            $this->people->add($groupId, $people, $input->choice('sameName', ['ask', 'same', 'new']));
+            $this->people->add($groupId, $input->people(), $input->choice('sameName', ['ask', 'same', 'new']));
         });
     }
 

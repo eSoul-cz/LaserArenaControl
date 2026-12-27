@@ -15,8 +15,13 @@ use App\Groups\Http\PeopleController;
 use App\Groups\Http\PrintController;
 use App\Groups\Http\QueueController;
 use App\Groups\Http\ResultsController;
+use App\Groups\Http\TabletDeviceController;
+use App\Groups\Http\TabletGroupController;
+use App\Groups\Http\TabletPageController;
+use App\Groups\Http\TabletsController;
 use App\Groups\Http\TeamsController;
 use Lsr\Core\Routing\Router;
+use Lsr\Inertia\Middleware\InertiaMiddleware;
 
 /** @var Router $this */
 
@@ -67,3 +72,33 @@ $payments->post('', [PaymentsController::class, 'pay']);
 $payments->post('undo', [PaymentsController::class, 'undo']);
 
 $group->group('games')->group('{code}')->post('persons', [ResultsController::class, 'assign']);
+$group->post('tablet', [TabletsController::class, 'send']);
+
+$tablets = $this->group('/tablets');
+$tablets->get('', [TabletsController::class, 'list']);
+$tablet = $tablets->group('{tabletId}');
+$tablet->delete('', [TabletsController::class, 'forget']);
+$tablet->delete('group', [TabletsController::class, 'takeBack']);
+
+// The customers' tablet: only what its key and the token of a sent group let it do
+$public = $this->group('public')->group('tablet');
+$public->get('', [TabletPageController::class, 'show'])->middleware($this->serviceRef(InertiaMiddleware::class))->name('public-tablet');
+$public->post('devices', [TabletDeviceController::class, 'register']);
+$public->get('device', [TabletDeviceController::class, 'device']);
+
+$sent = $public->group('group');
+$sent->get('', [TabletGroupController::class, 'show']);
+$sent->patch('', [TabletGroupController::class, 'rename']);
+$sent->get('games/{code}', [TabletGroupController::class, 'game']);
+$sent->post('people', [TabletGroupController::class, 'addPeople']);
+$sent->group('people')->group('{personId}')
+    ->patch('', [TabletGroupController::class, 'updatePerson'])
+    ->delete('', [TabletGroupController::class, 'deletePerson']);
+$sent->post('teams', [TabletGroupController::class, 'addTeam']);
+$sent->group('teams')->post('divide', [TabletGroupController::class, 'divide']);
+$sent->group('teams')->group('{teamId}')
+    ->patch('', [TabletGroupController::class, 'updateTeam'])
+    ->delete('', [TabletGroupController::class, 'deleteTeam']);
+$sent->post('queue', [TabletGroupController::class, 'queue']);
+$sent->group('queue')->post('generate', [TabletGroupController::class, 'generate']);
+$sent->group('queue')->group('{itemId}')->delete('', [TabletGroupController::class, 'unqueue']);

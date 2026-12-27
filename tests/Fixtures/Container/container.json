@@ -1525,6 +1525,10 @@
             "type": "App\\Groups\\Application\\SessionGroupsSwitch",
             "tags": []
         },
+        "groups.takeover": {
+            "type": "App\\Groups\\Application\\GroupTakeover",
+            "tags": []
+        },
         "groups.teams": {
             "type": "App\\Groups\\Application\\Teams",
             "tags": []
@@ -3672,6 +3676,11 @@
         "App\\Groups\\Application\\GroupDetails": [
             [
                 "groups.details"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupTakeover": [
+            [
+                "groups.takeover"
             ]
         ],
         "App\\Groups\\Application\\Groups": [

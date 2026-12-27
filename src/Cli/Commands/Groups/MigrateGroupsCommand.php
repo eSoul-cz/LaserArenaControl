@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Cli\Commands\Groups;
 
 use App\Game\Application\Cutover\CutoverState;
-use App\Groups\Application\GroupChanges;
+use App\Groups\Application\GroupTakeover;
 use App\Groups\Application\SessionGroupsSwitch;
-use App\Groups\Infrastructure\GroupRepository;
 use Override;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -15,16 +14,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 /**
- * Takes the old groups over into session groups, with the same ids: the ones with games, except the groups of tables and
- * tournaments. Can be run again: what was taken over is left alone.
+ * Takes the old groups over into session groups ({@see GroupTakeover}), on an arena that runs the unified tables already.
  */
 class MigrateGroupsCommand extends Command
 {
     public function __construct(
         private readonly SessionGroupsSwitch $sessionGroups,
         private readonly CutoverState        $cutover,
-        private readonly GroupRepository     $repository,
-        private readonly GroupChanges        $changes,
+        private readonly GroupTakeover       $takeover,
     ) {
         parent::__construct();
     }
@@ -46,29 +43,16 @@ class MigrateGroupsCommand extends Command
         }
         $this->cutover->assertVerified();
 
-        $skip = array_flip($this->repository->heldGroups());
-        $ids = $this->repository->ids();
-        $games = $this->repository->groupGames($ids);
-        $taken = 0;
-        $failed = 0;
-        foreach ($ids as $id) {
-            if (isset($skip[$id]) || ! isset($games[$id])) {
-                continue;
-            }
-            try {
-                $group = $this->repository->find($id);
-                if ($group === null || $group->adopted) {
-                    continue;
+        [$taken, $failed] = $this->takeover->all(
+            static function (int $id, string $name, ?Throwable $e) use ($output): void {
+                if ($e === null) {
+                    $output->writeln(sprintf('%d: %s', $id, $name), OutputInterface::VERBOSITY_VERBOSE);
+                } else {
+                    $output->writeln(sprintf('<error>Group %d was not taken over: %s</error>', $id, $e->getMessage()));
                 }
-                $this->changes->adopt($group);
-                $taken++;
-                $output->writeln(sprintf('%d: %s', $id, $group->name), OutputInterface::VERBOSITY_VERBOSE);
-            } catch (Throwable $e) {
-                $failed++;
-                $output->writeln(sprintf('<error>Group %d was not taken over: %s</error>', $id, $e->getMessage()));
-            }
-        }
-        $output->writeln(sprintf('Taken over %d groups, %d failed.', $taken, $failed));
+            },
+        );
+        $output->writeln(sprintf('Taken over %d groups, %d failed.', count($taken), $failed));
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

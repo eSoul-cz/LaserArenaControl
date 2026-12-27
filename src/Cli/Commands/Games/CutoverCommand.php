@@ -20,6 +20,8 @@ use App\Game\Infrastructure\LegacyGamesWithoutSecondCopies;
 use App\Game\Infrastructure\MigrationLock;
 use App\Game\Infrastructure\MigrationStopped;
 use App\Game\Infrastructure\ReadOnlyRun;
+use App\Groups\Application\GroupTakeover;
+use App\Groups\Application\SessionGroupsSwitch;
 use App\Install\DbInstall;
 use App\Install\Install;
 use App\Services\GameSaver;
@@ -81,6 +83,8 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         private readonly ReadOnlyRun      $readOnly,
         private readonly LockFactory      $locks,
         private readonly Connection       $db,
+        private readonly GroupTakeover    $takeover,
+        private readonly SessionGroupsSwitch $groups,
     ) {
         parent::__construct();
     }
@@ -425,6 +429,10 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             $this->baseline->capture();
             $this->state->markVerified($summary, $fingerprint);
         });
+        // Only now: what writes a game asks for the recorded move
+        if ($this->groups->wanted) {
+            $this->takeOverGroups($heartbeat);
+        }
         $this->section(
             static fn (): string => sprintf(
                 lang('Převod je hotový a zkontrolovaný (%s).', context: 'cutover'),
@@ -444,6 +452,42 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $this->finish();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The old groups with games become session groups, as `groups:migrate` makes them. A group that fails stays an old
+     * one and does not fail the move: that command takes it over later.
+     *
+     * @param Closure(): void $heartbeat
+     */
+    private function takeOverGroups(Closure $heartbeat): void {
+        $this->section(static fn (): string => lang('Převzetí skupin', context: 'cutover'));
+        [$taken, $failed] = $this->takeover->all(function (int $id, string $name, ?Throwable $e) use ($heartbeat): void {
+            $heartbeat();
+            if ($e !== null) {
+                $this->report->warn(
+                    static fn (): string => sprintf(
+                        lang('Skupina %d (%s) se nepřevzala: %s', context: 'cutover'),
+                        $id,
+                        $name,
+                        $e->getMessage(),
+                    ),
+                );
+            }
+        });
+        // What was made of the old groups is nothing to enter again after a way back
+        $this->baseline->adoptGroups($taken);
+        $count = count($taken);
+        $this->report->info(static fn (): string => sprintf(lang('Převzaté skupiny: %d', context: 'cutover'), $count));
+        if ($failed > 0) {
+            $this->report->warn(
+                static fn (): string => lang(
+                    'Nepřevzaté skupiny převezme po zapnutí příkaz groups:migrate.',
+                    context: 'cutover',
+                ),
+            );
+        }
+        $this->flush();
     }
 
     /**

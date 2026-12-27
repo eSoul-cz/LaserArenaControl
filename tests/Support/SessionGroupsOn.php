@@ -109,7 +109,7 @@ trait SessionGroupsOn
                 }
             }
         }
-        foreach (['game.edits', 'groups.details', 'groups.changes', 'groups.adoption', 'groups.groups', 'groups.people', 'groups.teams', 'groups.clearing', 'groups.gameLinks', 'groups.results', 'groups.queue', 'groups.paying', 'gamesLoad'] as $name) {
+        foreach (['game.edits', 'groups.details', 'groups.changes', 'groups.adoption', 'groups.takeover', 'groups.groups', 'groups.people', 'groups.teams', 'groups.clearing', 'groups.gameLinks', 'groups.results', 'groups.queue', 'groups.paying', 'gamesLoad'] as $name) {
             if ($container->isCreated($name)) {
                 $container->removeService($name);
             }

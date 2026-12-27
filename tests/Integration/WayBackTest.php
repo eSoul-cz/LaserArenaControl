@@ -35,7 +35,7 @@ final class WayBackTest extends TestCase
     use CutoverScenario;
 
     private const array FIXTURE_TABLES = [
-        'tournament_game_teams', 'tournament_games', 'tournament_teams', 'tournaments', 'price_groups', 'game_groups',
+        'tournament_game_teams', 'tournament_games', 'tournament_teams', 'tournaments', 'price_groups', 'session_groups', 'game_groups',
     ];
 
     #[Test]
@@ -51,6 +51,26 @@ final class WayBackTest extends TestCase
         $games = $this->count_('evo5_games') + $this->count_('evo6_games');
         $this->runWayBackSql();
         self::assertSame($games, $this->count_('evo5_games') + $this->count_('evo6_games'));
+    }
+
+    #[Test]
+    public function people_teams_payments_and_prepared_games_of_the_new_groups_are_listed(): void {
+        $this->moveAndSwitchOn();
+        $now = new DateTimeImmutable('2026-12-05 14:30:00');
+        $this->insert('game_groups', ['id_group' => 901, 'name' => 'Oslava']);
+        $this->insert('session_groups', ['id' => 901, 'name' => 'Oslava', 'active' => 1, 'created_at' => $now]);
+        $this->insert('roster_members', ['id' => 901, 'session_group_id' => 901, 'name' => 'Kuba']);
+        $this->insert('session_people', ['member_id' => 901, 'group_id' => 901, 'added_at' => $now]);
+        $this->insert('session_teams', ['group_id' => 901, 'name' => 'Draci', 'color' => 1]);
+        $this->insert('session_payments', ['member_id' => 901, 'paid_at' => $now]);
+        $this->insert('session_queue', ['group_id' => 901, 'origin' => 'people', 'sides' => '[]', 'created_at' => $now]);
+
+        $output = $this->wayBack()->getDisplay();
+
+        // The person, their team, what they paid and the game prepared for the group
+        foreach (['Kuba', 'Draci (Oslava)', 'Kuba (Oslava)', 'Oslava 2026-12-05 14:30'] as $entry) {
+            self::assertStringContainsString($entry, $output);
+        }
     }
 
     #[Test]

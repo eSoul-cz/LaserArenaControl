@@ -278,7 +278,14 @@ final readonly class GameLinks
             }
         }
         $teamPeople = $this->repository->teamPeople($groupId);
-        $group = array_map(static fn (MemberRow $member) => $member->id, $this->repository->members([$groupId]));
+        $group = [];
+        $paused = [];
+        foreach ($this->repository->members([$groupId]) as $member) {
+            $group[] = $member->id;
+            if ($member->paused) {
+                $paused[] = $member->id;
+            }
+        }
         $claims = [];
         foreach ($sides as $color => $sideVests) {
             $teamId = (int) $formTeams[$color]['team'];
@@ -286,7 +293,7 @@ final readonly class GameLinks
                 continue;
             }
             $people = array_values(array_intersect_key($vests, array_flip($sideVests)));
-            $after = TeamChange::side($teamPeople[$teamId] ?? [], $people, $group);
+            $after = TeamChange::side($teamPeople[$teamId] ?? [], $people, $group, $paused);
             $own = count(array_intersect($people, $teamPeople[$teamId] ?? []));
             // Named for two sides, a team is the one with more of its people
             if ($after !== null && $own > ($claims[$teamId]['own'] ?? 0)) {

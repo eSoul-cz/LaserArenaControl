@@ -77,4 +77,8 @@ class TeamChangeTest extends TestCase
         self::assertSame([1, 2, 3, 4], TeamChange::side([1, 2, 3, 4], [2, 1], $group), 'two sit out');
         self::assertSame([1, 2, 3, 4], TeamChange::side([1, 2, 3, 4], [1, 2, 3, 99], $group), 'a guest stands in');
     }
+
+    public function test_a_paused_person_stays_in_a_team_that_swaps_somebody(): void {
+        self::assertSame([1, 2, 5, 4], TeamChange::side([1, 2, 3, 4], [1, 2, 5], [1, 2, 3, 4, 5], paused: [4, 9]));
+    }
 }

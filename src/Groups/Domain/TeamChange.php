@@ -23,22 +23,28 @@ final readonly class TeamChange
     /**
      * Whether a side of a loaded game is a team although not all of its people are the team's. Up to as many others as
      * the team's own on the side are a swap: the team is then the side's people of the group. More of them: the side is
-     * not this team. A person missing with nobody new from the group only sits this game out.
+     * not this team. A person missing with nobody new from the group only sits this game out, and a paused one stays
+     * in the team whoever else comes.
      *
-     * @param list<int> $team  The team's people
-     * @param list<int> $side  The people on the side's vests
-     * @param list<int> $group The people of the team's group
+     * @param list<int> $team   The team's people
+     * @param list<int> $side   The people on the side's vests
+     * @param list<int> $group  The people of the team's group
+     * @param list<int> $paused People who do not play now
      *
      * @return list<int>|null The people the team has with this game; null when the side is not the team
      */
-    public static function side(array $team, array $side, array $group): ?array {
+    public static function side(array $team, array $side, array $group, array $paused = []): ?array {
         $own = array_intersect($side, $team);
         $others = array_diff($side, $team);
         if ($own === [] || count($others) > count($own)) {
             return null;
         }
 
-        return array_intersect($others, $group) === [] ? $team : array_values(array_intersect($side, $group));
+        if (array_intersect($others, $group) === []) {
+            return $team;
+        }
+
+        return [...array_intersect($side, $group), ...array_diff(array_intersect($team, $paused), $side)];
     }
 
     /**

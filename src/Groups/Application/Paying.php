@@ -53,7 +53,7 @@ final readonly class Paying
     }
 
     public function undo(int $groupId, string $undo): void {
-        $change = self::decode($undo);
+        [$change, $left] = self::decode($undo);
         $members = $this->repository->memberGroups(
             array_map(static fn (PaymentRow $row) => $row->personId, [...$change->add, ...$change->remove]),
         );
@@ -62,7 +62,16 @@ final readonly class Paying
                 throw self::invalid();
             }
         }
-        $this->write($change);
+        // Only what is still as the click left it: the same request sent twice, or a box changed since, is not taken
+        // back again. Games paid ahead have no code to tell them apart by.
+        $now = $this->counts($change);
+        $untouched = static fn (PaymentRow $row) => ($now[self::key($row)] ?? 0) === ($left[self::key($row)] ?? 0);
+        $this->write(
+            new PaymentChange(
+                array_values(array_filter($change->add, $untouched)),
+                array_values(array_filter($change->remove, $untouched)),
+            ),
+        );
     }
 
     /**
@@ -83,10 +92,31 @@ final readonly class Paying
                 [
                     'add'    => array_map(static fn (PaymentRow $row) => [$row->personId, $row->code], $back->add),
                     'remove' => array_map(static fn (PaymentRow $row) => [$row->personId, $row->code], $back->remove),
+                    'left'   => $this->counts($back),
                 ],
                 JSON_THROW_ON_ERROR,
             ),
         );
+    }
+
+    /**
+     * @return array<string,int> The stored rows of each person and game the change names, by {@see self::key()}
+     */
+    private function counts(PaymentChange $change): array {
+        $rows = [...$change->add, ...$change->remove];
+        $payments = $this->repository->payments(
+            array_values(array_unique(array_map(static fn (PaymentRow $row) => $row->personId, $rows))),
+        );
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[self::key($row)] = count(array_keys($payments[$row->personId] ?? [], $row->code, true));
+        }
+
+        return $counts;
+    }
+
+    private static function key(PaymentRow $row): string {
+        return $row->personId . ':' . $row->code;
     }
 
     /**
@@ -143,7 +173,10 @@ final readonly class Paying
         }
     }
 
-    private static function decode(string $undo): PaymentChange {
+    /**
+     * @return array{PaymentChange,array<array-key,mixed>} What to do, and the rows as they were when it was made
+     */
+    private static function decode(string $undo): array {
         try {
             $data = json_decode((string) base64_decode($undo, true), true, 4, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
@@ -160,7 +193,9 @@ final readonly class Paying
             }
         }
 
-        return new PaymentChange($rows['add'], $rows['remove']);
+        $left = is_array($data['left'] ?? null) ? $data['left'] : throw self::invalid();
+
+        return [new PaymentChange($rows['add'], $rows['remove']), $left];
     }
 
     private static function invalid(): GroupError {

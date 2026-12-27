@@ -513,6 +513,42 @@ final class SessionGroupsReviewTest extends TestCase
         );
     }
 
+    #[Test]
+    public function a_running_game_that_is_paid_stays_ticked_and_is_not_paid_twice(): void {
+        $this->onConsole('started', 'ggg-700', [1 => [1 => 'Ada'], 2 => [2 => 'Bob']]);
+        $group = $this->ok('POST', '/groups', ['fromGame' => 'evo5-playing']);
+        [$ada, $bob] = array_column($group['persons'], 'id');
+        $path = '/groups/' . $group['id'] . '/payments';
+        $cell = ['cells' => [['personId' => $ada, 'code' => 'evo5-playing', 'paid' => true]]];
+
+        $this->ok('POST', $path, $cell);
+        $twice = $this->ok('POST', $path, $cell);
+        self::assertSame([['personId' => $ada, 'code' => 'evo5-playing']], $twice['payments']);
+
+        $this->ok('POST', $path, ['game' => 'evo5-playing']);
+        $all = $this->ok('POST', $path, ['game' => 'evo5-playing']);
+        self::assertSame(
+            [['personId' => $ada, 'code' => 'evo5-playing'], ['personId' => $bob, 'code' => 'evo5-playing']],
+            $all['payments'],
+        );
+
+        $cell['cells'][0]['paid'] = false;
+        self::assertSame([['personId' => $bob, 'code' => 'evo5-playing']], $this->ok('POST', $path, $cell)['payments']);
+    }
+
+    #[Test]
+    public function the_same_undo_sent_twice_takes_back_once(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group . '/payments';
+        $this->ok('POST', $path, ['everybody' => 1]);
+        $two = $this->ok('POST', $path, ['everybody' => 2]);
+
+        $this->ok('POST', $path . '/undo', ['undo' => $two['undo']]);
+        $after = $this->ok('POST', $path . '/undo', ['undo' => $two['undo']]);
+
+        self::assertSame(array_fill(0, 8, 1), array_column($after['persons'], 'prepaid'));
+    }
+
     /**
      * @param array<string,PlayerPayInfoDto> $payments
      *

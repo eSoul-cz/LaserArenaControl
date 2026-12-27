@@ -101,6 +101,10 @@ final readonly class GameLinks
                     $player->rosterMemberId = $memberId;
                 }
             }
+            // The groups of guests are locked before the game is stored too: their revision changes with it
+            foreach (array_diff(array_unique($groups), [$link->groupId]) as $guest) {
+                $this->repository->lock($guest);
+            }
         } catch (Throwable $e) {
             $this->failed($e);
         }
@@ -220,12 +224,17 @@ final readonly class GameLinks
             );
             $member = array_find($free, static fn (MemberRow $member) => $row['code'] !== null && $member->code === $row['code'])
                 ?? array_find($free, static fn (MemberRow $member) => NameKey::of($member->displayName()) === $key);
+            // An account that somebody in the group has already, on another vest: this is somebody else
+            $taken = $row['code'] !== null && array_any(
+                $this->repository->members([$groupId]),
+                static fn (MemberRow $other) => $other->code === $row['code'],
+            );
             $vests[$row['vest']] = $member->id ?? $this->people->add(
                 $groupId,
                 [
                     [
                         'name'          => mb_substr($row['name'], 0, 50),
-                        'code'          => $row['code'],
+                        'code'          => $taken ? null : $row['code'],
                         'label'         => null,
                         'stars'         => null,
                         'preferredVest' => null,

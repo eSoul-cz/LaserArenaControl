@@ -37,9 +37,13 @@ final readonly class Results
         $this->changes->open($groupId);
         $revisions = [];
         try {
-            $this->edits->edit($code, function (StoredGame $stored) use ($groupId, $assignments, &$revisions): EditedGame {
-                $game = $stored->game;
+            // The group is locked before the game and its people are read
+            $locked = function () use ($groupId, $code): string {
                 $this->repository->lock($groupId);
+                return $code;
+            };
+            $this->edits->edit($locked, function (StoredGame $stored) use ($groupId, $assignments, &$revisions): EditedGame {
+                $game = $stored->game;
                 $members = [];
                 foreach ($this->repository->members([$groupId]) as $member) {
                     $members[$member->id] = $member;

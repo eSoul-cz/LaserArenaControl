@@ -150,6 +150,20 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function one_account_on_two_vests_of_a_load_is_two_people(): void {
+        $group = $this->ok('POST', '/groups', ['name' => 'Jeden účet'])['id'];
+
+        $this->load($group, [
+            2 => ['name' => 'Ela', 'code' => '0-AAAAA', 'team' => '1'],
+            3 => ['name' => 'Elka', 'code' => '0-AAAAA', 'team' => '1'],
+        ], []);
+
+        $vests = (array) json_decode((string) DB::select('session_loads', '[vests]')->where('[group_id] = %i', $group)->fetchSingle(false), true);
+        self::assertCount(2, array_unique($vests));
+        self::assertSame(['0-AAAAA', null], array_column($this->ok('GET', '/groups/' . $group)['persons'], 'code'));
+    }
+
+    #[Test]
     public function prepared_games_give_turns_and_a_removed_one_gives_them_back(): void {
         $group = SessionGroupWorld::birthday(games: 0);
 
@@ -213,7 +227,7 @@ final class SessionGroupGamesTest extends TestCase
      * @param array<int,array<string,int|string>> $players By vest
      * @param array<int,array<string,int|string>> $teams   By colour
      */
-    private function load(int $groupId, array $players, array $teams, int $queueItem): void {
+    private function load(int $groupId, array $players, array $teams, ?int $queueItem = null): void {
         $mode = (int) DB::select('game_modes', '[id_mode]')->where("[type] = 'TEAM' AND [active] = 1")->orderBy('[id_mode]')->fetchSingle(false);
         $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
         $this->ok(

@@ -51,12 +51,12 @@ class PaymentsTest extends TestCase
         self::assertSame(0, $standing->prepaid);
     }
 
-    public function test_what_is_not_played_yet_stays_prepaid(): void {
+    public function test_what_is_not_played_yet_stays_prepaid_and_covers_a_running_game(): void {
         $standing = Owed::of(new PaymentAccount(1, ['a'], ['r'], [null, null, null]));
 
-        self::assertSame(['a'], $standing->paid);
+        self::assertSame(['a', 'r'], $standing->paid);
         self::assertSame([], $standing->owed);
-        self::assertSame(2, $standing->prepaid);
+        self::assertSame(1, $standing->prepaid);
     }
 
     public function test_a_running_game_is_not_owed_but_can_be_paid(): void {

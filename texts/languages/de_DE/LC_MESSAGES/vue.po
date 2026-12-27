@@ -2013,6 +2013,156 @@ msgid "Právě hraje"
 msgstr "Spielt gerade"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.all"
+msgid "Celé pořadí (%{count})"
+msgstr "Ganze Rangliste (%{count})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announce"
+msgid "Vyhlásit výsledky"
+msgstr "Ergebnisse verkünden"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceHidden"
+msgid "Vyhlášením se výsledky této skupiny přestanou skrývat."
+msgstr "Mit der Verkündung werden die Ergebnisse dieser Gruppe nicht mehr verborgen."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceOnGate"
+msgid "Vyhlásit na tabuli"
+msgstr "Auf der Anzeigetafel verkünden"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceShown"
+msgid "Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně."
+msgstr "Die Anzeigetafel zeigt die Rangliste der Gruppe wie ein manuell angezeigtes Spiel."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announced"
+msgid "Výsledky jsou na tabuli."
+msgstr "Die Ergebnisse sind auf der Anzeigetafel."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.draws"
+msgid "Remízy"
+msgstr "Unentschieden"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.drawsShort"
+msgid "R"
+msgstr "U"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.empty"
+msgid "Pořadí bude po první hře."
+msgstr "Die Rangliste gibt es nach dem ersten Spiel."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.games"
+msgid "Zápasy"
+msgstr "Spiele"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.gamesShort"
+msgid "Z"
+msgstr "Sp"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.hide"
+msgid "Skrýt výsledky této skupiny"
+msgstr "Ergebnisse dieser Gruppe verbergen"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.hideHint"
+msgid "Tabule neukáže výsledky her této skupiny, dokud je nevyhlásíte. Ostatních skupin se to netýká."
+msgstr "Die Anzeigetafel zeigt keine Spielergebnisse dieser Gruppe, bis Sie sie verkünden. Andere Gruppen sind nicht betroffen."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.less"
+msgid "Méně"
+msgstr "Weniger"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.level"
+msgid "Úroveň"
+msgstr "Stufe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.levelOf"
+msgid "úroveň %{level}"
+msgstr "Stufe %{level}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.losses"
+msgid "Prohry"
+msgstr "Niederlagen"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.lossesShort"
+msgid "P"
+msgstr "N"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.name"
+msgid "Jméno"
+msgstr "Name"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.people"
+msgid "Hráči"
+msgstr "Spieler"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.peopleNote"
+msgid "podle průměrného ohodnocení, jako na LaserLize"
+msgstr "nach der durchschnittlichen Bewertung, wie auf LaserLiga"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.played"
+msgid "Her"
+msgstr "Spiele"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.points"
+msgid "Body"
+msgstr "Punkte"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.print"
+msgid "List k tisku"
+msgstr "Druckblatt"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.score"
+msgid "Skóre"
+msgstr "Punktzahl"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.team"
+msgid "Tým"
+msgstr "Team"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.teams"
+msgid "Týmy"
+msgstr "Teams"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.title"
+msgid "Pořadí"
+msgstr "Rangliste"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.wins"
+msgid "Výhry"
+msgstr "Siege"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.winsShort"
+msgid "V"
+msgstr "S"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rename"
 msgid "Přejmenovat skupinu"
 msgstr "Gruppe umbenennen"

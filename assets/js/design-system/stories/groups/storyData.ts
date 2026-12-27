@@ -70,3 +70,22 @@ export const storyGroups = (): SessionGroup[] => [
         persons: [fakePerson(41, 'Ota', { owed: 4, played: 4 })],
     }),
 ];
+
+/** A class after one game, with more people than the ranking shows at first. */
+export const rankedGroup = (): SessionGroup => {
+    const names = ['Anna', 'Bořek', 'Cyril', 'Dana', 'Emil', 'Filip', 'Gábina'];
+    const game: SessionGame = {
+        ...played(1),
+        players: names.map((name, at) => ({
+            ...player(at + 1, name, 11 + at, at % 2 === 0 ? 0 : 1, 5000 - at * 400),
+            skill: 700 - at * 60,
+        })),
+    };
+    return fakeGroup(1, 'ZŠ Lipová 6.B', {
+        games: 1,
+        resultsHidden: true,
+        gamesPlayed: [game],
+        persons: names.map((name, at) => fakePerson(11 + at, name, { teamId: at % 2 === 0 ? 21 : 22, played: 1, stars: 1 + (at % 3) })),
+        teams: [fakeTeam(21, 'Draci', 0, { games: 1, fixed: true }), fakeTeam(22, 'Sovy', 1, { games: 1, fixed: true })],
+    });
+};

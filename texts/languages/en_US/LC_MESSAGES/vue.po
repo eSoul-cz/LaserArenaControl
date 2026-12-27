@@ -2013,6 +2013,156 @@ msgid "Právě hraje"
 msgstr "Playing now"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.all"
+msgid "Celé pořadí (%{count})"
+msgstr "Full ranking (%{count})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announce"
+msgid "Vyhlásit výsledky"
+msgstr "Announce results"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceHidden"
+msgid "Vyhlášením se výsledky této skupiny přestanou skrývat."
+msgstr "Announcing stops hiding the results of this group."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceOnGate"
+msgid "Vyhlásit na tabuli"
+msgstr "Announce on the scoreboard"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceShown"
+msgid "Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně."
+msgstr "The scoreboard shows the group’s ranking like a game shown by hand."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announced"
+msgid "Výsledky jsou na tabuli."
+msgstr "The results are on the scoreboard."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.draws"
+msgid "Remízy"
+msgstr "Draws"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.drawsShort"
+msgid "R"
+msgstr "D"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.empty"
+msgid "Pořadí bude po první hře."
+msgstr "The ranking appears after the first game."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.games"
+msgid "Zápasy"
+msgstr "Games"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.gamesShort"
+msgid "Z"
+msgstr "G"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.hide"
+msgid "Skrýt výsledky této skupiny"
+msgstr "Hide the results of this group"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.hideHint"
+msgid "Tabule neukáže výsledky her této skupiny, dokud je nevyhlásíte. Ostatních skupin se to netýká."
+msgstr "The scoreboard does not show the results of this group’s games until you announce them. Other groups are not affected."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.less"
+msgid "Méně"
+msgstr "Less"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.level"
+msgid "Úroveň"
+msgstr "Level"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.levelOf"
+msgid "úroveň %{level}"
+msgstr "level %{level}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.losses"
+msgid "Prohry"
+msgstr "Losses"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.lossesShort"
+msgid "P"
+msgstr "L"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.name"
+msgid "Jméno"
+msgstr "Name"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.people"
+msgid "Hráči"
+msgstr "Players"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.peopleNote"
+msgid "podle průměrného ohodnocení, jako na LaserLize"
+msgstr "by average rating, as on LaserLiga"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.played"
+msgid "Her"
+msgstr "Games"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.points"
+msgid "Body"
+msgstr "Points"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.print"
+msgid "List k tisku"
+msgstr "Printable sheet"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.score"
+msgid "Skóre"
+msgstr "Score"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.team"
+msgid "Tým"
+msgstr "Team"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.teams"
+msgid "Týmy"
+msgstr "Teams"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.title"
+msgid "Pořadí"
+msgstr "Ranking"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.wins"
+msgid "Výhry"
+msgstr "Wins"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.winsShort"
+msgid "V"
+msgstr "W"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rename"
 msgid "Přejmenovat skupinu"
 msgstr "Rename the group"

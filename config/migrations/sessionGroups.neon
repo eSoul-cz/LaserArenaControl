@@ -193,7 +193,8 @@ tables:
 			`solo` tinyint(1) NOT NULL DEFAULT 0,
 			`sides` JSON NOT NULL,
 			`created_at` datetime NOT NULL,
-			`loaded_code` varchar(30) NULL,
+			-- The load that took the game out of the line
+			`loaded_code` varchar(64) NULL,
 			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''

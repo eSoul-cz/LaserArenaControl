@@ -560,7 +560,10 @@ final readonly class GroupRepository
         }
         $ratings = [];
         foreach ($this->db->query('SELECT [code], [rank] FROM [players] WHERE [code] IN %in', $codes)->fetchAll() as $row) {
-            $ratings[(string) $row->code] = (int) $row->rank;
+            // 100 is what a new account starts with: it says nothing
+            if ((int) $row->rank !== 100) {
+                $ratings[(string) $row->code] = (int) $row->rank;
+            }
         }
 
         return $ratings;

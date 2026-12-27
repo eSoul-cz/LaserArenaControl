@@ -6,11 +6,16 @@ namespace Tests\Support;
 
 use App\CQRS\AsyncCommandBus;
 use App\CQRS\CommandHandlers\ClearGroupsCommandHandler;
+use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\UnifiedImport;
 use App\Groups\Application\SessionGroupsSwitch;
 use App\Services\EventService;
+use App\Services\ImportService;
 use App\Services\Mercure\MercureHub;
+use App\Services\ResultFileImporter;
+use App\Services\ResultFileImportFinalizer;
+use App\Services\ResultFileRewriteCheck;
 use Lsr\Core\App;
 use Lsr\Core\Routing\Router;
 use Lsr\CQRS\CommandBus;
@@ -85,10 +90,23 @@ trait SessionGroupsOn
                 $container->removeService($name);
             }
         }
-        foreach ([EventService::class, 'async' => AsyncCommandBus::class, 'bus' => CommandBus::class] as $type) {
-            $name = $container->findByType($type)[0] ?? throw new RuntimeException('No service ' . $type);
-            if ($container->isCreated($name)) {
-                $container->removeService($name);
+        // What an earlier test built may hold the switch as it was
+        foreach (
+            [
+                EventService::class,
+                AsyncCommandBus::class,
+                CommandBus::class,
+                ResultFileImporter::class,
+                ImportService::class,
+                ResultFileImportFinalizer::class,
+                ResultFileRewriteCheck::class,
+                ImportResultFileCommandHandler::class,
+            ] as $type
+        ) {
+            foreach ($container->findByType($type) as $name) {
+                if ($container->isCreated($name)) {
+                    $container->removeService($name);
+                }
             }
         }
         foreach (['game.edits', 'groups.details', 'groups.changes', 'groups.adoption', 'groups.groups', 'groups.people', 'groups.teams', 'groups.clearing', 'groups.gameLinks'] as $name) {

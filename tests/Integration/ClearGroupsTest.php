@@ -11,6 +11,8 @@ use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\UnifiedGamesSwitch;
+use App\Groups\Application\ClearSessionGroups;
+use App\Groups\Application\SessionGroupsSwitch;
 use App\Models\GameGroup;
 use DateTimeImmutable;
 use Dibi\Event;
@@ -80,7 +82,14 @@ final class ClearGroupsTest extends TestCase
         }
         $index = App::getServiceByType(GameIndex::class);
         self::assertNotNull($index);
-        $handler = new ClearGroupsCommandHandler(new UnifiedGamesSwitch($unified), $index, new CutoverState(DB::getConnection()));
+        $handler = new ClearGroupsCommandHandler(
+            new UnifiedGamesSwitch($unified),
+            $index,
+            new CutoverState(DB::getConnection()),
+            // The session groups stay off: this is the clearing up without them
+            new SessionGroupsSwitch(false, new UnifiedGamesSwitch($unified)),
+            App::getContainer()->getByType(ClearSessionGroups::class),
+        );
 
         $reads = 0;
         DB::getConnection()->connection->onEvent[] = static function (Event $event) use (&$reads): void {

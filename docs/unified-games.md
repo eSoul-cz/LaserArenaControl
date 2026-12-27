@@ -159,8 +159,8 @@ places follow from it; every change and a file imported again use it (`tests/Uni
 - Places of players and teams follow where a score (total) changed; elsewhere the ones the game has stay, as the console
   may rank by more than the score. Places typed by the staff win over both.
 - A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number. One of a survival base mode
-  awards the bonus when the staff gives a game that mode; the import does not (`game.parsedScores:
-  arenaBonusAtImport`).
+  awards the bonus at the import and when the staff gives a game that mode; an older game imported again gets it too
+  (decided 27 December).
 - A game becomes a team game only when it has or remembers two teams with players.
 - A recalculation changes no player's score: where the data of a game do not give the score it has, or lack a value, it
   says so instead.

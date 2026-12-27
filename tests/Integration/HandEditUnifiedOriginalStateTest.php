@@ -59,7 +59,7 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
     }
 
     #[Test]
-    public function an_imported_game_of_an_arena_survival_is_given_no_bonus(): void {
+    public function an_imported_game_of_an_arena_survival_gets_the_bonus_the_mode_gives_by_hand(): void {
         $this->addMode(9101, 'Hand edit survivors', 'evo5,evo6');
         DB::insert('game_modes-names', ['id_mode' => 9101, 'sysName' => 'T-SURVIVAL']);
         $this->mapModes([9101 => 'survival-team']);
@@ -68,12 +68,31 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
 
         $imported = $this->state('game');
         self::assertSame(9101, $imported['mode']['id']);
-        self::assertSame(0, array_sum(self::column($imported, 'scoreBonus')));
-        // By hand it gives it, and the console writing the file again keeps the mode the game had
+        self::assertGreaterThan(0, array_sum(self::column($imported, 'scoreBonus')));
+        self::assertSame(self::sums($imported), self::teamScores($imported));
+
+        // There and back, and written again by the console: the same game
         $this->post('game', 'changeMode', ['mode' => self::TEAM_DEATHMATCH]);
         $this->post('game', 'changeMode', ['mode' => 9101]);
+        self::assertSame(self::results($imported), self::results($this->state('game')));
         $this->importAgain('game', self::SURVIVAL_EVO6);
         self::assertSame(self::results($imported), self::results($this->state('game')));
+    }
+
+    #[Test]
+    public function an_older_game_of_an_arena_survival_imported_again_gets_the_bonus(): void {
+        $this->addMode(9101, 'Hand edit survivors', 'evo5,evo6');
+        DB::insert('game_modes-names', ['id_mode' => 9101, 'sysName' => 'T-SURVIVAL']);
+        // Imported before the arena's mode was one of a survival
+        $this->arrange(['game' => self::SURVIVAL_EVO6]);
+        self::assertSame(0, array_sum(self::column($this->state('game'), 'scoreBonus')));
+        $this->mapModes([9101 => 'survival-team']);
+
+        $this->importAgain('game', self::SURVIVAL_EVO6);
+
+        $again = $this->state('game');
+        self::assertGreaterThan(0, array_sum(self::column($again, 'scoreBonus')));
+        self::assertSame(self::sums($again), self::teamScores($again));
     }
 
     #[Test]

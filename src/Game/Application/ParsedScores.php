@@ -32,14 +32,12 @@ final readonly class ParsedScores
         private GameScores       $scores,
         private HandModes        $modes,
         private LoggerInterface  $logger,
-        /** Whether the import gives the survival bonus of the modes an arena made itself */
-        private bool             $arenaBonusAtImport = false,
     ) {
     }
 
     /**
      * The console's import gives the survival bonus of the modes that have a class. A mode an arena made itself of the
-     * survival base mode gets it here when the import is set to, by the rule a change of mode by hand has.
+     * survival base mode gets it here, by the rule a change of mode by hand has.
      *
      * @param LaserMaxxGame<*, *> $parsed A game with its code
      *
@@ -47,7 +45,7 @@ final readonly class ParsedScores
      */
     public function arenaBonus(LaserMaxxGame $parsed): bool {
         $mode = $parsed->mode instanceof AbstractMode ? $parsed->mode : null;
-        if ( ! $this->arenaBonusAtImport || $mode === null || $mode instanceof ScoreBonusMode) {
+        if ($mode === null || $mode instanceof ScoreBonusMode) {
             return false;
         }
         $hand = $this->modes->of($mode, System::from($parsed::SYSTEM));

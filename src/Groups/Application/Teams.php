@@ -183,6 +183,9 @@ final readonly class Teams
         }
         $described = [];
         foreach ($plan->changed as $teamId => $people) {
+            if (in_array($teamId, $plan->removed, true)) {
+                continue;
+            }
             $described[] = [
                 'teamId' => $teamId,
                 'name'   => (string) $byId[$teamId]->name,
@@ -213,6 +216,13 @@ final readonly class Teams
     public function divide(int $groupId, DividePlan $plan): array {
         $described = $this->describe($groupId, $plan);
         $this->move($groupId, $plan->changed, array_merge([], ...$plan->created));
+        // Teams that never played and are left with nobody
+        foreach ($plan->removed as $teamId) {
+            $this->repository->deleteTeam($teamId);
+        }
+        if ($plan->removed !== []) {
+            $this->requeue($groupId, array_fill_keys($plan->removed, null));
+        }
         foreach ($described['teams'] as $i => $team) {
             if ($team['teamId'] === null) {
                 $described['teams'][$i]['teamId'] = $this->add($groupId, $team['name'], $team['color'], $team['people']);

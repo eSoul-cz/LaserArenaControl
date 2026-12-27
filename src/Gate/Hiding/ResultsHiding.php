@@ -84,14 +84,17 @@ final readonly class ResultsHiding
      */
     public function hide(HidingMode $mode, int $value = 0): HidingStatus {
         $state = $this->locked(function (?HidingState $old) use ($mode, $value): HidingState {
-            $loads = [];
+            $now = $this->clock->now();
+            $today = HidingState::nextEnd($now)->modify('-1 day')->getTimestamp();
+            $onConsole = [];
             foreach (GameFactory::getSupportedSystems() as $system) {
                 $game = $this->games->fromState($this->games->read($system . '-game-loaded'));
-                if ($game !== null) {
-                    $loads[$system] = self::loadTime($game);
+                // A console keeps its last load for good: one of an earlier day is nobody's game any more.
+                if ($game !== null && self::loadTime($game) >= $today) {
+                    $onConsole[$system] = self::loadTime($game);
                 }
             }
-            return HidingState::start($mode, $value, $this->clock->now())->after($old, $loads);
+            return HidingState::start($mode, $value, $now)->after($old, $onConsole);
         });
         $this->changed();
         return $state === null ? HidingStatus::off() : HidingStatus::on($state);
@@ -142,7 +145,7 @@ final readonly class ResultsHiding
                     return null;
                 }
                 $loaded = is_numeric($meta['loadTime'] ?? null) ? (int) $meta['loadTime'] : $this->now();
-                $previous = $state->loads[$system->value] ?? null;
+                $previous = $state->lastLoad($system->value);
                 $next = $state->loaded(
                     $system->value,
                     $loaded,

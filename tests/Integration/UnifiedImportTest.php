@@ -1107,7 +1107,12 @@ final class UnifiedImportTest extends TestCase
         // The parser warns about the short lines of some old files, the same way on both paths.
         set_error_handler(static fn (): bool => true, E_WARNING);
         try {
-            foreach ($files as $file) {
+            foreach ($files as $golden) {
+                // Written long ago: a game only loaded is fresh for GAME_LOADED_TIME after its file was written, so in
+                // a young checkout one pass could find it fresh and the other not
+                $file = $this->dir . '/' . basename($golden);
+                copy($golden, $file);
+                touch($file, 1_700_000_000);
                 $result = $this->handle($file, false, null);
                 $ended[basename($file)] = $result->status->value . ' ' . $result->event;
             }

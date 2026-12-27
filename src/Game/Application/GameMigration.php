@@ -6,6 +6,7 @@ namespace App\Game\Application;
 
 use App\Arena\Tables\Services\TableGameLinks;
 use App\Competition\Models\Game as TournamentGame;
+use App\Game\Infrastructure\DeadEntrantLinks;
 use App\Game\Infrastructure\DibiModeNumbers;
 use App\Game\Infrastructure\EachMappedGame;
 use App\Game\Infrastructure\LacGuns;
@@ -183,7 +184,7 @@ final readonly class GameMigration
             $this->games,
             $this->context($ids, $options),
             SchemaNotNullColumns::fromNeon(ROOT . 'vendor/lsr/lg-domain/migrations.neon'),
-            [...$this->heartbeat($options), $this->modeStage($options), new SentWithoutImportTime(), $snapshots, $numbers],
+            [...$this->heartbeat($options), $this->modeStage($options), new SentWithoutImportTime(), new DeadEntrantLinks($this->db), $snapshots, $numbers],
         );
         $report = $verifier->verify($source->system, batchSize: $options->batch);
 
@@ -196,7 +197,7 @@ final readonly class GameMigration
     private function run(LegacyGamesWithoutSecondCopies $source, GameMigrationOptions $options, Closure $migrate): GameMigrationResult {
         $ids = new DibiLegacyIdMap($this->db);
         // The mode stage before the recalculation: the base mode decides whether a game has team mates
-        $stages = [...$this->heartbeat($options), $this->modeStage($options), new SentWithoutImportTime()];
+        $stages = [...$this->heartbeat($options), $this->modeStage($options), new SentWithoutImportTime(), new DeadEntrantLinks($this->db)];
         if ($options->recalculate) {
             $models = new LegacyRegressionModels($this->regression);
             array_push($stages, $models, new RecalculationStage(new SkillCalculator($models, new LacGuns())));

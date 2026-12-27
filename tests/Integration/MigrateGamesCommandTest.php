@@ -127,6 +127,29 @@ final class MigrateGamesCommandTest extends TestCase
         self::assertSame([2, $hits], [$this->count_('games'), $this->count_('game_hits')]);
     }
 
+    /** A legacy row can name an entrant that is gone where its table lost the key; the unified tables have one. */
+    #[Test]
+    public function a_link_to_an_entrant_that_is_gone_is_not_migrated(): void {
+        $this->store('evo5', self::TEAM_GAME);
+        $game = (int) DB::query('SELECT MAX([id_game]) FROM [evo5_games]')->fetchSingle();
+        DB::query('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            DB::update('evo5_teams', ['id_tournament_team' => 999001], ['[id_game] = %i', $game]);
+            DB::update('evo5_players', ['id_tournament_player' => 999002], ['[id_game] = %i', $game]);
+        } finally {
+            DB::query('SET FOREIGN_KEY_CHECKS = 1');
+        }
+
+        $write = $this->run_(['--write' => true, '--mode-mapping' => $this->mapping]);
+        self::assertSame(Command::SUCCESS, $write->getStatusCode(), $write->getDisplay());
+
+        self::assertSame(3, $this->count_('games'));
+        self::assertSame(0, (int) DB::query('SELECT COUNT(*) FROM [game_teams] WHERE [tournament_team_id] IS NOT NULL')->fetchSingle());
+        self::assertSame(0, (int) DB::query('SELECT COUNT(*) FROM [game_players] WHERE [tournament_player_id] IS NOT NULL')->fetchSingle());
+        $verify = $this->run_(['--verify' => true, '--mode-mapping' => $this->mapping]);
+        self::assertSame(Command::SUCCESS, $verify->getStatusCode(), $verify->getDisplay());
+    }
+
     #[Test]
     public function verify_lists_the_tournament_matches_whose_game_is_not_stored(): void {
         $this->run_(['--write' => true, '--mode-mapping' => $this->mapping]);

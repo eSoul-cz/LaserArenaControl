@@ -32,6 +32,7 @@
     "stylelint": "stylelint \"assets/**/*.{css,vue}\"",
     "prestorybook": "php bin/texts.php compile",
     "storybook": "storybook dev --port 6006",
+    "prestorybook:build": "php bin/texts.php compile",
     "storybook:build": "storybook build"
   },
   "dependencies": {

@@ -31,6 +31,19 @@ final class GameModeSystemsTest extends TestCase
     }
 
     #[Test]
+    public function a_single_system_with_a_separator_left_over_finds_that_systems_mode(): void {
+        $this->requireDisposableDatabase();
+        DB::insert(AbstractMode::TABLE, ['name' => 'Team deathmatch', 'systems' => 'evo5;', 'type' => 'TEAM']);
+        $id = DB::getInsertId();
+        try {
+            ModelRepository::clearInstances();
+            self::assertStringContainsString('Evo5', GameModeFactory::findByName('Team deathmatch', GameModeType::TEAM)::class);
+        } finally {
+            DB::delete(AbstractMode::TABLE, ['[id_mode] = %i', $id]);
+        }
+    }
+
+    #[Test]
     #[DataProvider('separators')]
     public function a_mode_of_two_systems_is_allowed_in_both_and_looked_up_for_the_games_system(string $separator): void {
         $this->requireDisposableDatabase();

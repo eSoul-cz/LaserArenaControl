@@ -443,7 +443,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             );
             $this->report->info(
                 static fn (): string => sprintf(
-                    lang('%s: u %d her neznáme body za zásah spoluhráče; přepočet skóre je u nich nezmění.', context: 'cutover'),
+                    lang('%s: u %d her neznáme body za zásah od spoluhráče; přepočet skóre je u nich nezmění.', context: 'cutover'),
                     strtoupper($system->value),
                     $counts['deathOwnUnknown'],
                 ),
@@ -465,7 +465,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             }
             $this->report->ok(
                 static fn (): string => sprintf(
-                    lang('Body za zásah spoluhráče z %d výsledkových souborů: %d dní a módů.', context: 'cutover'),
+                    lang('Body za zásah od spoluhráče z %d výsledkových souborů: %d dní a módů.', context: 'cutover'),
                     $found['files'],
                     count($found['table']),
                 ),

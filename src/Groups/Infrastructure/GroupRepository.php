@@ -1,0 +1,607 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Groups\Infrastructure;
+
+use App\Arena\Tables\Models\Table;
+use App\Competition\Models\Tournament;
+use DateTimeImmutable;
+use DateTimeInterface;
+use Dibi\Row;
+use Lsr\Db\Connection;
+
+/**
+ * Reads and writes of LAC's tables of the session groups, and what they need of `game_players` and `games`. Every read
+ * takes many groups or games at once, so that a screen costs the same number of queries however large a group is.
+ * Writes run in the transaction of their caller.
+ */
+final readonly class GroupRepository
+{
+    /** A group with its state; `%sql` takes the conditions */
+    private const string GROUPS = 'SELECT [g.id_group] AS [id], [g.name], [g.active], [g.created_at], [s.group_id] IS NOT NULL AS [adopted],
+            [s.revision], [s.results_hidden],
+            GREATEST(
+                COALESCE([s.last_activity_at], [g.created_at]),
+                COALESCE((SELECT MAX(COALESCE([ga.end], [ga.start])) FROM [games] [ga] WHERE [ga.group_id] = [g.id_group]), [g.created_at])
+            ) AS [last_activity]
+        FROM [game_groups] [g]
+        LEFT JOIN [session_group_state] [s] ON [s.group_id] = [g.id_group]';
+
+    public function __construct(private Connection $db) {
+    }
+
+    /** @phpstan-impure */
+    public function find(int $id): ?GroupRow {
+        $row = $this->db->query(self::GROUPS . ' WHERE [g.id_group] = %i', $id)->fetch();
+
+        return $row instanceof Row ? self::group($row) : null;
+    }
+
+    /**
+     * The groups of the drawer: the session groups, and the active groups that are none yet, unless a table or a
+     * tournament holds them.
+     *
+     * @return list<GroupRow> The last active first
+     */
+    public function page(bool $active, string $search, int $limit, int $offset): array {
+        $conditions = [
+            ['[g.active] = %i', (int) $active],
+            [
+                '([s.group_id] IS NOT NULL OR ([g.active] = 1'
+                . ' AND NOT EXISTS (SELECT 1 FROM %n [tb] WHERE [tb.id_group] = [g.id_group])'
+                . ' AND NOT EXISTS (SELECT 1 FROM %n [tn] WHERE [tn.id_group] = [g.id_group])))',
+                Table::TABLE,
+                Tournament::TABLE,
+            ],
+        ];
+        if ($search !== '') {
+            $conditions[] = [
+                '([g.name] LIKE %~like~ OR EXISTS (SELECT 1 FROM [roster_members] [m]'
+                . ' WHERE [m.session_group_id] = [g.id_group] AND [m.name] LIKE %~like~))',
+                $search,
+                $search,
+            ];
+        }
+
+        return array_map(self::group(...), $this->db->query(
+            self::GROUPS . ' WHERE %and ORDER BY [last_activity] DESC, [g.id_group] DESC %lmt %ofs',
+            $conditions,
+            $limit,
+            $offset,
+        )->fetchAll());
+    }
+
+    /**
+     * @return list<GroupRow> All active groups, for the clearing up
+     */
+    public function active(): array {
+        return array_map(self::group(...), $this->db->query(self::GROUPS . ' WHERE [g.active] = 1')->fetchAll());
+    }
+
+    /** @return list<int> Ids of all groups of `game_groups` */
+    public function ids(): array {
+        return array_map(
+            static fn (Row $row): int => (int) $row->id_group,
+            $this->db->query('SELECT [id_group] FROM [game_groups] ORDER BY [id_group]')->fetchAll(),
+        );
+    }
+
+    /** @return list<int> Ids of the groups a table or a tournament holds */
+    public function heldGroups(): array {
+        return array_map(
+            static fn (Row $row): int => (int) $row->id_group,
+            $this->db->query(
+                'SELECT [id_group] FROM %n WHERE [id_group] IS NOT NULL
+                 UNION SELECT [id_group] FROM %n WHERE [id_group] IS NOT NULL',
+                Table::TABLE,
+                Tournament::TABLE,
+            )->fetchAll(),
+        );
+    }
+
+    /** Waits for other writes of the group; every write of a group takes this first */
+    public function lock(int $groupId): void {
+        $this->db->query('SELECT [revision] FROM [session_group_state] WHERE [group_id] = %i FOR UPDATE', $groupId)->fetch();
+    }
+
+    /** @return int The new revision */
+    public function touch(int $groupId): int {
+        $this->db->query(
+            'UPDATE [session_group_state] SET [last_activity_at] = %dt WHERE [group_id] = %i',
+            new DateTimeImmutable(),
+            $groupId,
+        );
+
+        return $this->bump($groupId);
+    }
+
+    /** A new revision without it counting as activity of the group */
+    public function bump(int $groupId): int {
+        $this->db->query('UPDATE [session_group_state] SET [revision] = [revision] + 1 WHERE [group_id] = %i', $groupId);
+
+        return (int) $this->db->query('SELECT [revision] FROM [session_group_state] WHERE [group_id] = %i', $groupId)->fetchSingle();
+    }
+
+    /**
+     * @param array<string,mixed> $values
+     */
+    public function updateState(int $groupId, array $values): void {
+        $this->db->query('UPDATE [session_group_state] SET %a WHERE [group_id] = %i', $values, $groupId);
+    }
+
+    /**
+     * @param list<int> $groupIds
+     *
+     * @return list<MemberRow> In the order they were added
+     */
+    public function members(array $groupIds): array {
+        if ($groupIds === []) {
+            return [];
+        }
+        $members = [];
+        foreach ($this->db->query(
+            'SELECT [m.id], [p.group_id], [m.name], [m.code], [p.label], [p.stars], [p.preferred_vest], [p.paused_at], [p.free], [p.added_by]
+             FROM [session_people] [p] JOIN [roster_members] [m] ON [m.id] = [p.member_id]
+             WHERE [p.group_id] IN %in ORDER BY [m.id]',
+            $groupIds,
+        )->fetchAll() as $row) {
+            $members[] = new MemberRow(
+                (int) $row->id,
+                (int) $row->group_id,
+                (string) $row->name,
+                $row->label === null ? null : (string) $row->label,
+                $row->code === null ? null : (string) $row->code,
+                $row->stars === null ? null : (int) $row->stars,
+                $row->preferred_vest === null ? null : (int) $row->preferred_vest,
+                $row->paused_at !== null,
+                (bool) $row->free,
+                (string) $row->added_by,
+            );
+        }
+
+        return $members;
+    }
+
+    public function insertMember(
+        int     $groupId,
+        string  $name,
+        ?string $code = null,
+        ?string $label = null,
+        ?int    $stars = null,
+        ?int    $preferredVest = null,
+        bool    $free = false,
+        string  $addedBy = 'staff',
+        string  $source = 'entered',
+    ): int {
+        $this->db->query(
+            'INSERT INTO [roster_members] %v',
+            ['session_group_id' => $groupId, 'name' => $name, 'code' => $code, 'source' => $source],
+        );
+        $id = $this->db->getInsertId();
+        $this->db->query(
+            'INSERT INTO [session_people] %v',
+            [
+                'member_id'      => $id,
+                'group_id'       => $groupId,
+                'label'          => $label,
+                'stars'          => $stars,
+                'preferred_vest' => $preferredVest,
+                'free'           => (int) $free,
+                'added_by'       => $addedBy,
+                'added_at'       => new DateTimeImmutable(),
+            ],
+        );
+
+        return $id;
+    }
+
+    /**
+     * @param array<string,mixed> $member Columns of `roster_members`
+     * @param array<string,mixed> $person Columns of `session_people`
+     */
+    public function updateMember(int $id, array $member, array $person): void {
+        if ($member !== []) {
+            $this->db->query('UPDATE [roster_members] SET %a WHERE [id] = %i', $member, $id);
+        }
+        if ($person !== []) {
+            $this->db->query('UPDATE [session_people] SET %a WHERE [member_id] = %i', $person, $id);
+        }
+    }
+
+    public function deleteMember(int $id): void {
+        $this->db->query('DELETE FROM [roster_members] WHERE [id] = %i', $id);
+    }
+
+    /**
+     * @return list<array{int,int}> Pairs of people marked as two
+     */
+    public function distinctPairs(int $groupId): array {
+        return array_map(
+            static fn (Row $row): array => [(int) $row->member_id, (int) $row->other_id],
+            $this->db->query(
+                'SELECT [d.member_id], [d.other_id] FROM [session_distinct] [d]
+                 JOIN [session_people] [p] ON [p.member_id] = [d.member_id] WHERE [p.group_id] = %i',
+                $groupId,
+            )->fetchAll(),
+        );
+    }
+
+    public function addDistinct(int $member, int $other): void {
+        $this->db->query(
+            'INSERT IGNORE INTO [session_distinct] %v',
+            ['member_id' => min($member, $other), 'other_id' => max($member, $other)],
+        );
+    }
+
+    /**
+     * @param list<int> $memberIds
+     *
+     * @return array<int,list<array{id:int,code:string,system:string,start:DateTimeInterface,skill:int}>> The stored games
+     *                                                        of each member, the oldest first
+     */
+    public function memberGames(array $memberIds): array {
+        if ($memberIds === []) {
+            return [];
+        }
+        $games = [];
+        foreach ($this->db->query(
+            'SELECT [p.roster_member_id] AS [member_id], [g.id], [g.code], [g.system], [g.start], [p.skill]
+             FROM [game_players] [p] JOIN [games] [g] ON [g.id] = [p.game_id]
+             WHERE [p.roster_member_id] IN %in ORDER BY [g.start], [g.id]',
+            $memberIds,
+        )->fetchAll() as $row) {
+            $games[(int) $row->member_id][] = [
+                'id'     => (int) $row->id,
+                'code'   => (string) $row->code,
+                'system' => (string) $row->system,
+                'start'  => $row->start,
+                'skill'  => (int) $row->skill,
+            ];
+        }
+
+        return $games;
+    }
+
+    /**
+     * @param list<int> $groupIds
+     *
+     * @return array<int,list<array{code:string,system:string,start:DateTimeInterface}>> The stored games set to each group
+     */
+    public function groupGames(array $groupIds): array {
+        if ($groupIds === []) {
+            return [];
+        }
+        $games = [];
+        foreach ($this->db->query(
+            'SELECT [group_id], [code], [system], [start] FROM [games] WHERE [group_id] IN %in',
+            $groupIds,
+        )->fetchAll() as $row) {
+            $games[(int) $row->group_id][] = ['code' => (string) $row->code, 'system' => (string) $row->system, 'start' => $row->start];
+        }
+
+        return $games;
+    }
+
+    /**
+     * The stored games of a group: set to it, or with one of its people.
+     *
+     * @param list<int> $memberIds
+     *
+     * @return list<Row> The oldest first
+     */
+    public function games(int $groupId, array $memberIds): array {
+        $conditions = [['[group_id] = %i', $groupId]];
+        if ($memberIds !== []) {
+            $conditions[] = ['[id] IN (SELECT [game_id] FROM [game_players] WHERE [roster_member_id] IN %in)', $memberIds];
+        }
+
+        return $this->db->query(
+            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id]
+             FROM [games] WHERE %or ORDER BY [start], [id]',
+            $conditions,
+        )->fetchAll();
+    }
+
+    /**
+     * @param list<int> $gameIds
+     *
+     * @return array<int,list<Row>> Players of each game by their vests, with the colour of their team and the group of
+     *                              their person
+     */
+    public function players(array $gameIds): array {
+        if ($gameIds === []) {
+            return [];
+        }
+        $players = [];
+        foreach ($this->db->query(
+            'SELECT [p.id], [p.game_id], [p.vest], [p.name], [p.score], [p.skill], [p.position], [p.roster_member_id],
+                    [p.user_id], [t.color], [m.session_group_id] AS [member_group]
+             FROM [game_players] [p]
+             LEFT JOIN [game_teams] [t] ON [t.id] = [p.team_id]
+             LEFT JOIN [roster_members] [m] ON [m.id] = [p.roster_member_id]
+             WHERE [p.game_id] IN %in ORDER BY [p.game_id], [p.vest]',
+            $gameIds,
+        )->fetchAll() as $row) {
+            $players[(int) $row->game_id][] = $row;
+        }
+
+        return $players;
+    }
+
+    /**
+     * @param list<int> $gameIds
+     *
+     * @return array<int,list<Row>> Teams of each game
+     */
+    public function gameTeams(array $gameIds): array {
+        if ($gameIds === []) {
+            return [];
+        }
+        $teams = [];
+        foreach ($this->db->query(
+            'SELECT [game_id], [color], [name], [score], [position] FROM [game_teams] WHERE [game_id] IN %in ORDER BY [position], [color]',
+            $gameIds,
+        )->fetchAll() as $row) {
+            $teams[(int) $row->game_id][] = $row;
+        }
+
+        return $teams;
+    }
+
+    /**
+     * @param list<string> $codes
+     *
+     * @return array<string,array<int,int>> Team by game code and colour
+     */
+    public function teamGames(int $groupId, array $codes): array {
+        if ($codes === []) {
+            return [];
+        }
+        $teams = [];
+        foreach ($this->db->query(
+            'SELECT [s.game_code], [s.color], [s.team_id] FROM [session_team_games] [s]
+             JOIN [session_teams] [t] ON [t.id] = [s.team_id] AND [t.group_id] = %i
+             WHERE [s.game_code] IN %in',
+            $groupId,
+            $codes,
+        )->fetchAll() as $row) {
+            $teams[(string) $row->game_code][(int) $row->color] = (int) $row->team_id;
+        }
+
+        return $teams;
+    }
+
+    /** Which team played as which side; a team with a game keeps its people from then on */
+    public function playedAs(string $code, int $color, int $teamId): void {
+        $this->db->query(
+            'INSERT INTO [session_team_games] %v ON DUPLICATE KEY UPDATE [team_id] = %i',
+            ['game_code' => $code, 'color' => $color, 'team_id' => $teamId],
+            $teamId,
+        );
+        $this->db->query(
+            'UPDATE [session_teams] SET [fixed_at] = %dt WHERE [id] = %i AND [fixed_at] IS NULL',
+            new DateTimeImmutable(),
+            $teamId,
+        );
+    }
+
+    /**
+     * @return list<Row> All teams, the retired too, with the number of their games
+     */
+    public function teams(int $groupId): array {
+        return $this->db->query(
+            'SELECT [t.*], (SELECT COUNT(DISTINCT [game_code]) FROM [session_team_games] [g] WHERE [g.team_id] = [t.id]) AS [games]
+             FROM [session_teams] [t] WHERE [t.group_id] = %i ORDER BY [t.sort], [t.id]',
+            $groupId,
+        )->fetchAll();
+    }
+
+    /**
+     * @return array<int,list<int>> People of each team of the group, the retired too
+     */
+    public function teamPeople(int $groupId): array {
+        $people = [];
+        foreach ($this->db->query(
+            'SELECT [p.team_id], [p.member_id] FROM [session_team_people] [p]
+             JOIN [session_teams] [t] ON [t.id] = [p.team_id] WHERE [t.group_id] = %i ORDER BY [p.sort], [p.member_id]',
+            $groupId,
+        )->fetchAll() as $row) {
+            $people[(int) $row->team_id][] = (int) $row->member_id;
+        }
+
+        return $people;
+    }
+
+    /**
+     * @param array<string,mixed> $values
+     */
+    public function insertTeam(array $values): int {
+        $this->db->query('INSERT INTO [session_teams] %v', $values);
+
+        return $this->db->getInsertId();
+    }
+
+    /**
+     * @param array<string,mixed> $values
+     */
+    public function updateTeam(int $teamId, array $values): void {
+        $this->db->query('UPDATE [session_teams] SET %a WHERE [id] = %i', $values, $teamId);
+    }
+
+    public function deleteTeam(int $teamId): void {
+        $this->db->query('DELETE FROM [session_teams] WHERE [id] = %i', $teamId);
+    }
+
+    /**
+     * @param list<int> $memberIds
+     */
+    public function setTeamPeople(int $teamId, array $memberIds): void {
+        $this->db->query('DELETE FROM [session_team_people] WHERE [team_id] = %i', $teamId);
+        foreach ($memberIds as $sort => $memberId) {
+            $this->db->query(
+                'INSERT INTO [session_team_people] %v',
+                ['team_id' => $teamId, 'member_id' => $memberId, 'sort' => $sort],
+            );
+        }
+    }
+
+    /**
+     * @param list<int> $memberIds
+     *
+     * @return array<int,list<string|null>> Paid games of each member, null for one paid ahead
+     */
+    public function payments(array $memberIds): array {
+        if ($memberIds === []) {
+            return [];
+        }
+        $payments = [];
+        foreach ($this->db->query(
+            'SELECT [member_id], [game_code] FROM [session_payments] WHERE [member_id] IN %in ORDER BY [id]',
+            $memberIds,
+        )->fetchAll() as $row) {
+            $payments[(int) $row->member_id][] = $row->game_code === null ? null : (string) $row->game_code;
+        }
+
+        return $payments;
+    }
+
+    public function addPayment(int $memberId, ?string $code): void {
+        $this->db->query(
+            'INSERT IGNORE INTO [session_payments] %v',
+            ['member_id' => $memberId, 'game_code' => $code, 'paid_at' => new DateTimeImmutable()],
+        );
+    }
+
+    public function removePayment(int $memberId, ?string $code): void {
+        $this->db->query(
+            'DELETE FROM [session_payments] WHERE [member_id] = %i AND %and LIMIT 1',
+            $memberId,
+            [$code === null ? ['[game_code] IS NULL'] : ['[game_code] = %s', $code]],
+        );
+    }
+
+    /**
+     * @param list<int> $groupIds
+     *
+     * @return list<Row> Prepared games not loaded yet, in their order
+     */
+    public function queue(array $groupIds): array {
+        if ($groupIds === []) {
+            return [];
+        }
+
+        return $this->db->query(
+            'SELECT * FROM [session_queue] WHERE [group_id] IN %in AND [loaded_code] IS NULL ORDER BY [sort], [id]',
+            $groupIds,
+        )->fetchAll();
+    }
+
+    public function updateQueueSides(int $itemId, string $sides): void {
+        $this->db->query('UPDATE [session_queue] SET [sides] = %s WHERE [id] = %i', $sides, $itemId);
+    }
+
+    /**
+     * @param list<string> $loadIds
+     *
+     * @return array<string,Row> Loads of session groups by load id
+     */
+    public function loads(array $loadIds): array {
+        if ($loadIds === []) {
+            return [];
+        }
+        $loads = [];
+        foreach ($this->db->query('SELECT * FROM [session_loads] WHERE [load_id] IN %in', $loadIds)->fetchAll() as $row) {
+            $loads[(string) $row->load_id] = $row;
+        }
+
+        return $loads;
+    }
+
+    /**
+     * @return list<Row> All loads of the group not imported yet
+     */
+    public function groupLoads(int $groupId): array {
+        return $this->db->query('SELECT * FROM [session_loads] WHERE [group_id] = %i', $groupId)->fetchAll();
+    }
+
+    /**
+     * @param array<int,int>    $vests Member by vest
+     * @param array<int,int>    $teams Team by colour
+     */
+    public function recordLoad(string $loadId, int $groupId, array $vests, array $teams, ?int $queueId = null): void {
+        $values = [
+            'group_id' => $groupId,
+            'vests'    => json_encode((object) $vests, JSON_THROW_ON_ERROR),
+            'teams'    => json_encode((object) $teams, JSON_THROW_ON_ERROR),
+            'queue_id' => $queueId,
+        ];
+        $this->db->query(
+            'INSERT INTO [session_loads] %v ON DUPLICATE KEY UPDATE %a',
+            ['load_id' => $loadId, ...$values],
+            $values,
+        );
+        // A game not imported within a month was never played
+        $this->db->query('DELETE FROM [session_loads] WHERE [created_at] < NOW() - INTERVAL 31 DAY');
+    }
+
+    public function updateLoad(string $loadId, string $vests): void {
+        $this->db->query('UPDATE [session_loads] SET [vests] = %s WHERE [load_id] = %s', $vests, $loadId);
+    }
+
+    /**
+     * @param list<string> $codes
+     *
+     * @return array<string,int> LaserLiga ratings by player code
+     */
+    public function ratings(array $codes): array {
+        if ($codes === []) {
+            return [];
+        }
+        $ratings = [];
+        foreach ($this->db->query('SELECT [code], [rank] FROM [players] WHERE [code] IN %in', $codes)->fetchAll() as $row) {
+            $ratings[(string) $row->code] = (int) $row->rank;
+        }
+
+        return $ratings;
+    }
+
+    /**
+     * @param list<int> $userIds
+     *
+     * @return array<int,string> Player codes by the ids of the arena's players
+     */
+    public function codes(array $userIds): array {
+        if ($userIds === []) {
+            return [];
+        }
+        $codes = [];
+        foreach ($this->db->query('SELECT [id_user], [code] FROM [players] WHERE [id_user] IN %in', $userIds)->fetchAll() as $row) {
+            $codes[(int) $row->id_user] = (string) $row->code;
+        }
+
+        return $codes;
+    }
+
+    /** Give the games of a person to another one, or to nobody */
+    public function relinkPlayers(int $from, ?int $to): void {
+        $this->db->query('UPDATE [game_players] SET %a WHERE [roster_member_id] = %i', ['roster_member_id' => $to], $from);
+    }
+
+    public function linkPlayer(int $playerId, ?int $memberId): void {
+        $this->db->query('UPDATE [game_players] SET %a WHERE [id] = %i', ['roster_member_id' => $memberId], $playerId);
+    }
+
+    private static function group(Row $row): GroupRow {
+        return new GroupRow(
+            (int) $row->id,
+            (string) $row->name,
+            (bool) $row->active,
+            $row->created_at,
+            (bool) $row->adopted,
+            (int) ($row->revision ?? 0),
+            $row->last_activity,
+            (bool) ($row->results_hidden ?? false),
+        );
+    }
+}

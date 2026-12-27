@@ -48,6 +48,7 @@ final class EnvironmentParameters
         'LAC_TLS_CERT'                                  => ['telemetry.certificate', 'string'],
         'LAC_DOMAIN_IMPORT_SHADOW'                      => ['domainImport.shadow', 'bool'],
         'LAC_UNIFIED_GAMES'                             => ['unifiedGames.enabled', 'bool'],
+        'LAC_SESSION_GROUPS'                            => ['sessionGroups.enabled', 'bool'],
     ];
 
     /**

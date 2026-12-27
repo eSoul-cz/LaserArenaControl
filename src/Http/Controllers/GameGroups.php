@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Groups\Application\SessionGroupsSwitch;
+use App\Groups\Infrastructure\GroupMirror;
 use App\Models\GameGroup;
 use App\Models\Group\PlayerPayInfoDto;
 use App\Models\PriceGroup;
@@ -20,6 +22,9 @@ use Throwable;
 
 class GameGroups extends Controller
 {
+    public function __construct(private readonly SessionGroupsSwitch $sessionGroups, private readonly GroupMirror $mirror) {
+    }
+
     /**
      * @param  Request  $request
      * @return ResponseInterface
@@ -118,6 +123,10 @@ class GameGroups extends Controller
             $response = $row instanceof Row
                 ? $this->change(GameGroup::get((int) $group->id, $row), $request)
                 : $this->respond(['error' => 'Group not found'], 404);
+            // A session group keeps the same name and state as this one
+            if ($this->sessionGroups->enabled && $response->getStatusCode() === 200) {
+                $this->mirror->follow((int) $group->id);
+            }
             $connection->commit();
         } catch (Throwable $e) {
             $connection->rollback();

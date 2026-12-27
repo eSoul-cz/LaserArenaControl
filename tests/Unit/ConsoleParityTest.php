@@ -62,7 +62,8 @@ final class ConsoleParityTest extends TestCase
      * New with lsr: its container and cache maintenance commands (`container:debug --parameters` shows what
      * `di:parameters` did) and the scheduler diagnostics. `scheduler:run` kept its name, but it is now the long-lived
      * scheduler process (RoadRunner supervises it), not a single pass. `games:migrate` is new with the unified schema
-     * (LAC-36), `games:cutover` and `games:way-back` move an arena to it and back.
+     * (LAC-36), `games:cutover` and `games:way-back` move an arena to it and back, `groups:migrate` takes the old
+     * groups over into session groups.
      */
     private const array ADDED_COMMANDS = [
         'config:cache:clean',
@@ -72,6 +73,7 @@ final class ConsoleParityTest extends TestCase
         'games:cutover',
         'games:migrate',
         'games:way-back',
+        'groups:migrate',
         'latte:cache:clean',
         'scheduler:run',
     ];

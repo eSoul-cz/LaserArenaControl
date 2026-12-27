@@ -100,13 +100,19 @@ final class DbInstallRepeatTest extends TestCase
 
     #[Test]
     public function an_installation_of_lg_domain_alpha1_gets_the_roster_link_of_alpha2(): void {
-        $this->requireDisposableDatabase('group_payments', 'session_group_reservations', 'roster_members', 'session_groups', 'rosters');
+        // LAC's tables of the session groups point to the library's, so they go first
+        $tables = [
+            'session_team_games', 'session_team_people', 'session_teams', 'session_distinct', 'session_payments', 'session_people',
+            'session_queue', 'session_loads', 'session_group_state',
+            'group_payments', 'session_group_reservations', 'roster_members', 'session_groups', 'rosters',
+        ];
+        $this->requireDisposableDatabase(...$tables);
         // Back to what alpha.1 installed: no roster tables, no roster link, no applied version of `game_players`.
         foreach ($this->keys('roster_member_id', 'game_players') as $name) {
             DB::query('ALTER TABLE [game_players] DROP FOREIGN KEY %n', $name);
         }
         DB::query('ALTER TABLE [game_players] DROP INDEX IF EXISTS [roster_member_id], DROP COLUMN [roster_member_id]');
-        foreach (['group_payments', 'session_group_reservations', 'roster_members', 'session_groups', 'rosters'] as $table) {
+        foreach ($tables as $table) {
             DB::query('DROP TABLE %n', $table);
         }
         $versions = (array) Info::get('db_version', []);

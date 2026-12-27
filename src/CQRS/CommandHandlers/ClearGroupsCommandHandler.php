@@ -12,6 +12,8 @@ use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Game\Game;
+use App\Groups\Application\ClearSessionGroups;
+use App\Groups\Application\SessionGroupsSwitch;
 use App\Models\GameGroup;
 use DateTimeImmutable;
 use Lsr\CQRS\CommandHandlerInterface;
@@ -24,6 +26,8 @@ class ClearGroupsCommandHandler implements CommandHandlerInterface
         private readonly UnifiedGamesSwitch $unifiedGames,
         private readonly GameIndex          $games,
         private readonly CutoverState       $cutover,
+        private readonly SessionGroupsSwitch $sessionGroups,
+        private readonly ClearSessionGroups  $clearSessionGroups,
     ) {
     }
 
@@ -34,6 +38,13 @@ class ClearGroupsCommandHandler implements CommandHandlerInterface
         $logger = Telemetry::logger(LOG_DIR, 'clear_groups');
         $logger->info('Clearing groups...');
         $response = new ClearGroupsCommandResponse();
+        if ($this->sessionGroups->enabled) {
+            // Groups whose games were not moved would look empty and be removed
+            $this->cutover->assertVerified();
+            $this->clearSessionGroups->clear($response);
+            $logger->info('Cleared groups: ' . $response->deleted . ' deleted, ' . $response->hidden . ' archived');
+            return $response;
+        }
 
         $groups = DB::select(GameGroup::TABLE, '*')
             ->where('[active] = 1')

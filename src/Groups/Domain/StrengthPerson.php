@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Groups\Domain;
+
+/**
+ * What is known about a person's strength.
+ */
+final readonly class StrengthPerson
+{
+    /**
+     * @param float|null $rating       LaserLiga rating
+     * @param int|null   $stars        Set by hand, 1 to {@see Strength::MAX_STARS}
+     * @param float|null $averageSkill Average skill over the person's finished games of the group
+     * @param int        $games        The games that average is made of
+     */
+    public function __construct(
+        public int $id,
+        public ?float $rating = null,
+        public ?int $stars = null,
+        public ?float $averageSkill = null,
+        public int $games = 0,
+    ) {
+    }
+}

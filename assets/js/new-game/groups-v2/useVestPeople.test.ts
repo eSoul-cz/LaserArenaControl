@@ -3,6 +3,7 @@ import { useNotifications } from '@/composables/useNotifications';
 import { loadTexts } from '@/copy';
 import { catalog, memoryStorage, newForm } from '@/game-form/testing/catalog';
 import { useSavedForm } from '@/game-form/useSavedForm';
+import { HttpError } from '@/utils/http';
 import { describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { GroupsApi } from './api';
@@ -530,5 +531,20 @@ describe('a merge of two people', () => {
         await people.unmerge(1);
         expect(rows()).toEqual({ 1: 'Anna', 2: 'Emil' });
         expect(form.players[2]!.personId).toBe(15);
+    });
+
+    it('stays to be taken back after LAC could not while a game was being saved, not once LAC has nothing to take back', async () => {
+        const { store, people, a, person } = await setup();
+        people.put(a, person(11));
+        await people.merge(1, 11, 15);
+        const refused = (reason: string) => new HttpError(409, reason, '', { values: { reason } });
+        const unmerge = vi.spyOn(store.api, 'unmerge').mockRejectedValueOnce(refused('busy')).mockRejectedValueOnce(refused('nothing-to-undo'));
+
+        await people.unmerge(1);
+        expect(people.merged(1)).toMatchObject({ from: 'Anna' });
+
+        await people.unmerge(1);
+        expect(people.merged(1)).toBeUndefined();
+        expect(unmerge).toHaveBeenCalledTimes(2);
     });
 });

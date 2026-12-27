@@ -22,6 +22,7 @@ import { asSkill, isActive, starScale } from '@/game-form/players';
 import type { GameMode } from '@/game-form/types';
 import type { GameForm } from '@/game-form/useGameForm';
 import { computed, ref, shallowReactive, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
+import { refusal } from './api';
 import { shownStars } from './people';
 import type { GroupStore } from './useGroupStore';
 import { assignVests } from './vests';
@@ -609,7 +610,16 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         if (!last) return;
         // Once: a second click while the first runs finds nothing.
         merges.delete(groupId);
-        if (!(await store.write(groupId, (api) => api.unmerge(groupId, last.undo)))) return;
+        const answer = await store.write(groupId, async (api) => {
+            try {
+                return await api.unmerge(groupId, last.undo);
+            } catch (error) {
+                // Still to be taken back after "a game is being saved" or no answer; gone only when LAC says so
+                if (refusal(error) !== 'nothing-to-undo' && !merges.has(groupId)) merges.set(groupId, last);
+                throw error;
+            }
+        });
+        if (!answer) return;
         last.restore();
         announce(langText('sessionGroups.merge.undone', { name: last.from, into: last.into }));
     }

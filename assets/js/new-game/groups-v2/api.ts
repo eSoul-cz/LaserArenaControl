@@ -67,6 +67,13 @@ export interface SameNameConflict {
     suggestion: string;
 }
 
+/** Why LAC refused (`values.reason` of its answer); null when it was not a refusal. */
+export function refusal(error: unknown): string | null {
+    if (!(error instanceof HttpError)) return null;
+    const body = (error.body ?? {}) as { values?: Record<string, unknown> } & Record<string, unknown>;
+    return ((body.values ?? body).reason as string | undefined) ?? null;
+}
+
 export function sameNameConflict(error: unknown): SameNameConflict | null {
     if (!(error instanceof HttpError) || error.status !== 409) return null;
     const body = (error.body ?? {}) as { values?: Record<string, unknown> } & Record<string, unknown>;

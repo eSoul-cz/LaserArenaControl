@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\LaserLiga\Outbox;
 
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Infrastructure\DibiLigaState;
@@ -48,6 +49,7 @@ class OutboxDelivery
         private readonly StoredGameSender   $sender,
         private readonly GameReader         $games,
         private readonly DibiLigaState      $state,
+        private readonly CutoverState       $cutover,
     ) {
     }
 
@@ -58,6 +60,12 @@ class OutboxDelivery
         if ( ! $this->outbox->isEnabled()) {
             return 0;
         }
+        // A queued game is not in the new tables before it is moved, and its row would be dropped: every row waits as it is
+        if ($this->unified->enabled && ! $this->cutover->verified()) {
+            $this->logger->warning('LaserLiga outbox: the games of this database are not moved and verified yet (games:cutover), nothing is sent.');
+            return 0;
+        }
+
 
         $lock = $this->lockFactory->createLock(self::LOCK, self::LOCK_TTL_SECONDS);
         if ( ! $lock->acquire()) {

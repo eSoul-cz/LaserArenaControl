@@ -8,6 +8,7 @@ use App\Competition\Models\Tournament;
 use App\Competition\Services\TournamentProvider;
 use App\Core\App;
 use App\Core\Extensions\GameDataExtensionInterface;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Infrastructure\DibiLigaState;
@@ -459,7 +460,7 @@ final class LigaOutboxTest extends TestCase
         self::assertNotNull($reader);
         self::assertNotNull($state);
 
-        return new OutboxDelivery($this->outbox(), new OutboxRepository(), $api, $locks, $clock, new NullLogger(), new UnifiedGamesSwitch(false), $sender, $reader, $state);
+        return new OutboxDelivery($this->outbox(), new OutboxRepository(), $api, $locks, $clock, new NullLogger(), new UnifiedGamesSwitch(false), $sender, $reader, $state, new CutoverState(DB::getConnection()));
     }
 
     private function failingExtension(): GameDataExtensionInterface {

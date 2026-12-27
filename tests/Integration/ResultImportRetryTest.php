@@ -21,7 +21,9 @@ use App\DataObjects\Import\ResultsScanResult;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
+use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\DomainImportShadow;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use App\Services\ResultContentRetention;
 use App\Services\ResultFileImporter;
@@ -636,6 +638,8 @@ final class ResultImportRetryTest extends TestCase
             $this->clock,
             $lockFactory,
             $this->createStub(Metrics::class),
+            App::getContainer()->getByType(UnifiedGamesSwitch::class),
+            App::getContainer()->getByType(CutoverState::class),
             [$this->dir],
         );
     }

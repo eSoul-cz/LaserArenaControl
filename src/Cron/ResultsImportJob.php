@@ -7,6 +7,8 @@ namespace App\Cron;
 use App\Core\Telemetry\Telemetry;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\CQRS\Commands\ScanResultsDirectoryCommand;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\Models\System;
 use App\Services\ResultContentRetention;
 use App\Services\ResultFileSettling;
@@ -48,6 +50,8 @@ final readonly class ResultsImportJob extends CronJob
         private ClockInterface     $clock,
         private LockFactory        $lockFactory,
         Metrics                    $metrics,
+        private UnifiedGamesSwitch $unified,
+        private CutoverState       $cutover,
         private array              $defaultDirs = ['lmx/results', 'lmx6/results'],
         private int                $lockTtl = 60,
         private int                $batchSize = 100,
@@ -61,6 +65,13 @@ final readonly class ResultsImportJob extends CronJob
     }
 
     protected function execute(): void {
+        // A file imported now is refused and the attempt counts, and after the last one the file is given up: it all
+        // waits, the stored uploads too, until games:cutover moved the games
+        if ($this->unified->enabled && ! $this->cutover->verified()) {
+            $this->logger->warning('Results import: the games of this database are not moved and verified yet (games:cutover), nothing is imported.');
+            return;
+        }
+
         // One scan at a time, also with a second scheduler process (a restart overlapping, a manual `scheduler:run`).
         $lock = $this->lockFactory->createLock(self::LOCK, $this->lockTtl);
         if ( ! $lock->acquire()) {

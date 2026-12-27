@@ -12,30 +12,49 @@ use App\Cli\Commands\Games\RecalculateSkillsGameCommand;
 use App\Cli\Commands\Games\SyncGameCommand;
 use App\Cli\Commands\Games\WayBackCommand;
 use App\Core\App;
+use App\Core\Info;
 use App\CQRS\CommandHandlers\ClearGroupsCommandHandler;
+use App\CQRS\Commands\ScanResultsDirectoryCommand;
+use App\Cron\LigaOutboxJob;
+use App\Cron\ResultsImportJob;
+use App\DataObjects\Import\ResultsScanResult;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Cutover\UnverifiedSwitchPage;
 use App\Game\Application\GameWriteLock;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\UnifiedImport;
+use App\Game\Infrastructure\DibiLigaState;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\Services\GameSaver;
+use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
+use App\Services\LaserLiga\Outbox\OutboxDelivery;
+use App\Services\LaserLiga\Outbox\OutboxRepository;
+use App\Services\LaserLiga\StoredGameSender;
+use App\Services\ResultFileSettling;
 use DateTimeImmutable;
+use DateTimeInterface;
+use Dibi\Row;
 use Lsr\Caching\Cache;
+use Lsr\Core\Config;
 use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Lg\Results\AbstractResultsParser;
+use Lsr\Scheduler\SchedulerJobContext;
 use Nette\Caching\Cache as NetteCache;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Redis;
+use ReflectionProperty;
+use Spiral\RoadRunner\Metrics\Metrics;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\DisposableDatabase;
 use Tests\Support\InProcessClient;
+use Tests\Support\LigaStub;
+use Tests\Support\RecordingLogger;
 
 /**
  * The move of an arena to the unified tables (`games:cutover`), the check the switch needs, and the way back
@@ -172,6 +191,112 @@ final class CutoverTest extends TestCase
         new GameWriteLock(DB::getConnection(), new CutoverState(DB::getConnection()))->write(static fn (): bool => true);
     }
 
+    #[Test]
+    public function the_outbox_keeps_its_rows_until_the_games_are_moved(): void {
+        $config = App::getServiceByType(Config::class);
+        $property = new ReflectionProperty(Config::class, 'config');
+        $previous = $property->getValue($config);
+        $values = $previous;
+        $values['ENV']['LIGA_OUTBOX'] = 'true';
+        $property->setValue($config, $values);
+        $stub = LigaStub::start($this->createStub(Metrics::class));
+        [$url, $key] = [$stub->api->url, $stub->api->apiKey];
+        try {
+            DB::delete(OutboxRepository::TABLE, ['1 = 1']);
+            $this->switchGames(true);
+            $outbox = App::getServiceByType(LaserLigaOutbox::class);
+            self::assertNotNull($outbox);
+            foreach (self::MOVED as $system => $file) {
+                $outbox->enqueueMissingGame((string) DB::query('SELECT [code] FROM %n', $system . '_games')->fetchSingle(false));
+            }
+            $queued = $this->outboxRows();
+            self::assertCount(2, $queued);
+
+            // Through the scheduled job
+            $logger = new RecordingLogger();
+            $container = App::getContainer();
+            $delivery = $container->createInstance(OutboxDelivery::class, ['logger' => $logger]);
+            // The scheduler's metrics go to RoadRunner, which the tests do not run
+            $job = $container->createInstance(LigaOutboxJob::class, ['delivery' => $delivery, 'metrics' => $this->createStub(Metrics::class)]);
+            assert($job instanceof LigaOutboxJob);
+            $context = new SchedulerJobContext('ligaOutbox', new DateTimeImmutable(), null);
+            $job->run($context);
+
+            self::assertSame($queued, $this->outboxRows(), 'No row dropped, no attempt counted');
+            self::assertSame([], $stub->requests());
+            self::assertCount(1, $logger->records);
+
+            // By hand
+            $command = $container->createInstance(SyncGameCommand::class);
+            assert($command instanceof Command);
+            $application = new Application();
+            $application->setAutoExit(false);
+            $application->addCommand($command);
+            self::assertNotSame(Command::SUCCESS, new ApplicationTester($application)->run(['command' => 'games:sync']));
+            self::assertSame($queued, $this->outboxRows());
+            self::assertSame([], $stub->requests());
+
+            // The same process delivers them once the games are moved
+            self::assertSame(Command::SUCCESS, $this->cutover()->getStatusCode());
+            // The installation saved the test environment's address; a scheduled run loads the saved one
+            Info::set('liga_api_url', $url);
+            Info::set('liga_api_key', $key);
+            $job->run($context);
+
+            self::assertSame([], $this->outboxRows());
+            self::assertCount(2, array_filter($stub->requests(), static fn (array $request): bool => $request[1] === '/api/games'));
+        } finally {
+            $stub->stop();
+            $property->setValue($config, $previous);
+            DB::delete(OutboxRepository::TABLE, ['1 = 1']);
+        }
+    }
+
+    #[Test]
+    public function the_results_scan_waits_until_the_games_are_moved(): void {
+        copy(self::FIXTURES . self::PLAYED, $this->dir . '/0001.game');
+        touch($this->dir . '/0001.game', 1_700_000_000);
+        $this->switchGames(true);
+        $scanned = [];
+        $bus = $this->createStub(CommandBus::class);
+        $bus->method('dispatch')->willReturnCallback(static function (ScanResultsDirectoryCommand $command) use (&$scanned): ResultsScanResult {
+            array_push($scanned, ...$command->files ?? []);
+            return new ResultsScanResult(dir: $command->dir, seen: 0, queued: 0, unchanged: 0, invalid: 0);
+        });
+        $job = App::getContainer()->createInstance(ResultsImportJob::class, [
+            'commandBus'  => $bus,
+            'metrics'     => $this->createStub(Metrics::class),
+            'settling'    => new ResultFileSettling(settleSeconds: 0, recheckSeconds: 0),
+            'defaultDirs' => [$this->dir],
+        ]);
+        assert($job instanceof ResultsImportJob);
+        $context = new SchedulerJobContext('resultsImport', new DateTimeImmutable(), null);
+        $file = realpath($this->dir . '/0001.game');
+
+        // A file is taken in the second run that sees it unchanged
+        $job->run($context);
+        $job->run($context);
+
+        self::assertSame([], $scanned, 'A file imported now would fail, and count as an attempt');
+
+        self::assertSame(Command::SUCCESS, $this->cutover()->getStatusCode());
+        $job->run($context);
+        $job->run($context);
+
+        self::assertContains($file, $scanned);
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function outboxRows(): array {
+        return array_map(
+            static fn (Row $row): array => array_map(
+                static fn (mixed $value): mixed => $value instanceof DateTimeInterface ? $value->format('c') : $value,
+                $row->toArray(),
+            ),
+            array_values(DB::select(OutboxRepository::TABLE, '*')->orderBy('entity')->fetchAll(cache: false)),
+        );
+    }
+
     private function cutover(): CommandTester {
         $tester = new CommandTester(App::getServiceByType(CutoverCommand::class) ?? self::fail('No command'));
         $tester->execute([
@@ -202,7 +327,8 @@ final class CutoverTest extends TestCase
         $container = App::getContainer();
         $rebuilt = [
             UnifiedGamesSwitch::class, CutoverState::class, UnverifiedSwitchPage::class, GameWriteLock::class,
-            ClearGroupsCommandHandler::class, CommandBus::class,
+            ClearGroupsCommandHandler::class, CommandBus::class, LaserLigaOutbox::class, OutboxDelivery::class,
+            StoredGameSender::class, DibiLigaState::class, ResultsImportJob::class,
         ];
         foreach ($rebuilt as $type) {
             foreach ($container->findByType($type) as $name) {

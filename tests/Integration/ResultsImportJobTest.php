@@ -13,6 +13,8 @@ use App\Cron\ResultsImportJob;
 use App\DataObjects\Import\ImportResultFileCommandResult;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\DataObjects\Import\ResultsScanResult;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use App\Services\ResultContentRetention;
 use App\Services\ResultFileImportStateRepository;
@@ -387,6 +389,8 @@ final class ResultsImportJobTest extends TestCase
             new MockClock(),
             $factory,
             $this->createStub(Metrics::class),
+            App::getContainer()->getByType(UnifiedGamesSwitch::class),
+            App::getContainer()->getByType(CutoverState::class),
             [$this->dir],
             lockTtl: 1,
             batchSize: 1,
@@ -442,6 +446,8 @@ final class ResultsImportJobTest extends TestCase
             new MockClock(),
             $lockFactory,
             $this->createStub(Metrics::class),
+            App::getContainer()->getByType(UnifiedGamesSwitch::class),
+            App::getContainer()->getByType(CutoverState::class),
             [$this->dir],
         );
     }

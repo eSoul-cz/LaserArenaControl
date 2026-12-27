@@ -21,4 +21,12 @@ final class ResultsSettingsTest extends TestCase
         self::assertSame(HiddenResultsStyle::REVEAL, $settings->hiddenStyle);
         self::assertSame(30, $settings->messageAfter);
     }
+
+    #[Test]
+    public function untouched_settings_are_stored_as_before_so_the_older_version_still_reads_them(): void {
+        $class = ResultsSettings::class;
+        $before = 'O:' . strlen($class) . ':"' . $class . '":1:{s:4:"time";i:90;}';
+
+        self::assertSame($before, serialize(unserialize($before)));
+    }
 }

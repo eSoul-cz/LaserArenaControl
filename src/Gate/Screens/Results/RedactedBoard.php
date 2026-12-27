@@ -6,13 +6,14 @@ namespace App\Gate\Screens\Results;
 
 use Dom\Element;
 use Dom\HTMLDocument;
+use Dom\Text;
 
 /**
  * A rendered results screen with everything it says blacked out, its layout and its number of players and teams kept.
  *
  * Nothing of the game stays in it: the content of every innermost block becomes one bar of the same kind (also where a
- * block was empty, as the winner's crown is for the others), what stands between blocks is dropped (avatars, icons, the
- * QR code), and of the attributes only the layout's classes and custom properties are kept.
+ * block was empty, as the winner's crown is for the others), words between blocks become a bar too, other things there are
+ * dropped (avatars, icons, the QR code), and of the attributes only the layout's classes and custom properties are kept.
  */
 final class RedactedBoard
 {
@@ -44,6 +45,9 @@ final class RedactedBoard
         foreach (iterator_to_array($element->childNodes) as $child) {
             if ($child instanceof Element && in_array($child->localName, self::BLOCKS, true)) {
                 self::redact($child);
+            } elseif ($child instanceof Text && trim($child->data) !== '') {
+                // Words between blocks, as a team's name under its crown
+                $element->replaceChild(self::bar($element), $child);
             } else {
                 $element->removeChild($child);
             }
@@ -58,10 +62,14 @@ final class RedactedBoard
                 return;
             }
         }
-        $bar = $element->ownerDocument?->createElement('span');
+        $element->replaceChildren(self::bar($element));
+    }
+
+    private static function bar(Element $parent): Element {
+        $bar = $parent->ownerDocument?->createElement('span');
         assert($bar !== null);
         $bar->setAttribute('class', 'redacted');
-        $element->replaceChildren($bar);
+        return $bar;
     }
 
     private static function keepLayout(Element $element): void {

@@ -40,6 +40,23 @@ readonly class ResultsSettings extends GateSettings
     }
 
     /**
+     * A field at its default is left out: settings nobody changed stay readable by the version before the hidden
+     * screens, which refuses fields it does not know.
+     *
+     * @return array<string,mixed>
+     */
+    public function __serialize(): array {
+        $data = ['time' => $this->time];
+        if ($this->hiddenStyle !== HiddenResultsStyle::REVEAL) {
+            $data['hiddenStyle'] = $this->hiddenStyle;
+        }
+        if ($this->messageAfter !== self::DEFAULT_MESSAGE_AFTER) {
+            $data['messageAfter'] = $this->messageAfter;
+        }
+        return $data;
+    }
+
+    /**
      * Settings saved before the hidden screens could be chosen lack them.
      *
      * @param array<string,mixed> $data

@@ -18,7 +18,7 @@ const testers = () =>
     fakeGroup(1, 'Testers', {
         persons: [
             fakePerson(11, 'Anna', { teamId: 21 }),
-            fakePerson(12, 'Bob', { teamId: 21, preferredVest: 5, stars: 3 }),
+            fakePerson(12, 'Bob', { teamId: 21, preferredVest: 5, stars: 5 }),
             fakePerson(13, 'Cyril', { teamId: 22, played: 2 }),
             fakePerson(14, 'Dana', { teamId: 22, paused: true }),
             fakePerson(15, 'Emil'),
@@ -49,6 +49,17 @@ describe('people of a group on the vests', () => {
         expect(rows()).toEqual({ 1: 'Anna', 5: 'Bob' });
         expect(form.players[5]).toMatchObject({ personId: 12, skill: 3, team: 0 });
         expect(form.toLoadBody('load').player[5]).toMatchObject({ person: '12' });
+    });
+
+    it('keeps stars of six apart from the form’s three: stored 5 is three of three, five of six', async () => {
+        const { form, people, a, person } = await setup();
+        people.put(a, person(12));
+        expect(form.players[5]!.skill).toBe(3);
+
+        form.clearPlayer(5);
+        form.maxSkill.value = 6;
+        people.put(a, person(12));
+        expect(form.players[5]!.skill).toBe(5);
     });
 
     it('a wish does not count when the operator switches it off', async () => {

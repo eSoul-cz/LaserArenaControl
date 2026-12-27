@@ -58,6 +58,7 @@ const row = (item: Person) =>
     h(AppPersonRow, {
         key: item.id,
         person: item,
+        stars: item.stars,
         vest: item.id === 1 ? 5 : null,
         teams: choices.slice(1),
         similar: item.id === 3 ? { id: 1, name: 'Anna' } : null,

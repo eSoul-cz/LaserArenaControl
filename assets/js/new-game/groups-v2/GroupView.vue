@@ -16,7 +16,7 @@ const props = defineProps<{
     teams: TeamDef[];
     /** The vest numbers of the system. */
     vests: readonly number[];
-    maxSkill: number;
+    maxSkill: 3 | 6;
 }>();
 const emit = defineEmits<{ back: []; showVests: []; changed: [] }>();
 

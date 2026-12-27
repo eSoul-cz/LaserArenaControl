@@ -7,6 +7,7 @@ import { announce, nameKey, type Person, type SessionGroup, type SessionTeam, ty
 import { asSkill, isActive, starScale } from '@/game-form/players';
 import type { GameForm } from '@/game-form/useGameForm';
 import { computed, ref, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
+import { shownStars } from './people';
 import type { GroupStore } from './useGroupStore';
 import { assignVests } from './vests';
 
@@ -82,7 +83,7 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     );
 
     function skillOf(group: SessionGroup, person: Person) {
-        if (person.stars !== null || person.averageSkill === null) return asSkill(person.stars ?? undefined);
+        if (person.stars !== null || person.averageSkill === null) return asSkill(shownStars(person.stars, form.maxSkill.value) ?? undefined);
         // Without stars set, the games say: on the scale of the group's people who played.
         const ratings = group.persons.flatMap((other) => (other.averageSkill === null ? [] : [other.averageSkill]));
         return starScale(ratings, form.maxSkill.value)(person.averageSkill);

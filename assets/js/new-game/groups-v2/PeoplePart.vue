@@ -23,7 +23,7 @@ import { request } from '@/utils/http';
 import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
 import { sameNameConflict, type Divide, type GroupsApi, type NewPerson, type PersonPatch, type SameNameConflict } from './api';
 import DividePanel from './DividePanel.vue';
-import { distinctNames } from './people';
+import { distinctNames, shownStars, storedStars } from './people';
 import './PeoplePart.css';
 import PersonDialog from './PersonDialog.vue';
 import type { GroupStore } from './useGroupStore';
@@ -39,7 +39,7 @@ const props = defineProps<{
     teams: TeamDef[];
     /** The vest numbers of the system. */
     vests: readonly number[];
-    maxSkill: number;
+    maxSkill: 3 | 6;
 }>();
 
 const keyOf = useTeamKeys();
@@ -89,7 +89,7 @@ async function suggest(text: string) {
 const newPerson = (draft: PersonDraft, teamId: number | null): NewPerson => ({
     name: draft.name,
     ...(draft.code !== null && { code: draft.code }),
-    ...(draft.stars !== null && { stars: draft.stars }),
+    ...(draft.stars !== null && { stars: storedStars(draft.stars, props.maxSkill)! }),
     ...(draft.preferredVest !== null && { preferredVest: draft.preferredVest }),
     ...(teamId !== null && { teamId }),
 });
@@ -261,7 +261,7 @@ const rowHandlers = (person: Person) => ({
     move: (team: number | 'none' | 'new') => move(person.id, team),
     edit: () => (editing.value = person.id),
     wish: (vest: number | null) => patch(person.id, { preferredVest: vest }),
-    stars: (stars: number | null) => patch(person.id, { stars }),
+    stars: (stars: number | null) => patch(person.id, { stars: storedStars(stars, props.maxSkill) }),
     pause: () => patch(person.id, { paused: !person.paused }),
     merge: (into: number) => (merging.value = { person: person.id, into }),
     distinct: (from: number) => write((api) => api.distinct(props.group.id, person.id, from)),
@@ -307,6 +307,7 @@ defineExpose({ focus: () => mainLine.value?.focus() });
                     v-for="person in members(team)"
                     :key="person.id"
                     :person="person"
+                    :stars="shownStars(person.stars, maxSkill)"
                     :vest="people.onVests.value.get(person.id) ?? null"
                     :teams="teamsFor(person)"
                     :similar="similarTo(person)"
@@ -346,6 +347,7 @@ defineExpose({ focus: () => mainLine.value?.focus() });
                     v-for="person in pool"
                     :key="person.id"
                     :person="person"
+                    :stars="shownStars(person.stars, maxSkill)"
                     :vest="people.onVests.value.get(person.id) ?? null"
                     :teams="teamsFor(person)"
                     :similar="similarTo(person)"

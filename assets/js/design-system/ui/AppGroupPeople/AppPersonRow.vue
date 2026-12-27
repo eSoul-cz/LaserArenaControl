@@ -22,6 +22,8 @@ const props = withDefaults(
         teams?: readonly { id: number; name: string; color: string }[];
         /** A person of a similar name. */
         similar?: { id: number; name: string } | null;
+        /** The person's stars on the scale of `maxSkill`. */
+        stars: number | null;
         /** The vest numbers of the system. */
         vests: readonly number[];
         maxSkill: number;
@@ -136,7 +138,7 @@ installTooltips();
                     <option v-for="num in vests" :key="num" :value="num">{{ num }}</option>
                 </select>
             </span>
-            <AppPersonStars :model-value="person.stars" :name="person.displayName" :max="maxSkill" @update:model-value="emit('stars', $event)" />
+            <AppPersonStars :model-value="stars" :name="person.displayName" :max="maxSkill" @update:model-value="emit('stars', $event)" />
             <button
                 type="button"
                 class="app-person-row__pause"

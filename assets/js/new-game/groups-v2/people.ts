@@ -17,3 +17,7 @@ export function distinctNames(names: readonly string[], taken: readonly string[]
         return name;
     });
 }
+
+/** LAC keeps a person's stars on the scale of six; a form of three shows and gives them halved. */
+export const shownStars = (stored: number | null, max: 3 | 6): number | null => (stored === null || max === 6 ? stored : Math.ceil(stored / 2));
+export const storedStars = (shown: number | null, max: 3 | 6): number | null => (shown === null || max === 6 ? shown : shown * 2);

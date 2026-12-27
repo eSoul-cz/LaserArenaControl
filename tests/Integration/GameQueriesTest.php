@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Models\Player as TournamentPlayer;
+use App\Competition\Models\Team as TournamentTeam;
 use App\Competition\Models\Tournament;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
@@ -353,14 +354,25 @@ final class GameQueriesTest extends TestCase
     #[Test]
     public function a_deleted_entrant_is_taken_off_the_migrated_games(): void {
         [$both, $one] = self::$arranged['entrants'] ?? [0, 0];
+        // Their team, linked to one team of one of the games
+        DB::insert(TournamentTeam::TABLE, ['id_tournament' => self::$arranged['tournament'] ?? 0, 'name' => 'Query team']);
+        $team = DB::getInsertId();
+        $linked = (int) DB::query(
+            'SELECT MIN([t.id]) FROM [game_teams] [t] JOIN [games] [g] ON [g.id] = [t.game_id] WHERE [g.code] = %s',
+            $this->world()->code('tma'),
+        )->fetchSingle(false);
+        DB::update('game_teams', ['tournament_team_id' => $team], ['[id] = %i', $linked]);
 
         DB::delete(TournamentPlayer::TABLE, ['[id_player] = %i', $both]);
+        DB::delete(TournamentTeam::TABLE, ['[id_team] = %i', $team]);
 
         $totals = $this->statistics()->tournamentPlayers(new GameFilter(), [$both, $one]);
         self::assertSame([$one], array_column($totals, 'tournamentPlayerId'));
-        foreach ($this->reader()->byCode($this->world()->code('tma'))?->game->players() ?? [] as $player) {
+        $game = $this->reader()->byCode($this->world()->code('tma'))?->game;
+        foreach ($game?->players() ?? [] as $player) {
             self::assertNull($player->tournamentPlayerId);
         }
+        self::assertNull(DB::query('SELECT [tournament_team_id] FROM [game_teams] WHERE [id] = %i', $linked)->fetchSingle(false));
     }
 
     /** The approved difference: the legacy view fits team models on the colours of a game in which players change them */

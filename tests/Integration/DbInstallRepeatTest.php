@@ -8,6 +8,7 @@ use App\Core\Info;
 use App\Install\DbInstall;
 use App\Install\DropLegacyGroupKey;
 use App\Install\Install;
+use DateTimeImmutable;
 use Lsr\Caching\Cache;
 use Lsr\Core\App;
 use Lsr\Db\Connection;
@@ -126,6 +127,56 @@ final class DbInstallRepeatTest extends TestCase
             self::assertNull($player->roster_member_id);
         } finally {
             DB::delete('games', ['[id] = %i', $game]);
+        }
+    }
+
+    /** Games migrated before the unified tables had keys to the entrants can point to ones deleted since. */
+    #[Test]
+    public function an_install_takes_the_links_to_gone_entrants_off_the_games_before_it_adds_their_keys(): void {
+        foreach (['game_teams' => 'tournament_team_id', 'game_players' => 'tournament_player_id'] as $table => $column) {
+            foreach ($this->keys($column, $table) as $name) {
+                DB::query('ALTER TABLE %n DROP FOREIGN KEY %n', $table, $name);
+            }
+        }
+        DB::insert('tournaments', ['name' => 'Install test', 'start' => new DateTimeImmutable('2022-09-18 10:00:00')]);
+        $tournament = DB::getInsertId();
+        DB::insert('tournament_teams', ['id_tournament' => $tournament, 'name' => 'Install test']);
+        $team = DB::getInsertId();
+        DB::insert('tournament_players', ['id_tournament' => $tournament, 'nickname' => 'Install test']);
+        $player = DB::getInsertId();
+        DB::insert('games', ['system' => 'evo5', 'code' => 'g-install-test', 'start' => new DateTimeImmutable('2022-09-18 10:00:00')]);
+        $game = DB::getInsertId();
+        try {
+            foreach ([[$team, 0, 10], [$team + 1000, 1, 20], [null, 2, 30]] as [$link, $color, $score]) {
+                DB::insert('game_teams', ['game_id' => $game, 'tournament_team_id' => $link, 'color' => $color, 'score' => $score]);
+            }
+            foreach ([[$player, 1], [$player + 1000, 2], [null, 3]] as [$link, $vest]) {
+                DB::insert('game_players', ['system' => 'evo5', 'game_id' => $game, 'tournament_player_id' => $link, 'vest' => $vest, 'name' => 'Vest ' . $vest]);
+            }
+            $rows = static fn (): array => [
+                'teams'   => array_map(
+                    static fn ($row): array => $row->toArray(),
+                    DB::query('SELECT * FROM [game_teams] WHERE [game_id] = %i ORDER BY [color]', $game)->fetchAll(),
+                ),
+                'players' => array_map(
+                    static fn ($row): array => $row->toArray(),
+                    DB::query('SELECT * FROM [game_players] WHERE [game_id] = %i ORDER BY [vest]', $game)->fetchAll(),
+                ),
+            ];
+            $expected = $rows();
+            $expected['teams'][1]['tournament_team_id'] = null;
+            $expected['players'][1]['tournament_player_id'] = null;
+
+            foreach (['first install', 'second install'] as $run) {
+                self::assertTrue(Install::install(), $run);
+
+                self::assertEquals($expected, $rows(), $run);
+                self::assertCount(1, $this->keys('tournament_team_id', 'game_teams'), $run);
+                self::assertCount(1, $this->keys('tournament_player_id', 'game_players'), $run);
+            }
+        } finally {
+            DB::delete('games', ['[id] = %i', $game]);
+            DB::delete('tournaments', ['[id_tournament] = %i', $tournament]);
         }
     }
 

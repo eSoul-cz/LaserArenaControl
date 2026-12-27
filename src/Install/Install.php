@@ -22,6 +22,7 @@ class Install implements InstallInterface
         if (
             // Before the tables: their upgrade needs the old keys gone
             DropTimelineGameKeys::install($fresh, $output)
+            && ClearDeadEntrantLinks::install($fresh, $output)
             && DbInstall::install($fresh, $output)
             && DropLegacyGroupKey::install($fresh, $output)
             && Seeder::install($fresh, $output)

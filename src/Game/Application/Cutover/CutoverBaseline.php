@@ -9,6 +9,7 @@ use Dibi\Exception;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\QueryRows;
 use Lsr\LgDomain\Game\System;
+use Lsr\LgDomain\Migration\Legacy\LegacyRow;
 
 /**
  * Fingerprints of what going back to the old version would lose, so that {@see self::changes()} can say exactly which
@@ -307,6 +308,37 @@ final readonly class CutoverBaseline
             $this->fillOldGames(self::TABLE);
         }
         $this->fillGames(self::TABLE);
+    }
+
+    /**
+     * Of these tournament matches, the ones that are still as they were taken. Ask before the move repoints them: a
+     * match somebody changed has to stay listed, so it is not taken again.
+     *
+     * @param list<int> $matches
+     *
+     * @return list<int>
+     * @throws Exception
+     */
+    public function unchangedMatches(array $matches): array {
+        if ($matches === [] || ! $this->copied()) {
+            return [];
+        }
+        $this->db->query('CREATE TEMPORARY TABLE [cutover_now] LIKE %n', self::TABLE);
+        try {
+            $this->fillSource('cutover_now', 'tournament_games', $this->columns(), $matches);
+
+            return array_map(
+                static fn (LegacyRow $row): int => $row->int('row_key'),
+                QueryRows::fetch(
+                    $this->db,
+                    'SELECT [n.row_key] FROM [cutover_now] [n]
+                     JOIN %n [b] ON [b.source] = [n.source] AND [b.row_key] = [n.row_key] AND [b.hash] = [n.hash]',
+                    self::TABLE,
+                ),
+            );
+        } finally {
+            $this->db->query('DROP TEMPORARY TABLE [cutover_now]');
+        }
     }
 
     /**

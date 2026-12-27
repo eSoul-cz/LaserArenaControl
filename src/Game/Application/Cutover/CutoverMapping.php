@@ -21,8 +21,11 @@ final readonly class CutoverMapping
         public ArrayLegacyModeMapping $mapping,
         public string                 $file,
         private ?array                $proposal = null,
-        /** The file the mapping was read from, when it is another one than {@see self::$file} */
-        private ?string               $source = null,
+        /**
+         * The content of another file than {@see self::$file} that the mapping was read from, as it was checked: the
+         * file may be saved again while the games are moved
+         */
+        private ?string               $copy = null,
     ) {
     }
 
@@ -37,8 +40,8 @@ final readonly class CutoverMapping
             ArenaModeMapping::write($this->proposal, $this->file);
             return;
         }
-        if ($this->source !== null && $this->source !== $this->file) {
-            ArenaModeMapping::replace($this->file, (string) file_get_contents($this->source));
+        if ($this->copy !== null) {
+            ArenaModeMapping::replace($this->file, $this->copy);
         }
     }
 }

@@ -9,7 +9,6 @@ use App\Cli\Commands\Games\WayBackCommand;
 use App\Core\App;
 use App\CQRS\CommandHandlers\ClearGroupsCommandHandler;
 use App\Cron\ResultsImportJob;
-use App\Game\Application\Cutover\CutoverPreflight;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Cutover\UnverifiedSwitchPage;
 use App\Game\Application\GameWriteLock;
@@ -35,6 +34,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 trait CutoverScenario
 {
+    use KeepsArenaModeMapping;
+
     use DisposableDatabase;
 
     private const string FIXTURES = __DIR__ . '/../Golden/games/';
@@ -69,9 +70,6 @@ trait CutoverScenario
             return;
         }
         array_map(unlink(...), glob($this->dir . '/*') ?: []);
-        if (is_file(CutoverPreflight::MAPPING)) {
-            unlink(CutoverPreflight::MAPPING);
-        }
         rmdir($this->dir);
         $this->clean();
         $this->switchGames(false);

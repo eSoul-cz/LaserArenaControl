@@ -111,7 +111,8 @@ class WayBackCommand extends Command
             $at = $record['verifiedAt']->format('j. n. Y H:i');
             $report->section(static fn (): string => sprintf(lang('Návrat ke staré verzi (převod z %s)', context: 'cutover'), $at));
             // A look while the application runs may not change anything
-            if ( ! $this->stopped($report, ! $switchOff && (bool) $input->getOption('while-running'))) {
+            $stopped = $this->stopped($report, ! $switchOff && (bool) $input->getOption('while-running'));
+            if ($stopped === null) {
                 $this->show($output, $report, $lang);
                 return self::FAILURE;
             }
@@ -119,18 +120,29 @@ class WayBackCommand extends Command
             $games = $this->newGames($since);
             $all = $this->allGames();
             $statements = $this->statements($all, $this->sentCodes());
-            $this->write($statements, $file);
-            $file = realpath($file) ?: $file;
             $count = count($games);
             $total = count($all);
-            $report->ok(
-                static fn (): string => sprintf(
-                    lang('Soubor %s obsahuje všechny hry nové databáze (%d), stará si z nich vezme jen ty, které nemá. Hry od zkopírování databáze: %d.', context: 'cutover'),
-                    $file,
-                    $total,
-                    $count,
-                ),
-            );
+            // Not while the application runs: a file left behind would be taken for the whole list later
+            if ($stopped) {
+                $this->write($statements, $file);
+                $file = realpath($file) ?: $file;
+                $report->ok(
+                    static fn (): string => sprintf(
+                        lang('Soubor %s obsahuje všechny hry nové databáze (%d), stará si z nich vezme jen ty, které nemá. Hry od zkopírování databáze: %d.', context: 'cutover'),
+                        $file,
+                        $total,
+                        $count,
+                    ),
+                );
+            } else {
+                $report->info(
+                    static fn (): string => sprintf(
+                        lang('Jen k nahlédnutí, soubor pro starou verzi se nezapsal. Her v nové databázi: %d, od zkopírování databáze: %d.', context: 'cutover'),
+                        $total,
+                        $count,
+                    ),
+                );
+            }
             if ($this->baseline->ranBefore()) {
                 $report->warn(
                     static fn (): string => lang(
@@ -145,7 +157,11 @@ class WayBackCommand extends Command
                 $this->missingFiles($report, $games);
             }
             $this->lost($report, $games, $switchOff);
-            $switchOff ? $this->startSteps($report) : $this->steps($report, $file);
+            if ($switchOff) {
+                $this->startSteps($report);
+            } elseif ($stopped) {
+                $this->steps($report, $file);
+            }
         } catch (Throwable $e) {
             $message = $e->getMessage();
             $report->fail(static fn (): string => sprintf(lang('Chyba: %s', context: 'cutover'), $message));
@@ -164,10 +180,10 @@ class WayBackCommand extends Command
      * The file lists the games of this moment: a new application that still runs would store more, so it has to be
      * stopped first. Its processes hold connections to the database.
      *
-     * @return bool Whether to go on
+     * @return bool|null True when it is stopped, false for a look while it runs, null when the command may not go on
      * @throws Exception
      */
-    private function stopped(CutoverReport $report, bool $whileRunning): bool {
+    private function stopped(CutoverReport $report, bool $whileRunning): ?bool {
         $connections = QueryRows::fetch(
             $this->db,
             'SELECT COUNT(*) AS [n] FROM [information_schema.processlist] WHERE [db] = DATABASE() AND [id] <> CONNECTION_ID()',
@@ -178,11 +194,11 @@ class WayBackCommand extends Command
         if ($whileRunning) {
             $report->warn(
                 static fn (): string => lang(
-                    'Nová aplikace ještě běží: hry, které teď ještě uloží, v souboru nebudou. Před návratem ji zastavte a spusťte tento příkaz znovu.',
+                    'Nová aplikace ještě běží: před návratem ji zastavte a spusťte tento příkaz znovu.',
                     context: 'cutover',
                 ),
             );
-            return true;
+            return false;
         }
         $report->fail(
             static fn (): string => sprintf(
@@ -194,7 +210,7 @@ class WayBackCommand extends Command
             ),
         );
 
-        return false;
+        return null;
     }
 
     /**
@@ -407,8 +423,14 @@ class WayBackCommand extends Command
                 continue;
             }
             $path = $folder['dir'] . $name . '.game';
-            // A later game may have taken the number of the file
-            if (is_file($path) && (ResultFiles::read($path)['start'] ?? null)?->format('Y-m-d H:i:s') === $start) {
+            $read = is_file($path) ? ResultFiles::read($path) : null;
+            if ($read === null) {
+                continue;
+            }
+            // A later game may have taken the number of the file. The stored start may be the countdown later, as the
+            // import also looks for it: an earlier version of the file may give the time the start was pressed
+            $starts = [$read['start'], $read['start']->modify('+' . $read['before'] . ' seconds')];
+            if (in_array($start, array_map(static fn (DateTimeImmutable $at): string => $at->format('Y-m-d H:i:s'), $starts), true)) {
                 return $path;
             }
         }
@@ -614,17 +636,50 @@ class WayBackCommand extends Command
                 context: 'cutover',
             ),
         );
+        // The commands are not translated, so that a translation cannot break them
+        $load = static fn (): string => 'docker compose exec -T db sh -c \'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac\' < '
+            . lang('/cesta/k/nové/verzi/', context: 'cutover') . escapeshellarg($name);
         $report->info(
             static fn (): string => sprintf(
-                lang('4. Tamtéž nahrajte soubor z adresáře nové verze do staré databáze: docker compose exec -T db sh -c \'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac\' < /cesta/k/nové/verzi/%s', context: 'cutover'),
-                $name,
+                lang('4. Tamtéž nahrajte soubor z adresáře nové verze do staré databáze: %s', context: 'cutover'),
+                $load(),
+            ),
+        );
+        // The old application stays stopped while the files are read: its cron would send games whose sent marks the
+        // import has just removed. A container of its own runs no cron; the old import needs RoadRunner beside it (its
+        // queue), or every file counts as failed. It exits with 0 also where files failed, so its summary is read too
+        $import = 'docker compose stop php; docker compose run --rm -e FEATURE_LIGA=false --entrypoint sh php -c \''
+            . 'set -o pipefail; rm -f temp/config.cache; rr serve -c .rr.yaml > temp/way-back-rr.log 2>&1 &'
+            . ' for i in $(seq 60); do curl -fs -o /dev/null http://localhost:2114/health && break; sleep 1; done;'
+            . ' php bin/console games:import lmx6/results | tee temp/way-back-import.log'
+            . ' && grep -q "Failed: 0\\." temp/way-back-import.log; status=$?; rm -f temp/config.cache; exit $status\''
+            . ' && echo %s || echo %s';
+        $report->info(
+            static fn (): string => sprintf(
+                lang('5. Jen když se krok 4 povedl. Stará aplikace zůstává zastavená, ať nic neodešle, a výsledky se načtou s vypnutou LaserLigou, ať je nepřepíší údaje ze souborů (EVO5: lmx/results): %s', context: 'cutover'),
+                sprintf(
+                    $import,
+                    escapeshellarg(lang('IMPORT SE POVEDL, pokračujte krokem 6', context: 'cutover')),
+                    escapeshellarg(lang('IMPORT SELHAL, aplikaci nespouštějte: opravte chybu výše a spusťte řádek znovu', context: 'cutover')),
+                ),
             ),
         );
         $report->info(
-            static fn (): string => sprintf(lang(
-                '5. Jen když se krok 4 povedl: docker compose start a výsledky načtěte s vypnutou LaserLigou (jinak by je přepsaly údaje ze souborů). Celý řádek najednou, ať značky odeslání z kroku 4 vrátíte hned (EVO5: lmx/results): docker compose exec -e FEATURE_LIGA=false php sh -c \'rm -f temp/config.cache && php bin/console games:import lmx6/results\'; docker compose exec -T db sh -c \'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac\' < /cesta/k/nové/verzi/%s; docker compose exec php rm -f temp/config.cache; docker compose restart php',
+            static fn (): string => sprintf(
+                lang('6. Jen po úspěšném importu vraťte značky odeslání (import je smazal) a teprve potom aplikaci spusťte: %s', context: 'cutover'),
+                $load()
+                . sprintf(
+                    ' && docker compose start && echo %s || echo %s',
+                    escapeshellarg(lang('HOTOVO, stará verze běží', context: 'cutover')),
+                    escapeshellarg(lang('NÁVRAT SELHAL, opravte chybu výše a spusťte řádek znovu', context: 'cutover')),
+                ),
+            ),
+        );
+        $report->info(
+            static fn (): string => lang(
+                'Selže-li v kroku 5 stejný soubor i podruhé, poznamenejte si ho (jeho hra zůstane ve staré verzi prázdná) a pokračujte krokem 6.',
                 context: 'cutover',
-            ), $name),
+            ),
         );
         $report->info(
             static fn (): string => lang(

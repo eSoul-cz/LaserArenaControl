@@ -25,10 +25,22 @@ final class LegacyModeMappingFile
      * @throws InvalidArgumentException The file cannot be read or does not hold a mapping
      */
     public static function load(string $path): ArrayLegacyModeMapping {
+        return self::parse(self::read($path), $path);
+    }
+
+    /** @throws InvalidArgumentException The file cannot be read */
+    public static function read(string $path): string {
         $json = is_file($path) ? file_get_contents($path) : false;
-        if ($json === false) {
-            throw new InvalidArgumentException('Cannot read the mode mapping file ' . $path);
-        }
+
+        return $json === false ? throw new InvalidArgumentException('Cannot read the mode mapping file ' . $path) : $json;
+    }
+
+    /**
+     * @param string $path Of the file the content was read from, for the messages
+     *
+     * @throws InvalidArgumentException The content is not a mapping
+     */
+    public static function parse(string $json, string $path): ArrayLegacyModeMapping {
         try {
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {

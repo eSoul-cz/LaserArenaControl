@@ -296,7 +296,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $leftOut = [];
         foreach ([System::Evo5, System::Evo6] as $system) {
             $source = $sources[$system->value] = $this->migration->source($system);
-            $matches = $this->matchesOfSecondCopies($source);
+            $matches = $this->baseline->unchangedMatches($this->matchesOfSecondCopies($source));
             $leftOut[$system->value] = $this->migrate($source, $options);
             // At once: a run that does not pass would not find them again, the move has repointed them
             $this->baseline->adoptMatches($matches);

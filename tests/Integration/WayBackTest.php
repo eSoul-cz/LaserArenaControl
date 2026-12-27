@@ -17,6 +17,7 @@ use DateTimeImmutable;
 use Dibi\Connection;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -95,6 +96,28 @@ final class WayBackTest extends TestCase
     }
 
     #[Test]
+    public function a_match_entered_again_between_the_copy_and_the_move_stays_listed_when_the_move_repoints_it(): void {
+        $this->insert('tournaments', ['id_tournament' => 901, 'name' => 'Cup', 'start' => new DateTimeImmutable('2026-12-01 10:00:00')]);
+        $this->insert('tournament_games', ['id_game' => 901, 'id_tournament' => 901, 'start' => new DateTimeImmutable('2026-12-02 11:00:00'), 'code' => 'SECOND1']);
+        $native = DB::getConnection()->connection;
+        $native->nativeQuery('ALTER TABLE evo6_games DROP INDEX `start`, ADD INDEX `start` (`start`)');
+        try {
+            $this->copyGame('evo6', 'SECOND1');
+            App::getServiceByType(CutoverBaseline::class)?->captureCopy();
+            // Staff moved the match while the new version ran with the switch off
+            DB::update('tournament_games', ['start' => new DateTimeImmutable('2026-12-02 12:30:00')], ['[id_game] = %i', 901]);
+            $this->moveAndSwitchOn();
+
+            $output = $this->wayBack()->getDisplay();
+
+            self::assertStringContainsString('2026-12-02 12:30:00', $output);
+        } finally {
+            DB::delete('evo6_games', ['1 = 1']);
+            $native->nativeQuery('ALTER TABLE evo6_games DROP INDEX `start`, ADD UNIQUE INDEX `start` (`start`)');
+        }
+    }
+
+    #[Test]
     public function a_result_corrected_on_a_paired_match_lists_its_game(): void {
         $this->moveAndSwitchOn();
         $code = $this->movedCode('evo5');
@@ -148,12 +171,20 @@ final class WayBackTest extends TestCase
         self::assertSame(2, $this->count_('evo5_games'));
     }
 
+    /** A game may be stored with the start of its countdown added, as an earlier version of the file gave it */
     #[Test]
-    public function going_back_by_the_switch_fills_the_old_tables_from_the_result_files(): void {
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function going_back_by_the_switch_fills_the_old_tables_from_the_result_files(bool $shifted): void {
         $this->moveAndSwitchOn();
         $played = $this->parse('evo5', self::PLAYED);
         App::getServiceByType(UnifiedImport::class)?->store($played);
         $code = (string) $played->code;
+        if ($shifted) {
+            $before = $played->timing->before ?? 0;
+            self::assertGreaterThan(0, $before);
+            DB::query('UPDATE [games] SET [start] = [start] + INTERVAL %i SECOND WHERE [code] = %s', $before, $code);
+        }
         $file = DB::query('SELECT [results_file] FROM [games] WHERE [code] = %s', $code)->fetchSingle(false);
         copy(self::FIXTURES . self::PLAYED, $this->dir . '/' . pathinfo((string) $file, PATHINFO_FILENAME) . '.game');
         $this->insert('systems', ['id_system' => 901, 'name' => 'Console', 'type' => 'evo5', 'results_dir' => $this->dir, 'active' => 1]);
@@ -292,8 +323,12 @@ final class WayBackTest extends TestCase
             self::assertFileDoesNotExist($this->wayBackFile());
 
             $looked = new CommandTester($command);
-            self::assertSame(0, $looked->execute(['--output' => $this->wayBackFile(), '--lang' => 'en', '--while-running' => true]));
-            self::assertStringContainsString('still running', $looked->getDisplay());
+            // In Czech, the language the texts are written in: it does not wait for the translations
+            self::assertSame(0, $looked->execute(['--output' => $this->wayBackFile(), '--lang' => 'cs', '--while-running' => true]));
+            self::assertStringContainsString('ještě běží', $looked->getDisplay());
+            // Only a look: no file that would lack the games stored after this moment, and no steps to use it
+            self::assertFileDoesNotExist($this->wayBackFile());
+            self::assertStringNotContainsString('docker compose start', $looked->getDisplay());
         } finally {
             $worker->disconnect();
         }
@@ -306,6 +341,106 @@ final class WayBackTest extends TestCase
         $output = $this->wayBack()->getDisplay();
 
         self::assertStringContainsString("docker compose cp php:'" . realpath($this->wayBackFile()) . "' .", $output);
+    }
+
+    /**
+     * The printed commands, run by a shell with a `docker` that answers as told: the old application may start only
+     * after an import without a failed file and after the marks are back, and a failure has to be said.
+     */
+    #[Test]
+    public function the_printed_import_and_start_stop_at_a_failure(): void {
+        $this->moveAndSwitchOn();
+        $output = $this->wayBack()->getDisplay();
+        $import = self::printedCommand($output, 'docker compose stop php;');
+        $start = self::printedCommand($output, 'docker compose exec -T db sh -c \'exec mysql', '&& docker compose start');
+        self::assertStringContainsString("'" . basename($this->wayBackFile()) . "'", $start);
+        $start = (string) preg_replace("#< [^' ]*/(?=')#", '< ' . escapeshellarg(dirname($this->wayBackFile()) . '/'), $start);
+
+        mkdir($this->dir . '/temp');
+        file_put_contents($this->dir . '/docker', <<<'SH'
+            #!/bin/bash
+            echo "$2" >> calls
+            case "$2" in
+              run) exec bash -c "${@: -1}" ;;
+              exec) cat > /dev/null; exit "${FAKE_LOAD:-0}" ;;
+            esac
+            SH);
+        // The old import exits with 0 also where files failed
+        file_put_contents($this->dir . '/php', <<<'SH'
+            #!/bin/bash
+            [ -n "$FAKE_SUMMARY" ] && echo "$FAKE_SUMMARY"
+            exit "${FAKE_EXIT:-0}"
+            SH);
+        // RoadRunner beside the import: its queue
+        file_put_contents($this->dir . '/rr', "#!/bin/bash\necho rr >> calls\n");
+        file_put_contents($this->dir . '/curl', "#!/bin/bash\n");
+        foreach (['docker', 'php', 'rr', 'curl'] as $stub) {
+            chmod($this->dir . '/' . $stub, 0o755);
+        }
+
+        $clean = 'Imported: 2. Skipped: 0. Failed: 0. Stale: 0.';
+        [$done, $failed] = self::printedEchoes($import);
+        foreach (
+            [
+                'no failed file'           => [['FAKE_SUMMARY' => $clean], $done],
+                'a failed file'            => [['FAKE_SUMMARY' => 'Imported: 1. Skipped: 0. Failed: 1. Stale: 0.'], $failed],
+                'the import dies silently' => [['FAKE_EXIT' => '255'], $failed],
+                'it says nothing'          => [[], $failed],
+                'it fails after its words' => [['FAKE_SUMMARY' => $clean, 'FAKE_EXIT' => '1'], $failed],
+            ] as $case => [$environment, $expected]
+        ) {
+            @unlink($this->dir . '/calls');
+            self::assertSame($expected, $this->shell($import, $environment), $case);
+            // The old application is stopped first; RoadRunner runs in the container of the import
+            self::assertSame("stop\nrun\nrr\n", file_get_contents($this->dir . '/calls'), $case);
+        }
+
+        [$done, $failed] = self::printedEchoes($start);
+        foreach (['the marks are loaded' => ['0', $done, "exec\nstart\n"], 'the load fails' => ['1', $failed, "exec\n"]] as $case => [$exit, $expected, $calls]) {
+            @unlink($this->dir . '/calls');
+            self::assertSame($expected, $this->shell($start, ['FAKE_LOAD' => $exit]), $case);
+            self::assertSame($calls, file_get_contents($this->dir . '/calls'), $case);
+        }
+        array_map(unlink(...), glob($this->dir . '/temp/*') ?: []);
+        rmdir($this->dir . '/temp');
+    }
+
+    private static function printedCommand(string $output, string $from, string $holds = ''): string {
+        foreach (explode("\n", $output) as $line) {
+            $at = strpos($line, $from);
+            if ($at !== false && str_contains($line, $holds)) {
+                return rtrim(substr($line, $at));
+            }
+        }
+        self::fail('No printed command ' . $from . ' in: ' . $output);
+    }
+
+    /** @return array{string, string} What the command says when it succeeded and when it failed */
+    private static function printedEchoes(string $command): array {
+        self::assertSame(2, preg_match_all("/echo '([^']*)'/", $command, $echoes), $command);
+
+        return [$echoes[1][0], $echoes[1][1]];
+    }
+
+    /**
+     * @param array<string, string> $environment
+     *
+     * @return string The last line the command printed
+     */
+    private function shell(string $command, array $environment): string {
+        $process = proc_open(
+            ['bash', '-c', $command],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $this->dir,
+            ['PATH' => $this->dir . ':' . getenv('PATH')] + $environment,
+        );
+        self::assertIsResource($process);
+        $lines = explode("\n", trim((string) stream_get_contents($pipes[1])));
+        stream_get_contents($pipes[2]);
+        proc_close($process);
+
+        return (string) end($lines);
     }
 
     #[Test]

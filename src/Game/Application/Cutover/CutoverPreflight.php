@@ -450,7 +450,7 @@ final readonly class CutoverPreflight
             return null;
         }
         $file = $option ?? $named ?? (is_file(self::MAPPING) ? self::MAPPING : null);
-        $proposal = null;
+        $proposal = $content = null;
         try {
             if ($file === null) {
                 $proposal = $this->modes->propose();
@@ -463,8 +463,9 @@ final readonly class CutoverPreflight
                     ),
                 );
             } else {
-                $mapping = LegacyModeMappingFile::load($file);
-                $unknown = ArenaModeMapping::unknownCodes($file);
+                $content = LegacyModeMappingFile::read($file);
+                $mapping = LegacyModeMappingFile::parse($content, $file);
+                $unknown = ArenaModeMapping::unknownCodes($content);
                 if ($unknown !== []) {
                     $report->fail(
                         static fn (): string => sprintf(
@@ -521,7 +522,9 @@ final readonly class CutoverPreflight
         }
 
         // Without `LAC_MODE_MAPPING` the import reads the default file: the mapping the games are moved with goes there
-        return new CutoverMapping($mapping, $named ?? self::MAPPING, $proposal, $file);
+        $target = $named ?? self::MAPPING;
+
+        return new CutoverMapping($mapping, $target, $proposal, $file === $target ? null : $content);
     }
 
     public static function bytes(int $bytes): string {

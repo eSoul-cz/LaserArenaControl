@@ -233,27 +233,33 @@ After it was on, the old database lacks the games stored since, and the old vers
    `private/way-back-<time>.sql` with every game of the new database (the old one takes only those it lacks) and the
    codes LaserLiga already got, and lists what staff have to enter again. Keep the list (it is in `logs/cutover/` too).
 3. Copy the file out and stop the rest: `docker compose cp php:/var/www/private/way-back-<time>.sql . && docker compose stop`.
-4. In the old directory: `docker compose up -d db`, wait until the database answers, load the file and start only if
-   that succeeded:
+4. In the old directory: `docker compose up -d db`, wait until the database answers and load the file. Do not start
+   the application yet:
 
    ```bash
    docker compose exec db sh -c 'until mysqladmin ping --host=127.0.0.1 --user=root --password="$MARIADB_ROOT_PASSWORD"; do sleep 2; done'
-   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql &&
-     docker compose start
+   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql
    ```
 
 5. The old version does not read the result files by itself. Import them with LaserLiga off, or what it got from the new
-   version is overwritten by what the files hold. The old version reads its configuration from `temp/config.cache`, so the
-   cache has to go, or `-e FEATURE_LIGA=false` does nothing. Then load the SQL file again at once (the import takes the
-   sent marks off, and the old cron sends every unmarked game each 5 minutes), and restart. Run it as one line:
+   version is overwritten by what the files hold, and with the old application stopped: the import takes the sent marks
+   off, and its cron sends every unmarked game each 5 minutes. The import runs in a container of its own, which starts no
+   cron; it needs RoadRunner beside it (for its queue), or every file counts as failed. The old version reads its
+   configuration from `temp/config.cache`, so the cache has to go, or `-e FEATURE_LIGA=false` does nothing. The old
+   import exits with success also where files failed, so the line reads its summary too:
 
    ```bash
-   docker compose exec -e FEATURE_LIGA=false php sh -c 'rm -f temp/config.cache && php bin/console games:import lmx6/results'; \
-     docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql; \
-     docker compose exec php rm -f temp/config.cache; docker compose restart php
+   docker compose stop php; docker compose run --rm -e FEATURE_LIGA=false --entrypoint sh php -c 'set -o pipefail; rm -f temp/config.cache; rr serve -c .rr.yaml > temp/way-back-rr.log 2>&1 & for i in $(seq 60); do curl -fs -o /dev/null http://localhost:2114/health && break; sleep 1; done; php bin/console games:import lmx6/results | tee temp/way-back-import.log && grep -q "Failed: 0\." temp/way-back-import.log; status=$?; rm -f temp/config.cache; exit $status' && echo 'IMPORT OK, go on with step 6' || echo 'IMPORT FAILED, do not start the application: fix the error above and run the line again'
    ```
 
-   EVO5 reads `lmx/results`.
+   EVO5 reads `lmx/results`. Where the same file fails a second time, note it down (its game stays empty in the old
+   version) and go on.
+
+6. Only after the import: load the file again, which puts the sent marks back, and only then start the application:
+
+   ```bash
+   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql && docker compose start && echo 'DONE, the old version runs' || echo 'FAILED, fix the error above and run the line again'
+   ```
 
 If the new stack ran on the database before the move was prepared (with the switch off), add
 `--since="YYYY-MM-DD HH:MM"`, when the old version was stopped. Instead of the old stack you can then also stay on the

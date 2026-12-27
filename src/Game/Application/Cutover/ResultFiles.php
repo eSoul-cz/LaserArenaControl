@@ -77,9 +77,9 @@ final readonly class ResultFiles
     }
 
     /**
-     * The mode, start and `deathOwn` of a finished game, null for a file that holds none.
+     * The mode, start, countdown before it (seconds) and `deathOwn` of a finished game, null for a file that holds none.
      *
-     * @return array{mode: string, start: DateTimeImmutable, deathOwn: int|null}|null
+     * @return array{mode: string, start: DateTimeImmutable, before: int, deathOwn: int|null}|null
      */
     public static function read(string $file): ?array {
         $content = is_readable($file) ? file_get_contents($file) : false;
@@ -89,18 +89,20 @@ final readonly class ResultFiles
         // The conversion of the parser, so that the titles compare equal with the stored ones
         preg_match_all(ResultsParser::REGEXP, (string) mb_convert_encoding($content, 'UTF-8'), $matches);
         $mode = $start = $deathOwn = null;
+        $before = 0;
         foreach ($matches[1] as $key => $name) {
             $arguments = array_map(trim(...), explode(',', $matches[2][$key]));
             if ($name === 'STYLE') {
                 $mode = $arguments[0];
             } elseif ($name === 'TIMING' && isset($arguments[3])) {
                 $start = DateTimeImmutable::createFromFormat('!YmdHis', $arguments[3]) ?: null;
+                $before = (int) $arguments[0];
             } elseif ($name === 'SCORING' && isset($arguments[2]) && is_numeric($arguments[2])) {
                 $deathOwn = (int) $arguments[2];
             }
         }
 
-        return $mode === null || $start === null ? null : ['mode' => $mode, 'start' => $start, 'deathOwn' => $deathOwn];
+        return $mode === null || $start === null ? null : ['mode' => $mode, 'start' => $start, 'before' => $before, 'deathOwn' => $deathOwn];
     }
 
     /**

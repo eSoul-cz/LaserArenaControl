@@ -226,6 +226,53 @@ final class CutoverStateTest extends TestCase
         $state->assertVerified();
     }
 
+    /**
+     * MariaDB's CHECKSUM TABLE takes in whatever a virtual column left behind in the table's buffer: reading a row
+     * changed it, and the move said that somebody had written into the old tables.
+     */
+    #[Test]
+    public function reading_the_old_tables_does_not_change_their_checksum(): void {
+        $state = new CutoverState(DB::getConnection());
+        $before = $state->content();
+
+        // The server opens the tables afresh, with nothing left over in their buffers
+        DB::getConnection()->connection->nativeQuery('FLUSH TABLES');
+
+        self::assertSame($before, $state->content());
+    }
+
+    #[Test]
+    public function the_mapping_kept_for_the_import_is_the_one_the_games_were_moved_with(): void {
+        $moved = (string) file_get_contents($this->dir . '/modes.json');
+        $redis = App::getServiceByType(Redis::class);
+        self::assertInstanceOf(Redis::class, $redis);
+        $lock = new class extends Redis {
+            public ?Closure $beforeLock = null;
+
+            public function set(string $key, mixed $value, mixed $options = null): Redis | string | bool {
+                if ($key === 'games-migrate:lock' && $this->beforeLock !== null) {
+                    [$first, $this->beforeLock] = [$this->beforeLock, null];
+                    $first();
+                }
+
+                return parent::set($key, $value, $options);
+            }
+        };
+        $lock->connect($redis->getHost(), $redis->getPort());
+        // Somebody saves the file again after it was checked
+        $lock->beforeLock = fn () => file_put_contents($this->dir . '/modes.json', '{"byTitle": {"another title": ["tdm", null]}}');
+        $command = App::getContainer()->createInstance(CutoverCommand::class, ['lock' => new MigrationLock($lock)]);
+        assert($command instanceof CutoverCommand);
+        $tester = new CommandTester($command);
+
+        $exit = $tester->execute(
+            ['--mode-mapping' => $this->dir . '/modes.json', '--accept-unmapped' => true, '--without-result-files' => true, '--lang' => 'en'],
+        );
+
+        self::assertSame(Command::SUCCESS, $exit, $tester->getDisplay());
+        self::assertSame($moved, file_get_contents(CutoverPreflight::MAPPING));
+    }
+
     #[Test]
     public function a_run_that_waited_for_another_does_not_move_again(): void {
         $redis = App::getServiceByType(Redis::class);

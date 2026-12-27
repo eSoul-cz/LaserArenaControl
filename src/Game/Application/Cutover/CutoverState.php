@@ -101,7 +101,8 @@ final class CutoverState
     }
 
     /**
-     * {@see self::verified()} for the pages, which only read: a yes is remembered for the life of the process.
+     * {@see self::verified()} for the pages, which only read: a yes is remembered for the life of the process, so that
+     * a page costs no query for it. Every write asks anew.
      *
      * @throws Exception
      * @throws JsonException
@@ -249,14 +250,35 @@ final class CutoverState
     }
 
     /**
-     * A checksum of every row of the legacy game tables.
+     * A checksum of every row of the legacy game tables, of the stored columns. Not CHECKSUM TABLE: on MariaDB it takes
+     * in what a virtual column (`kd` of the players) left in the table's buffer, so that reading a row changes it.
      *
      * @throws Exception
      */
     public function content(): string {
+        $columns = [];
+        foreach (
+            QueryRows::fetch(
+                $this->db,
+                'SELECT [table_name] AS [t], [column_name] AS [c] FROM [information_schema.columns]
+                 WHERE [table_schema] = DATABASE() AND [table_name] IN %in AND [is_generated] = %s
+                 ORDER BY [ordinal_position]',
+                self::CHECKSUMMED,
+                'NEVER',
+            ) as $row
+        ) {
+            $columns[$row->string('t')][] = 'QUOTE(`' . $row->string('c') . '`)';
+        }
         $sums = [];
-        foreach (QueryRows::fetch($this->db, 'CHECKSUM TABLE %n, %n, %n, %n, %n, %n, %n, %n', ...self::CHECKSUMMED) as $row) {
-            $sums[] = $row->string('Checksum');
+        foreach (self::CHECKSUMMED as $table) {
+            $sums[] = QueryRows::fetch(
+                $this->db,
+                'SELECT CONCAT(COUNT(*), %s, COALESCE(SUM(CRC32(CONCAT_WS(%s, ' . implode(', ', $columns[$table]) . '))), 0))
+                 AS [sum] FROM %n',
+                ':',
+                ',',
+                $table,
+            )[0]->string('sum');
         }
 
         return implode(' ', $sums);

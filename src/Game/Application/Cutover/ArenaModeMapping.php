@@ -90,11 +90,14 @@ final readonly class ArenaModeMapping
     }
 
     /**
-     * @return list<string> Codes of a mapping file that no catalogue mode has
+     * @param string $json Of a mapping file, as {@see LegacyModeMappingFile::parse()} accepts it
+     *
+     * @return list<string> Codes of the mapping that no catalogue mode has
      * @throws JsonException
      */
-    public static function unknownCodes(string $file): array {
-        $data = self::read($file);
+    public static function unknownCodes(string $json): array {
+        /** @var array{byTitle?: array<string, array{string, string|null}>, byId?: array<int, array{string, string|null}>} $data */
+        $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         $codes = [];
         foreach ([...array_values($data['byTitle'] ?? []), ...array_values($data['byId'] ?? [])] as [$code]) {
             if ( ! in_array($code, self::CODES, true)) {

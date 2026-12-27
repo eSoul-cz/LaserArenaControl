@@ -18,7 +18,8 @@ final class CutoverEnvironmentTest extends TestCase
     public function with_the_switch_on_the_import_looks_for_the_cutover_mapping_also_before_it_exists(): void {
         $before = [getenv('LAC_UNIFIED_GAMES'), getenv('LAC_MODE_MAPPING')];
         putenv('LAC_UNIFIED_GAMES=true');
-        putenv('LAC_MODE_MAPPING');
+        // Set and empty: unset, `.env` or the variables of the web server would be read instead
+        putenv('LAC_MODE_MAPPING=');
         try {
             $config = require ROOT . 'config/di/environment.php';
         } finally {

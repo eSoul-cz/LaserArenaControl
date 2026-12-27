@@ -1,0 +1,178 @@
+// The ranking of a session group (templates/gate/screens/groupRanking.latte). Read from across the room: every size
+// follows the room the screen has, so up to 40 people fit a TV standing either way.
+
+#gate main .content.group-ranking {
+	column-gap: 1.5rem;
+	display: grid;
+	grid-template-areas: 'title people' 'teams people';
+	grid-template-columns: 22% 1fr;
+	// The logo of the arena takes the top left corner
+	grid-template-rows: auto 1fr;
+	justify-items: stretch;
+	padding-bottom: 3.5rem;
+	row-gap: 1rem;
+
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.ranking-title {
+		color: var(--white-forced);
+		grid-area: title;
+		padding-top: 24vh;
+		text-align: center;
+
+		h1 {
+			font-size: 2.4vw;
+			font-weight: 800;
+			overflow-wrap: anywhere;
+		}
+
+		p {
+			font-size: 1.4vw;
+			margin: 0;
+			text-transform: uppercase;
+		}
+	}
+
+	.ranking-people {
+		container-type: size;
+		display: grid;
+		gap: .6cqh 1cqw;
+		grid-area: people;
+		grid-auto-flow: column;
+		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+		grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+		min-height: 0;
+	}
+
+	.ranking-person,
+	.ranking-team {
+		align-items: center;
+		animation: ranking-in 400ms ease both calc(var(--at) * 40ms);
+		border-radius: .5rem;
+		display: flex;
+		font-weight: bold;
+		gap: .4em;
+		min-width: 0;
+		padding: 0 .5em;
+	}
+
+	.ranking-person {
+		background: rgba(255, 255, 255, .92);
+		color: #000;
+		// The name of 20 characters and the skill fit the column, and the letters fill the row
+		font-size: min(calc(100cqh / var(--rows) * .55), calc(100cqw / var(--columns) / 13));
+		line-height: 1.1;
+	}
+
+	.ranking-medal-1 {
+		background: #ffd54a;
+	}
+
+	.ranking-medal-2 {
+		background: #d9dee3;
+	}
+
+	.ranking-medal-3 {
+		background: #e8ab73;
+	}
+
+	.ranking-place {
+		flex: 0 0 1.8em;
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+
+	.ranking-name {
+		flex: 1 1 auto;
+		// A long name gets smaller letters instead of losing its end
+		font-size: min(1em, calc(11.5em / var(--length, 1)));
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.ranking-skill,
+	.ranking-points {
+		flex: 0 0 auto;
+		font-variant-numeric: tabular-nums;
+		font-weight: 800;
+	}
+
+	.ranking-teams {
+		container-type: size;
+		grid-area: teams;
+		min-height: 0;
+
+		ol {
+			display: grid;
+			gap: 1cqh;
+			grid-auto-rows: minmax(0, calc(100cqh / max(var(--teams), 6) - 1cqh));
+			height: 100%;
+		}
+	}
+
+	.ranking-team {
+		font-size: min(calc(100cqh / max(var(--teams), 6) * .42), 8cqw);
+	}
+
+	@media (orientation: portrait) {
+		grid-template-areas: 'title' 'teams' 'people';
+		grid-template-columns: 1fr;
+		// The first row is as high as the logo beside the title
+		grid-template-rows: 18vh auto 1fr;
+
+		.ranking-title {
+			// Beside the logo, which keeps the corner
+			padding: 4vh 0 0 24%;
+
+			h1 {
+				font-size: 5vw;
+			}
+
+			p {
+				font-size: 3vw;
+			}
+		}
+
+		.ranking-teams {
+			container-type: inline-size;
+
+			ol {
+				grid-auto-rows: 3.2vh;
+				grid-template-columns: 1fr 1fr;
+				height: auto;
+			}
+		}
+
+		.ranking-team {
+			font-size: 2.6vw;
+		}
+
+		.ranking-people {
+			grid-template-columns: repeat(var(--portrait-columns), minmax(0, 1fr));
+			grid-template-rows: repeat(var(--portrait-rows), minmax(0, 1fr));
+		}
+
+		.ranking-person {
+			font-size: min(calc(100cqh / var(--portrait-rows) * .55), calc(100cqw / var(--portrait-columns) / 13));
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ranking-person,
+		.ranking-team {
+			animation: none;
+		}
+	}
+}
+
+@keyframes ranking-in {
+	from {
+		opacity: 0;
+		translate: 0 1.5rem;
+	}
+}

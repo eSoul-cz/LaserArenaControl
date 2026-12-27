@@ -356,6 +356,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Groups\\Http\\PrintController": {
+            "type": "App\\Groups\\Http\\PrintController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Groups\\Http\\QueueController": {
             "type": "App\\Groups\\Http\\QueueController",
             "tags": {
@@ -1471,6 +1478,10 @@
         },
         "groups.adoption": {
             "type": "App\\Groups\\Application\\GroupAdoption",
+            "tags": []
+        },
+        "groups.announcement": {
+            "type": "App\\Groups\\Application\\GroupAnnouncement",
             "tags": []
         },
         "groups.changes": {
@@ -3676,6 +3687,11 @@
                 "groups.adoption"
             ]
         ],
+        "App\\Groups\\Application\\GroupAnnouncement": [
+            [
+                "groups.announcement"
+            ]
+        ],
         "App\\Groups\\Application\\GroupChanges": [
             [
                 "groups.changes"
@@ -3731,6 +3747,7 @@
                 "#App\\Groups\\Http\\GroupsController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
                 "#App\\Groups\\Http\\TeamsController"
@@ -3749,6 +3766,11 @@
         "App\\Groups\\Http\\PeopleController": [
             [
                 "#App\\Groups\\Http\\PeopleController"
+            ]
+        ],
+        "App\\Groups\\Http\\PrintController": [
+            [
+                "#App\\Groups\\Http\\PrintController"
             ]
         ],
         "App\\Groups\\Http\\QueueController": [
@@ -4557,6 +4579,7 @@
                 "#App\\Groups\\Http\\GroupsController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
                 "#App\\Groups\\Http\\TeamsController",
@@ -4755,6 +4778,7 @@
                 "#App\\Groups\\Http\\GroupsController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
                 "#App\\Groups\\Http\\TeamsController",

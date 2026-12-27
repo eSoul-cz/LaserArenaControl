@@ -1,0 +1,41 @@
+{layout '../@layout.latte'}
+
+{varType string $screenHash}
+{varType string $groupName}
+{varType App\Groups\Domain\Ranking $ranking}
+{varType string $system}
+
+{define containerClasses}
+    group-ranking
+{/define}
+
+{define content}
+    {var int $count = count($ranking->people)}
+    <header class="ranking-title">
+        <meta data-hash="{$screenHash}">
+        <h1>{$groupName}</h1>
+        <p>{_'Pořadí skupiny', context: 'groups'}</p>
+    </header>
+
+    {* Columns for a screen on its side and for one standing up *}
+    {var int $columns = $count > 24 ? 3 : ($count > 10 ? 2 : 1)}
+    {var int $portraitColumns = $count > 16 ? 2 : 1}
+    <ol class="ranking-people"
+        style="--columns: {$columns}; --rows: {max(8, (int) ceil($count / $columns))}; --portrait-columns: {$portraitColumns}; --portrait-rows: {max(8, (int) ceil($count / $portraitColumns))};">
+        <li n:foreach="$ranking->people as $person" n:class="ranking-person, $person->place <= 3 ? 'ranking-medal-' . $person->place" style="--at: {$iterator->counter0|noescape}">
+            <span class="ranking-place">{$person->place}.</span>
+            <span class="ranking-name" style="--length: {mb_strlen($person->name)|noescape};">{$person->name}</span>
+            <span class="ranking-skill">{$person->skill}</span>
+        </li>
+    </ol>
+
+    <section class="ranking-teams" n:if="$ranking->teams !== []" style="--teams: {count($ranking->teams)|noescape};">
+        <ol>
+            <li n:foreach="$ranking->teams as $team" class="ranking-team text-bg-team-{$system|noescape}-{$team->color|noescape}" style="--at: {$iterator->counter0|noescape}">
+                <span class="ranking-place">{$team->place}.</span>
+                <span class="ranking-name">{$team->name}</span>
+                <span class="ranking-points">{$team->points}&nbsp;{_'b.', context: 'groups.points'}</span>
+            </li>
+        </ol>
+    </section>
+{/define}

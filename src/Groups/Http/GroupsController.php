@@ -87,6 +87,10 @@ class GroupsController extends GroupController
         });
     }
 
+    public function announce(int $groupId): ResponseInterface {
+        return $this->answer(fn () => $this->groups->announce($groupId));
+    }
+
     public function archive(int $groupId): ResponseInterface {
         return $this->answer(fn () => $this->groups->setArchived($groupId, true));
     }

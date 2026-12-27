@@ -13,6 +13,7 @@ use App\Groups\Application\View\GroupDetail;
 use App\Groups\Infrastructure\CurrentGame;
 use App\Groups\Infrastructure\GroupMirror;
 use App\Groups\Infrastructure\GroupRepository;
+use App\Services\EventService;
 use Closure;
 use Lsr\LgDomain\Game\GameType;
 use Lsr\LgDomain\Game\Player;
@@ -32,6 +33,8 @@ final readonly class Groups
         private People          $people,
         private Teams           $teams,
         private StoredGameEdits $edits,
+        private GroupAnnouncement $announcement,
+        private EventService      $events,
     ) {
     }
 
@@ -140,6 +143,23 @@ final readonly class Groups
 
     public function setArchived(int $groupId, bool $archived): GroupDetail {
         return $this->changes->change($groupId, fn () => $this->mirror->setActive($groupId, ! $archived));
+    }
+
+    /**
+     * "Vyhlásit výsledky": the group's ranking on the gate, and its results are hidden no longer.
+     *
+     * @throws GroupError When the group has no result yet
+     */
+    public function announce(int $groupId): GroupDetail {
+        $this->changes->open($groupId);
+        if ($this->details->detail($groupId)->ranking->people === []) {
+            throw GroupError::conflict('no-results', lang('Skupina zatím nemá žádné výsledky.', context: 'groups'));
+        }
+        $group = $this->update($groupId, null, false);
+        $this->announcement->show($groupId);
+        $this->events->trigger('gate-reload', ['type' => 'group-results', 'group' => $groupId, 'time' => time()]);
+
+        return $group;
     }
 
     /**

@@ -22,6 +22,8 @@ services:
 	groups.results: App\Groups\Application\Results
 	groups.queue: App\Groups\Application\Queue
 	groups.paying: App\Groups\Application\Paying
+	# The ranking of a group the staff asked to see on the gate
+	groups.announcement: App\Groups\Application\GroupAnnouncement
 
 search:
 	groups.controllers:

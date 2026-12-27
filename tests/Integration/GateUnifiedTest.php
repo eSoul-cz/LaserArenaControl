@@ -19,6 +19,7 @@ use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game;
 use App\Gate\Gate;
 use App\Gate\GateGames;
+use App\Groups\Application\GroupAnnouncement;
 use App\Services\FeatureConfig;
 use App\Services\GameHighlight\GameHighlightService;
 use App\Services\LaserLiga\LigaApi;
@@ -310,9 +311,11 @@ final class GateUnifiedTest extends TestCase
     private function gate(bool $unified): Gate {
         $config = App::getServiceByType(Config::class);
         $live = App::getServiceByType(LiveGames::class);
+        $announcement = App::getServiceByType(GroupAnnouncement::class);
         self::assertNotNull($config);
         self::assertNotNull($live);
-        return new Gate($config, $live, new UnifiedGamesSwitch($unified), $this->gateGames());
+        self::assertNotNull($announcement);
+        return new Gate($config, $live, new UnifiedGamesSwitch($unified), $this->gateGames(), $announcement);
     }
 
     private function gateGames(): GateGames {

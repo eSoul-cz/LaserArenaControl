@@ -18,6 +18,7 @@ use App\Gate\Gate;
 use App\Gate\GateGames;
 use App\Gate\Logic\CustomEventDto;
 use App\Gate\Models\GateType;
+use App\Groups\Application\GroupAnnouncement;
 use App\Services\EventService;
 use DateTime;
 use DateTimeImmutable;
@@ -42,6 +43,7 @@ class GateController extends Controller
         private readonly UnifiedGamesSwitch $unified,
         private readonly GateGames          $games,
         private readonly GameViews          $views,
+        private readonly GroupAnnouncement  $announcement,
     ) {
     }
 
@@ -324,6 +326,7 @@ class GateController extends Controller
         }
         try {
             Info::set('gate-game', null);
+            $this->announcement->clear();
             if ($game instanceof GameView) {
                 Info::set($system . '-game-loaded', GateGames::reference($game->code, new DateTimeImmutable()));
             } else {
@@ -387,6 +390,7 @@ class GateController extends Controller
         }
         try {
             Info::set('gate-game', null);
+            $this->announcement->clear();
             Info::set($system . '-game-loaded', null);
             $this->clearEvent();
             $this->eventService->trigger('gate-reload', ['type' => 'set-idle', 'time' => time()]);

@@ -15,11 +15,10 @@ use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
 use App\Models\Group\PlayerPayInfoDto;
 use InvalidArgumentException;
-use JsonException;
 
 /**
- * Marking games as paid. A click answers with what takes it back; nothing of it is kept on the server. Every method
- * writes, inside {@see GroupChanges::change()}.
+ * Marking games as paid. A click answers with its id, with which the last clicks of a group can be taken back, each once.
+ * Every method writes, inside {@see GroupChanges::change()}.
  */
 final readonly class Paying
 {
@@ -32,7 +31,7 @@ final readonly class Paying
     /**
      * @param list<PaymentCell> $cells
      *
-     * @return string What takes the change back
+     * @return string The id to take the click back with
      */
     public function cells(int $groupId, array $cells): string {
         return $this->apply(
@@ -141,8 +140,16 @@ final readonly class Paying
         $this->write(new PaymentChange($add, $remove));
     }
 
+    /** Takes a click back; the same one again changes nothing */
     public function undo(int $groupId, string $undo): void {
-        [$change, $left] = self::decode($undo);
+        $stored = ctype_digit($undo) ? $this->repository->takeUndo($groupId, (int) $undo) : false;
+        if ($stored === false) {
+            throw self::invalid();
+        }
+        if ($stored === null) {
+            return;
+        }
+        [$change, $left] = self::decode($stored);
         $members = $this->repository->memberGroups(
             array_map(static fn (PaymentRow $row) => $row->personId, [...$change->add, ...$change->remove]),
         );
@@ -153,12 +160,7 @@ final readonly class Paying
         }
         // All of the click or nothing of it: undoing a part of it, over what was paid or unpaid since, would make or lose a
         // payment. Games paid ahead have no code to tell them apart by.
-        $now = $this->rowsOf($change);
-        if ($now != $left) {
-            // Taken back already: the same request sent twice
-            if ($now == self::after($left, $change)) {
-                return;
-            }
+        if ($this->rowsOf($change) != $left) {
             throw GroupError::conflict('changed', lang('Platby se mezitím změnily.', context: 'groups'));
         }
         $this->write($change);
@@ -177,7 +179,8 @@ final readonly class Paying
         $this->write($change);
         $back = $change->inverse();
 
-        return base64_encode(
+        return (string) $this->repository->addUndo(
+            $groupId,
             json_encode(
                 [
                     'add'    => array_map(static fn (PaymentRow $row) => [$row->personId, $row->code], $back->add),
@@ -201,30 +204,6 @@ final readonly class Paying
         foreach ($ids as $id) {
             $rows[$id] = array_map(static fn (?string $code) => (string) $code, $payments[$id] ?? []);
             sort($rows[$id]);
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @param array<array-key,mixed> $rows Of {@see self::rowsOf()}
-     *
-     * @return array<array-key,mixed> What they are once the change is written
-     */
-    private static function after(array $rows, PaymentChange $change): array {
-        foreach ([[$change->remove, false], [$change->add, true]] as [$changed, $added]) {
-            foreach ($changed as $row) {
-                /** @var list<string> $codes */
-                $codes = $rows[$row->personId] ?? [];
-                $at = array_search((string) $row->code, $codes, true);
-                if ($added) {
-                    $codes[] = (string) $row->code;
-                } elseif ($at !== false) {
-                    array_splice($codes, $at, 1);
-                }
-                sort($codes);
-                $rows[$row->personId] = $codes;
-            }
         }
 
         return $rows;
@@ -266,26 +245,20 @@ final readonly class Paying
     /**
      * @return array{PaymentChange,array<array-key,mixed>} What to do, and the rows as they were when it was made
      */
-    private static function decode(string $undo): array {
-        try {
-            $data = json_decode((string) base64_decode($undo, true), true, 4, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            throw self::invalid();
-        }
-        $rows = [];
-        foreach (['add', 'remove'] as $key) {
-            $rows[$key] = [];
-            foreach (is_array($data) && is_array($data[$key] ?? null) ? $data[$key] : throw self::invalid() as $row) {
-                if ( ! is_array($row) || ! is_int($row[0] ?? null) || ! (($row[1] ?? null) === null || is_string($row[1]))) {
-                    throw self::invalid();
-                }
-                $rows[$key][] = new PaymentRow($row[0], $row[1] ?? null);
-            }
-        }
+    private static function decode(string $stored): array {
+        /** @var array{add:list<array{int,string|null}>,remove:list<array{int,string|null}>,left:array<array-key,mixed>} $data */
+        $data = json_decode($stored, true, 4, JSON_THROW_ON_ERROR);
 
-        $left = is_array($data['left'] ?? null) ? $data['left'] : throw self::invalid();
+        return [new PaymentChange(self::rows($data['add']), self::rows($data['remove'])), $data['left']];
+    }
 
-        return [new PaymentChange($rows['add'], $rows['remove']), $left];
+    /**
+     * @param list<array{int,string|null}> $rows
+     *
+     * @return list<PaymentRow>
+     */
+    private static function rows(array $rows): array {
+        return array_map(static fn (array $row) => new PaymentRow($row[0], $row[1]), $rows);
     }
 
     private static function invalid(): GroupError {

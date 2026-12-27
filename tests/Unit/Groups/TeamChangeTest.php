@@ -59,4 +59,22 @@ class TeamChangeTest extends TestCase
             TeamChange::plan([new TeamState(1, [10])], [1 => []]),
         );
     }
+
+    public function test_a_side_with_a_few_others_is_the_team_and_one_with_mostly_others_is_not(): void {
+        $team = [1, 2, 3, 4];
+        $group = [1, 2, 3, 4, 5, 6, 7, 8];
+
+        self::assertSame([1, 2, 3, 5], TeamChange::side($team, [1, 2, 3, 5], $group), 'one swapped');
+        self::assertSame([1, 2, 5, 6], TeamChange::side($team, [1, 2, 5, 6], $group), 'half swapped');
+        self::assertNull(TeamChange::side($team, [1, 5, 6, 7], $group), 'mostly others');
+        self::assertNull(TeamChange::side($team, [5, 6], $group), 'nobody of the team');
+        self::assertNull(TeamChange::side($team, [], $group), 'nobody known');
+    }
+
+    public function test_a_missing_person_or_a_stand_in_from_outside_the_group_changes_nothing(): void {
+        $group = [1, 2, 3, 4];
+
+        self::assertSame([1, 2, 3, 4], TeamChange::side([1, 2, 3, 4], [2, 1], $group), 'two sit out');
+        self::assertSame([1, 2, 3, 4], TeamChange::side([1, 2, 3, 4], [1, 2, 3, 99], $group), 'a guest stands in');
+    }
 }

@@ -406,7 +406,7 @@ final readonly class People
     }
 
     private function replaceInQueue(int $groupId, int $personId, ?int $by): void {
-        foreach ($this->repository->queue([$groupId]) as $item) {
+        foreach ($this->repository->queue([$groupId], withLoaded: true) as $item) {
             /** @var list<array{color:int,teamId:int|null,people:list<int>}> $sides */
             $sides = json_decode((string) $item->sides, true, flags: JSON_THROW_ON_ERROR);
             $changed = false;

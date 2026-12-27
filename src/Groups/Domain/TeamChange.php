@@ -21,6 +21,27 @@ final readonly class TeamChange
     }
 
     /**
+     * Whether a side of a loaded game is a team although not all of its people are the team's. Up to as many others as
+     * the team's own on the side are a swap: the team is then the side's people of the group. More of them: the side is
+     * not this team. A person missing with nobody new from the group only sits this game out.
+     *
+     * @param list<int> $team  The team's people
+     * @param list<int> $side  The people on the side's vests
+     * @param list<int> $group The people of the team's group
+     *
+     * @return list<int>|null The people the team has with this game; null when the side is not the team
+     */
+    public static function side(array $team, array $side, array $group): ?array {
+        $own = array_intersect($side, $team);
+        $others = array_diff($side, $team);
+        if ($own === [] || count($others) > count($own)) {
+            return null;
+        }
+
+        return array_intersect($others, $group) === [] ? $team : array_values(array_intersect($side, $group));
+    }
+
+    /**
      * A person is in one team only: who is wanted in one team (or in a new one) leaves the others.
      *
      * @param list<TeamState>      $teams  All teams of the group that aren't retired

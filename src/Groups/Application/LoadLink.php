@@ -18,6 +18,8 @@ final readonly class LoadLink
         public array $teams,
         /** By which payments of the running game are known */
         public ?string $loadId = null,
+        /** The prepared game the form came from */
+        public ?int  $queueId = null,
     ) {
     }
 

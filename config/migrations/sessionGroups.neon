@@ -199,9 +199,15 @@ tables:
 			`created_at` datetime NOT NULL,
 			-- The load that took the game out of the line
 			`loaded_code` varchar(64) NULL,
+			-- The console (systems.id_system) while nothing is heard of that load: another load there, or a stop before
+			-- the start, puts the game back. NULL with a loaded_code: it was played
+			`loaded_system` int unsigned NULL,
 			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''
+		modifications:
+			0.1:
+				- 'ADD `loaded_system` int unsigned NULL AFTER `loaded_code`'
 		indexes:
 			-
 				name: group_sort
@@ -225,6 +231,28 @@ tables:
 			`queue_id` int unsigned NULL,
 			`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY (`load_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: group_id
+				columns: [group_id]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# What the last payment clicks of a group changed, to take each back once; `change` is empty once it was
+	session_undo:
+		order: 79
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`group_id` int unsigned NOT NULL,
+			`change` JSON NULL,
+			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''
 		indexes:

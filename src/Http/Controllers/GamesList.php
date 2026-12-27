@@ -55,10 +55,6 @@ class GamesList extends Controller
         return $counts;
     }
 
-    public function game(): ResponseInterface {
-        return $this->view('pages/dashboard/index');
-    }
-
     /**
      * @param  Game<*, *>|GameView  $game
      *

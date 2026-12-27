@@ -385,18 +385,6 @@ parameters:
 			path: src/Competition/Controllers/TournamentController.php
 
 		-
-			rawMessage: Possibly invalid array key type string|null.
-			identifier: offsetAccess.invalidOffset
-			count: 1
-			path: src/Competition/Controllers/TournamentController.php
-
-		-
-			rawMessage: 'Property App\Competition\Templates\TournamentPlayTemplate::$gateActions (array<string, string>) does not accept array<string, string|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Controllers/TournamentController.php
-
-		-
 			rawMessage: 'Property App\Competition\Templates\TournamentPlayTemplate::$system (App\Models\System) does not accept App\Models\System|null.'
 			identifier: assign.propertyType
 			count: 4
@@ -443,12 +431,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Competition/Dto/FairTeamTeam.php
-
-		-
-			rawMessage: 'Parameter #1 ...$tags of method Lsr\Db\Dibi\Fluent::cacheTags() expects non-empty-string, string given.'
-			identifier: argument.type
-			count: 3
-			path: src/Competition/Gate/Screens/AbstractTournamentScreen.php
 
 		-
 			rawMessage: Cannot access property $id on App\Competition\Models\Team|null.
@@ -1192,12 +1174,6 @@ parameters:
 			rawMessage: 'Parameter #1 $id of static method Lsr\Orm\Model::get() expects int, int|string given.'
 			identifier: argument.type
 			count: 2
-			path: src/Competition/Services/TournamentProvider.php
-
-		-
-			rawMessage: 'Parameter #1 $json of function json_decode expects string, Psr\Http\Message\StreamInterface given.'
-			identifier: argument.type
-			count: 1
 			path: src/Competition/Services/TournamentProvider.php
 
 		-

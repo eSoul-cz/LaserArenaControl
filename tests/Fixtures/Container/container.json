@@ -2146,6 +2146,14 @@
             "type": "App\\DataObjects\\Theme",
             "tags": []
         },
+        "tournament.apiData": {
+            "type": "App\\Competition\\Services\\TournamentApiData",
+            "tags": []
+        },
+        "tournament.entrantNumbers": {
+            "type": "App\\Competition\\Services\\EntrantNumbers",
+            "tags": []
+        },
         "tournament.gameData": {
             "type": "App\\Competition\\Services\\GameDataExtension",
             "tags": {
@@ -2157,6 +2165,10 @@
             "tags": {
                 "ligaApiExtension": true
             }
+        },
+        "tournament.matchGames": {
+            "type": "App\\Competition\\Services\\MatchGames",
+            "tags": []
         },
         "tournament.menuExtension": {
             "type": "App\\Competition\\Services\\MenuExtension",
@@ -2635,6 +2647,11 @@
                 "gate.tournament.standings"
             ]
         ],
+        "App\\Competition\\Services\\EntrantNumbers": [
+            [
+                "tournament.entrantNumbers"
+            ]
+        ],
         "App\\Competition\\Services\\GameDataExtension": [
             [
                 "tournament.gameData"
@@ -2643,6 +2660,11 @@
         "App\\Competition\\Services\\LigaApiExtension": [
             [
                 "tournament.ligaExtension"
+            ]
+        ],
+        "App\\Competition\\Services\\MatchGames": [
+            [
+                "tournament.matchGames"
             ]
         ],
         "App\\Competition\\Services\\MenuExtension": [
@@ -2668,6 +2690,11 @@
         "App\\Competition\\Services\\TeamDataExtension": [
             [
                 "tournament.teamData"
+            ]
+        ],
+        "App\\Competition\\Services\\TournamentApiData": [
+            [
+                "tournament.apiData"
             ]
         ],
         "App\\Competition\\Services\\TournamentProvider": [

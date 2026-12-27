@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Core\Info;
 use App\Services\ResultPrintService;
 use DateTimeImmutable;
 use Dom\Element;
@@ -194,6 +195,34 @@ final class ResultsPageTest extends TestCase
         );
 
         self::assertSame(404, PageProbe::get('/results/unknown/print?html=1')->status);
+    }
+
+    #[Group('golden')]
+    #[Test]
+    public function a_print_address_without_a_template_prints_the_one_set_as_default(): void {
+        $before = Info::get('default_print_template');
+        Info::set('default_print_template', 'graphical');
+        try {
+            $path = '/results/' . $this->world()->code('evo5-solo') . '/print';
+            foreach (['' => $path, '/cs_CZ/2' => $path . '/cs_CZ/2'] as $address) {
+                $page = PageProbe::get($address . '?html=1&nocache=1');
+
+                self::assertSame(200, $page->status, $page->body);
+                self::assertSame(
+                    $this->printed($this->printPage('evo5-solo', 'cs_CZ', 'graphical'))['sheets'][0],
+                    $this->printed($page)['sheets'][0],
+                );
+            }
+        } finally {
+            Info::set('default_print_template', $before);
+        }
+    }
+
+    #[Test]
+    public function a_print_address_with_an_unknown_template_is_not_found(): void {
+        $path = '/results/' . $this->world()->code('evo5-solo') . '/print/cs_CZ/1/1/page-test-nothing';
+
+        self::assertSame(404, PageProbe::get($path . '?html=1&nocache=1')->status);
     }
 
     #[Group('golden')]

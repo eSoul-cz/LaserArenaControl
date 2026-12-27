@@ -187,7 +187,8 @@ Runs the tests that need a database (`tests/Integration`, or the tests the argum
 `bin/test-db.sh` starts a throwaway MariaDB 10.6 and Redis in Docker on free ports, installs the schema, runs PHPUnit
 and removes the containers again, also after Ctrl+C. It works on a temporary copy of the checkout with its uncommitted
 changes, so it writes nothing into the checkout (your `private/config.neon` is neither read nor changed) and several
-runs can go at once. It needs Docker, PHP with the extensions of `composer.json`, the submodules, `composer install`
+runs can go at once. A RoadRunner of an application running on the machine gets nothing from the tests. It needs
+Docker, PHP with the extensions of `composer.json`, the submodules, `composer install`
 and the built frontend (`pnpm install && pnpm build`). `UPDATE_PAGE_GOLDEN=1 composer test:db` records the pages of
 `tests/Golden/pages/` again. CI does not run these tests: run them before a change is published.
 

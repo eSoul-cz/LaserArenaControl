@@ -7,15 +7,14 @@ namespace App\Competition\Controllers;
 use App\Competition\Models\Player as TournamentPlayer;
 use App\Competition\Models\Team;
 use App\Competition\Models\Tournament;
+use App\Competition\Services\EntrantNumbers;
 use App\Competition\Services\TournamentProvider;
-use App\GameModels\Game\Lasermaxx\Evo5\Player;
 use App\Gate\Gate;
 use App\Gate\Models\GateType;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Dto\ErrorResponse;
 use Lsr\Core\Requests\Enums\ErrorType;
 use Lsr\Core\Requests\Request;
-use Lsr\Db\DB;
 use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
@@ -25,6 +24,7 @@ class TournamentResults extends Controller
     public function __construct(
         private readonly Gate               $gate,
         private readonly TournamentProvider $tournamentProvider,
+        private readonly EntrantNumbers     $entrantNumbers,
     ) {
     }
 
@@ -56,60 +56,16 @@ class TournamentResults extends Controller
             }
         }
 
-        $bestPlayers = DB::select(Player::TABLE, '[id_tournament_player], [name], AVG([skill]) as [skill]')
-            ->where('[id_tournament_player] IN %in', $playerIds)
-            ->groupBy('id_tournament_player')
-            ->orderBy('skill')
-            ->desc()
-            ->cacheTags(Player::TABLE, ...Player::CACHE_TAGS)
-            ->fetchAll();
-        foreach ($bestPlayers as $row) {
-            $this->params['bestPlayers'][] = [
-                'player' => TournamentPlayer::get($row->id_tournament_player),
-                'value'  => $row->skill,
-            ];
-        }
-
-        $accuracyPlayers = DB::select(Player::TABLE, '[id_tournament_player], [name], MAX([accuracy]) as [accuracy]')
-            ->where('[id_tournament_player] IN %in', $playerIds)
-            ->groupBy('id_tournament_player')
-            ->orderBy('accuracy')
-            ->desc()
-            ->cacheTags(Player::TABLE, ...Player::CACHE_TAGS)
-            ->fetchAll();
-        foreach ($accuracyPlayers as $row) {
-            $this->params['accuracyPlayers'][] = [
-                'player' => TournamentPlayer::get($row->id_tournament_player),
-                'value'  => $row->accuracy,
-            ];
-        }
-
-        $shotsPlayers = DB::select(Player::TABLE, '[id_tournament_player], [name], SUM([shots]) as [shots]')
-            ->where('[id_tournament_player] IN %in', $playerIds)
-            ->groupBy('id_tournament_player')
-            ->orderBy('shots')
-            ->desc()
-            ->cacheTags(Player::TABLE, ...Player::CACHE_TAGS)
-            ->fetchAll();
-        foreach ($shotsPlayers as $row) {
-            $this->params['shotsPlayers'][] = [
-                'player' => TournamentPlayer::get($row->id_tournament_player),
-                'value'  => $row->shots,
-            ];
-        }
-
-        $hitsOwnPlayers = DB::select(Player::TABLE, '[id_tournament_player], [name], SUM([hits_own]) as [hitsOwn]')
-            ->where('[id_tournament_player] IN %in', $playerIds)
-            ->groupBy('id_tournament_player')
-            ->orderBy('hitsOwn')
-            ->desc()
-            ->cacheTags(Player::TABLE, ...Player::CACHE_TAGS)
-            ->fetchAll();
-        foreach ($hitsOwnPlayers as $row) {
-            $this->params['hitsOwnPlayers'][] = [
-                'player' => TournamentPlayer::get($row->id_tournament_player),
-                'value'  => $row->hitsOwn,
-            ];
+        $numbers = $this->entrantNumbers->ranked(
+            $tournament,
+            array_values(array_filter($playerIds)),
+            ['skill', 'accuracy', 'shots', 'hitsOwn'],
+        );
+        $lists = ['bestPlayers' => 'skill', 'accuracyPlayers' => 'accuracy', 'shotsPlayers' => 'shots', 'hitsOwnPlayers' => 'hitsOwn'];
+        foreach ($lists as $list => $metric) {
+            foreach ($numbers[$metric] as $player => $value) {
+                $this->params[$list][] = ['player' => TournamentPlayer::get($player), 'value' => $value];
+            }
         }
 
         return $this->view('competition/results');

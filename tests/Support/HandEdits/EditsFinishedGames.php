@@ -176,18 +176,24 @@ trait EditsFinishedGames
         return false;
     }
 
-    /**
-     * Turns the switch. Every service of the application that was made is made again, so that each reads it.
-     */
-    private function turnSwitch(bool $on): void {
+    /** Every service of the application that was made is made again, but for the switch and those the test replaced. */
+    private function rebuildApplication(): void {
         $container = App::getContainer();
         /** @var array<string, object> $instances */
         $instances = new ReflectionProperty(Container::class, 'instances')->getValue($container);
         foreach ($instances as $name => $service) {
-            if (str_starts_with($service::class, 'App\\')) {
+            if (str_starts_with($service::class, 'App\\') && ! $service instanceof UnifiedGamesSwitch && ! array_key_exists($name, $this->replaced)) {
                 $container->removeService($name);
             }
         }
+    }
+
+    /**
+     * Turns the switch and makes the services of the application again, so that each reads it.
+     */
+    private function turnSwitch(bool $on): void {
+        $container = App::getContainer();
+        $this->rebuildApplication();
         $switch = $container->findByType(UnifiedGamesSwitch::class)[0];
         if ($container->isCreated($switch)) {
             $container->removeService($switch);

@@ -9,7 +9,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\HandEdits\EditsStoredGames;
-use Tests\Support\InProcessClient;
 
 /**
  * {@see HandEditSequenceTest} with the switch to the unified game tables on: changes that follow each other, and a
@@ -18,18 +17,6 @@ use Tests\Support\InProcessClient;
 final class HandEditUnifiedSequenceTest extends TestCase
 {
     use EditsStoredGames;
-
-    /** A folder with a copy of the game's result file, for the import from the games list */
-    private ?string $results = null;
-
-    protected function tearDown(): void {
-        if ($this->results !== null) {
-            array_map(unlink(...), glob($this->results . '/*') ?: []);
-            rmdir($this->results);
-            $this->results = null;
-        }
-        $this->tearDownHandEdits();
-    }
 
     #[Test]
     public function a_change_to_solo_after_a_change_of_team_mode_ends_solo_without_the_bonus(): void {
@@ -114,6 +101,19 @@ final class HandEditUnifiedSequenceTest extends TestCase
     }
 
     #[Test]
+    public function a_change_waits_for_another_write_and_keeps_what_it_wrote(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $group = $this->newGroup('Hand edit group');
+        $other = $this->writeWhileHoldingTheGames('UPDATE games SET group_id = ' . $group . ' WHERE id = ' . $this->row('game')->id);
+
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH])[0]);
+
+        $this->finish($other);
+        $after = $this->state('game');
+        self::assertSame(['SOLO', 'Hand edit group'], [$after['gameType'], $after['group']]);
+    }
+
+    #[Test]
     public function importing_the_file_again_keeps_a_group_set_by_hand_when_the_file_names_none(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->post('game', 'group', ['groupId' => $this->newGroup('Hand edit group')]);
@@ -131,20 +131,5 @@ final class HandEditUnifiedSequenceTest extends TestCase
         $this->importAgain('game', self::TEAM_EVO6);
 
         self::assertNull($this->state('game')['group']);
-    }
-
-    /** The "import from the file again" button of the games list. */
-    private function importAgain(string $name, string $fixture): void {
-        $this->results = sys_get_temp_dir() . '/lac-hand-edits-' . uniqid('', true);
-        mkdir($this->results);
-        $file = $this->row($name)->results_file . '.game';
-        copy(ROOT . 'tests/Golden/games/' . $fixture . '.game', $this->results . '/' . $file);
-        $response = InProcessClient::send(
-            'POST',
-            '/api/results/import/' . $this->world()->code($name),
-            json_encode(['dir' => $this->results], JSON_THROW_ON_ERROR),
-        );
-        self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
-        $this->runQueuedTasks();
     }
 }

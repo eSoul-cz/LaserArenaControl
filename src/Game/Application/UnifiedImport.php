@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Game\Application;
 
+use App\Competition\Models\Game as TournamentGame;
+use App\Competition\Services\StoredMatchResults;
 use App\Core\Extensions\GameDataExtensionInterface;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameReader;
@@ -67,6 +69,8 @@ class UnifiedImport
         private readonly Cache              $cache,
         private readonly LoggerInterface    $logger,
         private readonly StaffChoices       $choices,
+        private readonly ParsedScores       $scores,
+        private readonly StoredMatchResults $matches,
         private readonly string             $mappingFile = '',
         /** Seconds to wait for the other write of a game, see {@see GameWriteLock} */
         private readonly int                $lockWaitSeconds = 20,
@@ -81,8 +85,11 @@ class UnifiedImport
      */
     public function store(LaserMaxxGame $parsed): void {
         $id = null;
+        $match = null;
         try {
-            $id = new GameWriteLock($this->db, $this->lockWaitSeconds)->write(fn (): int => $this->write($parsed));
+            $id = new GameWriteLock($this->db, $this->lockWaitSeconds)->write(function () use ($parsed, &$match): int {
+                return $this->write($parsed, $match);
+            });
         } finally {
             // A process that read the game while the transaction was open may have cached the old one.
             $parsed->clearCache();
@@ -91,16 +98,21 @@ class UnifiedImport
                 $tags[] = 'games/' . $parsed::SYSTEM . '/' . $id;
             }
             $this->cache->clean([NetteCache::Tags => $tags]);
+            if ($match !== null) {
+                $this->matches->forget($match);
+            }
         }
     }
 
     /**
      * @param LaserMaxxGame<*, *> $parsed
      *
+     * @param-out TournamentGame|null $match The match whose results changed with the game
+     *
      * @return int The id of the stored game
      * @throws Throwable
      */
-    private function write(LaserMaxxGame $parsed): int {
+    private function write(LaserMaxxGame $parsed, ?TournamentGame &$match): int {
         $stored = $this->storedGame($parsed);
         if ($stored === null) {
             if (empty($parsed->code)) {
@@ -113,6 +125,9 @@ class UnifiedImport
             }
         } else {
             $parsed->code = $stored->game->code;
+        }
+        $this->scores->arenaBonus($parsed);
+        if ($stored !== null) {
             $this->choices->keep($parsed, $stored);
         }
 
@@ -125,7 +140,7 @@ class UnifiedImport
                 if ($stored === null) {
                     $snapshot = $this->assignMode($game, $parsed);
                 } else {
-                    StaffChoices::keepCatalogueMode($game, $stored);
+                    StaffChoices::keepOnGame($game, $stored);
                     $this->continueStored($game, $stored->game);
                 }
             },
@@ -139,6 +154,10 @@ class UnifiedImport
             $this->snapshots->save($id, $snapshot);
         }
         $this->saveExtensions($parsed);
+        if ($stored !== null) {
+            // A stored match keeps its bonus points and links, which the extensions of a parsed game do not count
+            $match = $this->matches->update($game->code);
+        }
 
         return $id;
     }

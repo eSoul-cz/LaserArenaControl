@@ -1153,6 +1153,10 @@
             "type": "App\\Game\\Application\\ParsedGameMapper",
             "tags": []
         },
+        "game.parsedScores": {
+            "type": "App\\Game\\Application\\ParsedScores",
+            "tags": []
+        },
         "game.readOnlyRun": {
             "type": "App\\Game\\Infrastructure\\ReadOnlyRun",
             "tags": []
@@ -3048,6 +3052,11 @@
         "App\\Game\\Application\\ParsedGameMapper": [
             [
                 "game.parsedMapper"
+            ]
+        ],
+        "App\\Game\\Application\\ParsedScores": [
+            [
+                "game.parsedScores"
             ]
         ],
         "App\\Game\\Application\\Query\\GameIndex": [

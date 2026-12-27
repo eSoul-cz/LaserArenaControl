@@ -13,6 +13,7 @@ use Lsr\LgDomain\Game\Stats\Evo5PlayerStats;
 use Lsr\LgDomain\Game\Stats\Evo6PlayerStats;
 use Lsr\LgDomain\Game\Stats\LaserMaxxPlayerStats;
 use Lsr\LgDomain\Game\Team;
+use Psr\Log\LoggerInterface;
 use SplObjectStorage;
 
 /**
@@ -20,68 +21,92 @@ use SplObjectStorage;
  *
  * The scores are the console's. Only two things of a mode change them: whether the game is played in teams (what a hit
  * and a death are worth then), and the survival bonus. Everything else a score is made of (shots, mines, power-ups,
- * penalties and the other parts of the console) stays as the console counted it.
+ * penalties and the other parts of the console) stays as the console counted it. A team scores the sum of its players;
+ * bonus points of a tournament come on top of that.
  *
- * A game whose kind changed remembers its teams and scores in `meta.legacy.staff`, so that changing it back restores
- * them exactly. Where the game does not hold what a score needs, the change is refused ({@see EditRefused}).
+ * The first change of the mode remembers the game as it was (`meta.legacy.staff`, {@see OriginalState}). Every later
+ * change is counted from that, so changes there and back give the same game, and the mode the game had gives it back
+ * exactly. Where the game does not hold what a score needs, the change is refused ({@see EditRefused}).
  */
-final class GameScores
+final readonly class GameScores
 {
     private const int SURVIVAL_BONUS = 1000;
 
-    private const string MEMORY = 'staff';
+    public function __construct(private LoggerInterface $logger) {
+    }
 
     /**
      * Give the game the mode `$to` in place of `$from`.
      *
+     * @param HandMode|null $from The mode the game has, null when it has none with a number
      * @param array<int,int|null>|null $colors The team colour of each player by vest, when the kind of game changes;
-     *                                         null takes the teams the game had before, or puts everybody into the
-     *                                         first team of a game that becomes solo
+     *                                         null takes the teams the game had, or puts everybody into the first team
+     *                                         of a game that becomes solo
      *
      * @return Game The changed game: the given one, or a copy of it when players moved between teams
      * @throws EditRefused
      */
     public function change(Game $game, ?HandMode $from, HandMode $to, ?array $colors = null): Game {
-        $kind = $to->type !== $game->type;
-        if ( ! $kind && $from !== null && $from->number === $to->number) {
+        if ($from !== null && $from->number === $to->number && $to->type === $game->type && $from->bonusNeedsAmmo === $to->bonusNeedsAmmo) {
             return $game;
         }
-        $before = self::scores($game);
+        $original = OriginalState::of($game);
+        if ($original === null) {
+            $original = OriginalState::remember($game, $from);
+        } else {
+            $game = $this->restore($game, $original);
+        }
 
-        if ($from?->bonusNeedsAmmo !== null) {
+        // Bonus points given by hand since then count for the places
+        $bonusChanged = static fn (Game $changed): bool => array_any($changed->teams(), static fn (Team $team): bool => $team->bonus !== $original->bonusOf($team));
+        // The mode it had gives the game as it was, whatever changes there were between
+        if ($original->mode !== null && $to->number === $original->mode) {
+            $original->forget($game);
+            if ($bonusChanged($game)) {
+                $this->rankTeams($game);
+            }
+
+            return $game;
+        }
+
+        if ($original->takesBonus) {
             $this->takeBonus($game);
         }
-        if ($kind) {
+        $turned = $to->type !== $game->type;
+        if ($turned) {
             $game = $to->type->isSolo() ? $this->toSolo($game, $colors) : $this->toTeam($game, $colors);
         }
         if ($to->bonusNeedsAmmo !== null) {
             $this->awardBonus($game, $to->bonusNeedsAmmo);
         }
-
-        $changed = $kind;
-        foreach ($game->players() as $player) {
-            if ($player->score !== $before[$player->vest]) {
-                $changed = true;
-                if ( ! $kind && $player->team !== null) {
-                    $player->team->score += $player->score - $before[$player->vest];
-                }
-            }
-        }
-        if ($kind) {
-            foreach ($game->teams() as $team) {
-                $team->score = array_sum(array_map(static fn (Player $player): int => $player->score, $team->players()));
-            }
-        }
-        if ($changed) {
+        $this->sumTeams($game, $turned);
+        $game->modeCode = HandModes::catalogueCode($game, $to);
+        // The places the game had stay where nothing they are made of changed
+        if ($turned || $original->differs($game)) {
             $this->rank($game);
+        } elseif ($bonusChanged($game)) {
+            $this->rankTeams($game);
         }
+        $original->keep($game);
 
         return $game;
     }
 
     /**
-     * Count the scores again from what the game holds. Its mode is the one its scores are of, so they stay; only places
-     * that do not follow them are set anew.
+     * Give a game that was just imported the survival bonus of its mode, where the console's import does not know the
+     * mode awards one: the arena's own survival modes. The same rule as a change of mode by hand.
+     *
+     * @throws EditRefused
+     */
+    public function award(Game $game, bool $needsAmmo): void {
+        $this->awardBonus($game, $needsAmmo);
+        $this->sumTeams($game, false);
+        $this->rank($game);
+    }
+
+    /**
+     * Count the scores again from what the game holds. Its mode is the one its scores are of, so the players' scores
+     * stay; a team gets the sum of its players, and places that do not follow the scores are set anew.
      *
      * @throws EditRefused When the game does not hold what its scores are made of
      */
@@ -97,6 +122,9 @@ final class GameScores
                 sprintf('The scores cannot be recalculated: the data of the game give other scores than it has for %d players.', $different),
             );
         }
+        // Older versions left the survival bonus out of the team scores
+        $this->sumTeams($game, false);
+        OriginalState::of($game)?->repairTeams($game);
         if ( ! self::playersFollowScores($game)) {
             $this->rankPlayers($game);
         }
@@ -133,14 +161,16 @@ final class GameScores
 
     }
 
-    /** @return array<int,int> Score by vest */
-    private static function scores(Game $game): array {
-        $scores = [];
-        foreach ($game->players() as $player) {
-            $scores[$player->vest] = $player->score;
+    /**
+     * A team scores the sum of its players. A team without players keeps its score, but for a game that changed its
+     * kind: the team it left empty scores nothing.
+     */
+    private function sumTeams(Game $game, bool $turned): void {
+        foreach ($game->teams() as $team) {
+            if ($turned || $team->playerCount() > 0) {
+                $team->score = array_sum(array_map(static fn (Player $player): int => $player->score, $team->players()));
+            }
         }
-
-        return $scores;
     }
 
     /** Whether no player with a place is behind one with a lower score; a player without a place is not ranked */
@@ -263,16 +293,13 @@ final class GameScores
      * @throws EditRefused
      */
     private function toSolo(Game $game, ?array $colors): Game {
-        $memory = $this->memory($game);
-        if ($memory !== null && $memory['type'] === GameType::Solo->value) {
-            return $this->restore($game, $memory, GameType::Solo);
-        }
-        if ($colors === null) {
-            $first = $game->teams()[0] ?? null;
-            $colors = array_fill_keys(array_keys(self::scores($game)), $first?->color);
+        $first = $game->teams()[0] ?? null;
+        $teams = [];
+        foreach ($game->players() as $player) {
+            $teams[$player->vest] = $colors === null ? $first : self::teamOfColor($game, $colors[$player->vest] ?? null, $player->team);
         }
 
-        return $this->turn($game, GameType::Solo, $colors);
+        return $this->turn($game, GameType::Solo, $teams);
     }
 
     /**
@@ -281,106 +308,81 @@ final class GameScores
      * @throws EditRefused
      */
     private function toTeam(Game $game, ?array $colors): Game {
-        $memory = $this->memory($game);
-        if ($memory !== null && $memory['type'] === GameType::Team->value) {
-            return $this->restore($game, $memory, GameType::Team);
-        }
-        if ($colors === null) {
-            $colors = [];
-            foreach ($game->players() as $player) {
-                $colors[$player->vest] = $player->team?->color;
+        $teams = [];
+        $used = [];
+        foreach ($game->players() as $player) {
+            $team = $colors === null ? $player->team : self::teamOfColor($game, $colors[$player->vest] ?? null, $player->team);
+            $teams[$player->vest] = $team;
+            if ($team !== null) {
+                $used[spl_object_id($team)] = true;
             }
         }
-        if (count(array_unique(array_filter($colors, static fn (?int $color): bool => $color !== null))) < 2) {
+        if (count($used) < 2) {
             throw new EditRefused('The game was played without teams, it cannot be changed to a team mode.');
         }
 
-        return $this->turn($game, GameType::Team, $colors);
+        return $this->turn($game, GameType::Team, $teams);
+    }
+
+    private static function teamOfColor(Game $game, ?int $color, ?Team $otherwise): ?Team {
+        return $color === null ? $otherwise : $game->team($color) ?? $otherwise;
     }
 
     /**
-     * Change the kind of a game and count its scores for it, remembering what it had.
+     * Change the kind of a game. What the players did is worth something else then; the difference is added to their
+     * scores, so that whatever a score holds that the game's data do not explain stays in it.
      *
-     * @param array<int,int|null> $colors
+     * @param array<int,Team|null> $teams The team of each player by vest
      *
      * @throws EditRefused
      */
-    private function turn(Game $game, GameType $type, array $colors): Game {
-        $memory = ['type' => $game->type->value, 'teams' => [], 'scores' => self::scores($game)];
+    private function turn(Game $game, GameType $type, array $teams): Game {
+        $game = $this->regroup($game, $teams);
+        $unverified = 0;
         foreach ($game->players() as $player) {
-            $memory['teams'][$player->vest] = $player->team?->color;
+            $counted = $this->score($game, $player, $type);
+            try {
+                $player->score += $counted - $this->score($game, $player, $game->type);
+            } catch (EditRefused) {
+                // A game that does not say what the kind it has was counted with: its scores are counted from its data
+                $player->score = $counted;
+                ++$unverified;
+            }
         }
-
-        $game = $this->regroup($game, $colors);
+        if ($unverified > 0) {
+            $this->logger->info('Scores of a game that changed its kind were counted from its data.', ['code' => $game->code, 'players' => $unverified]);
+        }
         $game->type = $type;
-        foreach ($game->players() as $player) {
-            $player->score = $this->score($game, $player, $type);
-        }
-
-        $legacy = self::legacy($game);
         // LaserLiga is told the legacy type of a migrated game instead of the type of the game
-        if (isset($legacy['gameType'])) {
-            $memory['gameType'] = $legacy['gameType'];
-            unset($legacy['gameType']);
-        }
-        $legacy[self::MEMORY] = $memory;
-        $game->meta['legacy'] = $legacy;
+        $legacy = OriginalState::legacy($game);
+        unset($legacy['gameType']);
+        OriginalState::setLegacy($game, $legacy);
 
         return $game;
     }
 
-    /**
-     * The teams and scores the game had before its kind was changed.
-     *
-     * @param array{type:string,teams:array<int,int|null>,scores:array<int,int>,gameType?:mixed} $memory
-     */
-    private function restore(Game $game, array $memory, GameType $type): Game {
-        $game = $this->regroup($game, $memory['teams']);
-        $game->type = $type;
+    /** The game as it was before its first change */
+    private function restore(Game $game, OriginalState $original): Game {
+        $teams = [];
         foreach ($game->players() as $player) {
-            $player->score = $memory['scores'][$player->vest] ?? $this->score($game, $player, $type);
+            if (array_key_exists($player->vest, $original->players)) {
+                $teams[$player->vest] = $original->teamOf($game, $player->vest);
+            }
         }
-
-        $legacy = self::legacy($game);
-        unset($legacy[self::MEMORY]);
-        if (isset($memory['gameType'])) {
-            $legacy['gameType'] = $memory['gameType'];
-        }
-        if ($legacy === []) {
-            unset($game->meta['legacy']);
-        } else {
-            $game->meta['legacy'] = $legacy;
-        }
+        $game = $this->regroup($game, $teams);
+        $original->apply($game);
 
         return $game;
     }
 
-    /** @return array{type:string,teams:array<int,int|null>,scores:array<int,int>,gameType?:mixed}|null */
-    private function memory(Game $game): ?array {
-        $memory = self::legacy($game)[self::MEMORY] ?? null;
-        if ( ! is_array($memory) || ! is_string($memory['type'] ?? null) || ! is_array($memory['teams'] ?? null) || ! is_array($memory['scores'] ?? null)) {
-            return null;
-        }
-
-        /** @var array{type:string,teams:array<int,int|null>,scores:array<int,int>,gameType?:mixed} $memory */
-        return $memory;
-    }
-
-    /** @return array<array-key,mixed> */
-    private static function legacy(Game $game): array {
-        $legacy = $game->meta['legacy'] ?? null;
-
-        return is_array($legacy) ? $legacy : [];
-    }
-
     /**
-     * The game with its players in the teams of the colours. A player never leaves a team of the domain, so a move
-     * makes a copy of the game, with the same ids.
+     * The game with its players in the given teams. A player never leaves a team of the domain, so a move makes a copy of
+     * the game, with the same ids.
      *
-     * @param array<int,int|null> $colors Team colour by vest; a player without one keeps the team
+     * @param array<int,Team|null> $assigned Team of the game by vest; a player without an entry keeps the team
      */
-    private function regroup(Game $game, array $colors): Game {
-        if (array_all($game->players(), static fn (Player $player): bool => ! array_key_exists($player->vest, $colors) || $colors[$player->vest] === $player->team?->color)) {
+    private function regroup(Game $game, array $assigned): Game {
+        if (array_all($game->players(), static fn (Player $player): bool => ! array_key_exists($player->vest, $assigned) || $assigned[$player->vest] === $player->team)) {
             return $game;
         }
         $copy = new Game(
@@ -445,9 +447,8 @@ final class GameScores
                 $old->stats,
                 $old->rosterMemberId,
             );
-            $team = array_key_exists($old->vest, $colors)
-                ? ($colors[$old->vest] === null ? null : $copy->team($colors[$old->vest]))
-                : ($old->team === null ? null : $teams[$old->team]);
+            $source = array_key_exists($old->vest, $assigned) ? $assigned[$old->vest] : $old->team;
+            $team = $source === null ? null : $teams[$source];
             $copy->addPlayer($player, $team);
             if ($old->id !== null) {
                 $player->assignId($old->id);

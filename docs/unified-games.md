@@ -134,13 +134,40 @@ pushed. A consumer that stored a legacy id finds the new one in `game_legacy_ids
 With the switch on, every change of a stored game is one command (`src/CQRS`): mode, scores, skill and group of a
 game, bonus points, reset and pairing of a tournament match. `App\Game\Application\Edit\StoredGameEdits` writes the
 game, its mode number, tournament match, unsent mark and outbox row in one transaction, under the same lock as the
-import, and then drops the caches and printed results. A refused change (`EditRefused`) writes nothing and answers why.
-Only the send to LaserLiga without the outbox waits for the jobs queue.
+import (`GameWriteLock`), and then drops the caches (of the tournament too) and printed results. A change of a match
+reads the match inside the lock. A refused change (`EditRefused`) writes nothing and answers why. Only the send to
+LaserLiga without the outbox waits for the jobs queue.
+
+Each change counts `meta.legacy.revision` up; a send marks a game as sent only while it has the revision it read.
+An account LaserLiga gives a player is written under the same lock.
+
+### Scores
 
 - Scores are the console's. A mode changes them only by the kind of game (team or solo) and by the survival bonus
-  (`GameScores`). A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number.
-- A game whose kind changed keeps its teams and scores in `meta.legacy.staff`, so changing it back restores them.
-- A game becomes a team game only when it remembers its teams or its players are in two of them.
-- A recalculation changes no score: where the data of a game do not give the score it has, or lack a value (a migrated
-  game does not know what a death by a team mate costs), it says so instead.
-- A file imported again takes the scores of the mode set by hand from the same calculation (`StaffChoices`).
+  (`GameScores`). A change of kind adds the difference of what hits and deaths are worth; where the kind the game has
+  cannot be counted (a migrated game does not know what a death by a team mate costs), the scores are counted from the
+  data of the game.
+- A team scores the sum of its players; bonus points of a tournament come on top. Older versions left the survival
+  bonus out of team scores: a change of mode and a recalculation give such teams the sum.
+- A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number. One of a survival base mode
+  awards the bonus, also at the import.
+- A game becomes a team game only when it has or remembers two teams with players.
+- A recalculation changes no player's score: where the data of a game do not give the score it has, or lack a value, it
+  says so instead.
+
+### The game as it was
+
+The first change of the mode keeps the game as it was in `meta.legacy.staff` (`OriginalState`): mode number and
+catalogue code, kind, each player's score, survival bonus, place and team (by id, the colour as fallback) and each
+team's score and place. Every later change of the mode is counted from that, and giving the game the mode it had
+restores it exactly, whatever the changes between, also where the mode's row no longer names the game's system. A
+recalculation that repairs team scores repairs the remembered ones too.
+
+A score typed on pairing other than the one shown is the team's result: the team keeps the sum of its players and the
+difference becomes its bonus points.
+
+### A file imported again
+
+What the staff set stays (`StaffChoices`): the mode, with its scores counted by the same calculation, the group, and the
+tournament match with its teams, players and bonus points, also a match that was taken back. The remembered game is
+then the one of the new file, with the players the file lost kept as they were.

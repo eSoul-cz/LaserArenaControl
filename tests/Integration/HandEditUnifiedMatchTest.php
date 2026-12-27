@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Core\App;
+use App\CQRS\Commands\PairStoredMatchCommand;
+use App\CQRS\Commands\ResetMatchCommand;
 use DateTimeImmutable;
+use Dibi\Event;
+use Lsr\Caching\Cache;
+use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
+use Nette\Caching\Storages\DevNullStorage;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Tests\Support\HandEdits\EditsStoredGames;
 use Tests\Support\InProcessClient;
 
@@ -73,6 +81,40 @@ final class HandEditUnifiedMatchTest extends TestCase
     }
 
     #[Test]
+    public function a_score_typed_on_pairing_is_the_team_s_result_and_the_difference_its_bonus(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $teams = DB::select('game_teams', '[color], [id]')->where('[game_id] = %i', $this->row('game')->id)->fetchPairs('color', 'id', false);
+        // As the form shows the scores, but the second one typed over
+        $this->pair(['score' => [$teams[1] => 31350, $teams[2] => 7000]]);
+
+        self::assertSame([1 => 31350, 2 => 6250], self::teamScores($this->state('game')));
+        self::assertSame([1 => 31350, 2 => 7000], $this->slot('score'));
+        self::assertSame([2 => 750], array_filter(DB::select('game_teams', '[color], [bonus]')->where('[game_id] = %i', $this->row('game')->id)->fetchPairs('color', 'bonus', false)));
+        // It stays on top of the scores of another mode
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL])[0]);
+        self::assertSame([1 => 35350, 2 => 14000], $this->slot('score'));
+    }
+
+    #[Test]
+    public function an_older_survival_paired_with_its_scores_as_shown_gives_the_match_the_sum_of_its_players(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL]);
+        $game = $this->row('game')->id;
+        // As older versions stored it: the bonus is in the players' scores, not in the teams'
+        DB::query('UPDATE [game_teams] [t] SET [score] = [score] - 1000 * (SELECT COUNT(*) FROM [game_players] [p] WHERE [p.team_id] = [t.id]) WHERE [t.game_id] = %i', $game);
+        DB::update('games', ['meta' => null], ['[id] = %i', $game]);
+        $shown = DB::select('game_teams', '[id], [score]')->where('[game_id] = %i', $game)->fetchPairs('id', 'score', false);
+        $this->addMatch();
+
+        $this->pair(['score' => $shown]);
+
+        self::assertSame([1 => 35350, 2 => 13250], $this->slot('score'));
+        self::assertSame([1 => 35350, 2 => 13250], self::teamScores($this->state('game')));
+        self::assertSame(0, (int) DB::select('game_teams', 'COUNT([bonus])')->where('[game_id] = %i', $game)->fetchSingle(false));
+    }
+
+    #[Test]
     public function the_game_of_a_match_is_refused_a_solo_mode(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->addMatch();
@@ -109,6 +151,154 @@ final class HandEditUnifiedMatchTest extends TestCase
         self::assertSame([200, ['status' => 'No results']], $this->web('play/' . $this->match . '/reset', []));
     }
 
+    #[Test]
+    public function a_pairing_and_bonus_points_stay_when_the_file_is_imported_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        $this->web('play/' . $this->match . '/bonus', ['bonus' => [$this->teams[2] => 30000]]);
+
+        $this->importAgain('game', self::TEAM_EVO5);
+
+        $game = $this->row('game')->id;
+        self::assertSame(
+            [1 => $this->teams[1], 2 => $this->teams[2]],
+            DB::select('game_teams', '[color], [tournament_team_id]')->where('[game_id] = %i', $game)->orderBy('color')->fetchPairs('color', 'tournament_team_id', false),
+        );
+        self::assertSame([2 => 30000], array_filter(DB::select('game_teams', '[color], [bonus]')->where('[game_id] = %i', $game)->fetchPairs('color', 'bonus', false)));
+        self::assertSame($this->player, (int) DB::select('game_players', '[tournament_player_id]')->where('[game_id] = %i AND [vest] = 1', $game)->fetchSingle(false));
+        self::assertSame([1 => 31350, 2 => 36250], $this->slot('score'));
+        self::assertSame([1 => 0, 2 => 3], $this->points());
+        self::assertSame([1 => 2, 2 => 1], array_map(static fn (array $team): int => $team['position'], $this->state('game')['teams']));
+    }
+
+    #[Test]
+    public function a_match_taken_back_stays_taken_back_when_its_file_names_it(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        // The console writes the file again with the match the game was loaded for
+        $meta = ['tournament' => $this->tournament, 'tournament_game' => $this->match, 't1tournament' => $this->slots[1], 't2tournament' => $this->slots[2], 'p1tournament' => $this->player];
+        $named = static function (string $content) use ($meta): string {
+            $group = 'GROUP{,' . base64_encode((string) gzdeflate((string) gzdeflate(json_encode($meta, JSON_THROW_ON_ERROR)))) . '}#';
+            return (string) preg_replace('/^GROUP\{[^}#]*\}#/m', $group, $content);
+        };
+        $this->importAgain('game', self::TEAM_EVO5, $named);
+        $this->pair();
+        self::assertSame(200, $this->web('play/' . $this->match . '/reset', [])[0]);
+
+        $this->importAgain('game', self::TEAM_EVO5, $named);
+
+        self::assertNull($this->matchCode());
+        $game = $this->row('game')->id;
+        self::assertSame(0, (int) DB::select('game_teams', 'COUNT([tournament_team_id])')->where('[game_id] = %i', $game)->fetchSingle(false));
+        self::assertSame(0, (int) DB::select('game_players', 'COUNT([tournament_player_id])')->where('[game_id] = %i', $game)->fetchSingle(false));
+        self::assertSame([1 => 0, 2 => 0], $this->points());
+    }
+
+    #[Test]
+    public function a_match_paired_while_a_pairing_waits_is_not_taken_over(): void {
+        $this->arrange(['game' => self::TEAM_EVO5, 'other' => self::BASES_EVO5]);
+        $this->addMatch();
+        $other = $this->writeWhileHoldingTheGames($this->codeOfMatch('other'));
+
+        $response = $this->pairByCommand();
+
+        $this->finish($other);
+        self::assertFalse($response);
+        self::assertSame($this->world()->code('other'), $this->matchCode());
+    }
+
+    #[Test]
+    public function a_reset_that_waits_for_a_new_pairing_takes_that_one_back(): void {
+        $this->arrange(['game' => self::TEAM_EVO5, 'other' => self::BASES_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        $otherGame = $this->row('other')->id;
+        $other = $this->writeWhileHoldingTheGames(
+            $this->codeOfMatch('other'),
+            'UPDATE game_teams SET tournament_team_id = ' . $this->teams[1] . ' WHERE game_id = ' . $otherGame . ' AND color = 1',
+        );
+
+        App::getServiceByType(CommandBus::class)?->dispatch(new ResetMatchCommand($this->match));
+
+        $this->finish($other);
+        self::assertNull($this->matchCode());
+        self::assertSame(0, (int) DB::select('game_teams', 'COUNT([tournament_team_id])')->where('[game_id] = %i', $otherGame)->fetchSingle(false));
+    }
+
+    #[Test]
+    public function the_tournament_pages_are_forgotten_again_after_the_change_is_committed(): void {
+        $cache = new class (new DevNullStorage(), null, false) extends Cache {
+            /** @var list<string> The tags cleaned, and where the games were let go */
+            public array $log = [];
+
+            public function clean(?array $conditions = null): void {
+                array_push($this->log, ...($conditions[self::Tags] ?? []));
+                parent::clean($conditions);
+            }
+        };
+        $this->replace(Cache::class, $cache);
+        $this->rebuildApplication();
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        $listening = true;
+        DB::getConnection()->connection->onEvent[] = static function (Event $event) use (&$listening, $cache): void {
+            if ($listening && str_contains($event->sql, 'RELEASE_LOCK')) {
+                $cache->log[] = 'committed';
+            }
+        };
+
+        foreach (['bonus' => ['bonus' => [$this->teams[2] => 100]], 'reset' => []] as $action => $body) {
+            $cache->log = [];
+            self::assertSame(200, $this->web('play/' . $this->match . '/' . $action, $body)[0]);
+            // A page read between a clean inside the write and its commit keeps what it read
+            $commit = array_search('committed', $cache->log, true);
+            self::assertIsInt($commit, $action);
+            $after = array_slice($cache->log, $commit);
+            foreach (['tournament/' . $this->tournament . '/players/results', 'tournament_games', 'tournament_games/' . $this->match] as $tag) {
+                self::assertContains($tag, $after, $action);
+            }
+        }
+        $listening = false;
+    }
+
+    #[Test]
+    public function a_reset_of_a_match_whose_game_is_gone_answers_that_there_are_no_results(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        DB::update('tournament_games', ['code' => 'ggone'], ['[id_game] = %i', $this->match]);
+
+        self::assertSame([200, ['status' => 'No results']], $this->web('play/' . $this->match . '/reset', []));
+    }
+
+    /** Another request pairs the game with the match */
+    private function codeOfMatch(string $game): string {
+        return "UPDATE tournament_games SET code = '" . $this->world()->code($game) . "' WHERE id_game = " . $this->match;
+    }
+
+    private function matchCode(): ?string {
+        $code = DB::select('tournament_games', '[code]')->where('[id_game] = %i', $this->match)->fetchSingle(false);
+        return $code === null ? null : (string) $code;
+    }
+
+    /** @return bool Whether the pairing of the game `game`, without overwriting, was made */
+    private function pairByCommand(): bool {
+        $teams = [];
+        foreach (DB::select('game_teams', '[id], [color]')->where('[game_id] = %i', $this->row('game')->id)->fetchPairs('id', 'color', false) as $team => $color) {
+            $teams[$team] = $this->slots[$color];
+        }
+        try {
+            $response = App::getServiceByType(CommandBus::class)?->dispatch(
+                new PairStoredMatchCommand($this->tournament, $this->world()->code('game'), $this->match, $teams, [], [], [], false),
+            );
+        } catch (RuntimeException) {
+            return false;
+        }
+
+        return $response?->success === true;
+    }
+
     private function addMatch(): void {
         DB::insert('tournaments', ['name' => 'Hand edit', 'format' => 'TEAM', 'start' => new DateTimeImmutable()]);
         $this->tournament = (int) DB::getInsertId();
@@ -125,8 +315,12 @@ final class HandEditUnifiedMatchTest extends TestCase
         ModelRepository::clearInstances();
     }
 
-    /** Pairs the game with the match as the operations page of the tournament does */
-    private function pair(): int {
+    /**
+     * Pairs the game with the match as the operations page of the tournament does.
+     *
+     * @param array<string,mixed> $typed Fields of the form besides the pairs
+     */
+    private function pair(array $typed = []): int {
         $game = $this->row('game')->id;
         $teams = [];
         foreach (DB::select('game_teams', '[id], [color]')->where('[game_id] = %i', $game)->fetchPairs('id', 'color', false) as $team => $color) {
@@ -138,7 +332,7 @@ final class HandEditUnifiedMatchTest extends TestCase
             'tournament_game' => $this->match,
             'team_map'        => $teams,
             'player_map'      => [$player => $this->player],
-        ]);
+        ] + $typed);
 
         return $status;
     }

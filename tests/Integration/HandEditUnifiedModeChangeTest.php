@@ -70,14 +70,11 @@ final class HandEditUnifiedModeChangeTest extends TestCase
         self::assertSame(self::CHANGED, $this->post('game', 'changeMode', ['mode' => $team]));
 
         $back = $this->state('game');
-        foreach (['team', 'score', 'scoreBonus', 'scorePowers', 'skill'] as $key) {
+        foreach (['team', 'score', 'scoreBonus', 'scorePowers', 'skill', 'position'] as $key) {
             self::assertSame(self::column($before, $key), self::column($back, $key), $key);
         }
-        self::assertSame(self::teamScores($before), self::teamScores($back));
+        self::assertSame($before['teams'], $back['teams']);
         self::assertSame($before['gameType'], $back['gameType']);
-        self::assertPlacesFollowScores($back);
-        // Nothing of the change back is left to remember
-        self::assertNull(json_decode((string) $this->row('game')->meta, true)['legacy']['staff'] ?? null);
     }
 
     #[Test]

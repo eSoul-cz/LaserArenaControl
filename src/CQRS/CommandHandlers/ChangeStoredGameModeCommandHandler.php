@@ -12,6 +12,7 @@ use App\Game\Application\Edit\EditedGame;
 use App\Game\Application\Edit\EditRefused;
 use App\Game\Application\Edit\GameScores;
 use App\Game\Application\Edit\HandModes;
+use App\Game\Application\Edit\OriginalState;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\StoredGame;
 use App\GameModels\Factory\GameModeFactory;
@@ -65,7 +66,8 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
         }
         $mode = GameModeFactory::getById($id, ['system' => $game->system->value])
             ?? throw new EditRefused('Game mode not found', ErrorType::NOT_FOUND);
-        if ( ! array_any($mode->allowedSystems, static fn (System $system): bool => $system->type->value === $game->system->value)) {
+        // The mode a game had can always be given back to it
+        if ($id !== OriginalState::of($game)?->mode && ! array_any($mode->allowedSystems, static fn (System $system): bool => $system->type->value === $game->system->value)) {
             throw new EditRefused('Given game mode does not support the game\'s system (' . $game->system->value . ')');
         }
         $to = $this->modes->of($mode, $game->system);
@@ -83,9 +85,6 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
         $from = $stored->modeNumber === null ? null : $this->modes->of($this->modes->modeOf($game, $stored->modeNumber), $game->system);
 
         $game = $this->scores->change($game, $from, $to);
-        if ($from === null || $from->number !== $to->number) {
-            $game->modeCode = HandModes::catalogueCode($game, $to);
-        }
         $this->import->skills($game, $mode);
 
         return new EditedGame($game, $id, matchResults: true);

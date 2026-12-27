@@ -4,10 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Core\App;
+use App\Game\Application\GameWriteLock;
+use App\Game\Application\Query\GameReader;
+use App\Game\Infrastructure\DibiLigaState;
+use DateTimeImmutable;
 use Generator;
+use Lsr\Caching\Cache;
+use Lsr\Db\Connection;
+use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Tests\Support\HandEdits\EditsStoredGames;
 
 /**
@@ -56,5 +65,53 @@ final class HandEditUnifiedLaserLigaTest extends TestCase
 
         self::assertSame([], $this->outbox());
         self::assertTrue($this->state('game')['sync']);
+    }
+
+    #[Test]
+    public function a_send_that_was_on_its_way_does_not_mark_a_changed_game_as_sent(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $reader = App::getServiceByType(GameReader::class);
+        $liga = App::getServiceByType(DibiLigaState::class);
+        self::assertNotNull($reader);
+        self::assertNotNull($liga);
+        DB::update('games', ['synced_at' => null], ['[id] = %i', $this->row('game')->id]);
+        // What a send in progress holds
+        $sending = $reader->byCode($this->world()->code('game'));
+        self::assertNotNull($sending);
+
+        self::assertSame(200, $this->post('game', 'group', ['groupId' => $this->newGroup('Hand edit group')])[0]);
+        $liga->markSynced([$sending->game], new DateTimeImmutable());
+
+        self::assertFalse($this->state('game')['sync']);
+        // The game as it is now is marked
+        $now = $reader->byCode($this->world()->code('game'));
+        self::assertNotNull($now);
+        $liga->markSynced([$now->game], new DateTimeImmutable());
+        self::assertTrue($this->state('game')['sync']);
+    }
+
+    #[Test]
+    public function an_account_from_liga_is_stored_between_two_changes_of_the_game_only(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $db = App::getServiceByType(Connection::class);
+        $cache = App::getServiceByType(Cache::class);
+        $reader = App::getServiceByType(GameReader::class);
+        self::assertInstanceOf(Connection::class, $db);
+        self::assertNotNull($cache);
+        self::assertNotNull($reader);
+        $stored = $reader->byCode($this->world()->code('game'));
+        self::assertNotNull($stored);
+        $player = $stored->game->players()[0];
+        $other = $this->writeWhileHoldingTheGames('DO SLEEP(2)');
+
+        $refused = false;
+        try {
+            new DibiLigaState($db, $cache, new GameWriteLock($db, 1))->setAccount($stored->game, (int) $player->id, 1);
+        } catch (RuntimeException) {
+            $refused = true;
+        }
+
+        $this->finish($other);
+        self::assertTrue($refused, 'The account was written while another write held the games');
     }
 }

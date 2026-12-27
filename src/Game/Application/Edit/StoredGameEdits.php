@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Game\Application\Edit;
 
+use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Services\StoredMatchResults;
 use App\CQRS\Commands\SendStoredGameCommand;
 use App\Game\Application\GameWriteLock;
@@ -38,6 +39,7 @@ final readonly class StoredGameEdits
     }
 
     /**
+     * @param string|Closure(): string $code The code of the game, or what finds it once no other write of games runs
      * @param Closure(StoredGame): (EditedGame|null) $change Null changes nothing
      * @param bool $send False leaves the send of the changed game to the next synchronisation
      *
@@ -45,10 +47,11 @@ final readonly class StoredGameEdits
      * @throws EditRefused When the change is not made; then nothing of the game changed
      * @throws Throwable
      */
-    public function edit(string $code, Closure $change, bool $send = true): ?StoredGame {
-        /** @var array{0: StoredGame, 1: ?int, 2: Game}|null $written */
+    public function edit(string|Closure $code, Closure $change, bool $send = true): ?StoredGame {
+        /** @var array{0: StoredGame, 1: ?int, 2: Game, 3: ?TournamentGame}|null $written */
         $written = $this->lock->write(function () use ($code, $change): ?array {
-            $stored = $this->games->byCode($code) ?? throw new EditRefused('Game not found', ErrorType::NOT_FOUND);
+            $stored = $this->games->byCode(is_string($code) ? $code : $code())
+                ?? throw new EditRefused('Game not found', ErrorType::NOT_FOUND);
             $group = $stored->game->groupId;
             $edited = $change($stored);
             if ($edited === null) {
@@ -57,25 +60,30 @@ final readonly class StoredGameEdits
 
             $game = $edited->game;
             $game->syncedAt = null;
+            // A send that read the game before this change must not mark it as sent
+            $legacy = OriginalState::legacy($game);
+            $legacy['revision'] = (is_int($legacy['revision'] ?? null) ? $legacy['revision'] : 0) + 1;
+            OriginalState::setLegacy($game, $legacy);
             $this->repository->save($game);
             if ($edited->modeNumber !== null) {
                 $this->modeNumbers->store([(int) $game->id => $edited->modeNumber]);
             }
-            if ($edited->matchResults) {
-                $this->matches->update($game->code);
-            }
+            $match = $edited->matchResults ? $this->matches->update($game->code) : $edited->match;
             if ($this->outbox->isEnabled()) {
                 $this->outbox->enqueueGame($game->code);
             }
 
-            return [new StoredGame($game, $edited->modeNumber ?? $stored->modeNumber), $group, $game];
+            return [new StoredGame($game, $edited->modeNumber ?? $stored->modeNumber), $group, $game, $match];
         });
         if ($written === null) {
             return null;
         }
-        [$stored, $group, $game] = $written;
+        [$stored, $group, $game, $match] = $written;
 
         $this->caches->forget($game, $group, $game->groupId);
+        if ($match !== null) {
+            $this->matches->forget($match);
+        }
         if ($send && ! $this->outbox->isEnabled()) {
             $this->commands->dispatchAsync(new SendStoredGameCommand($game->code));
         }

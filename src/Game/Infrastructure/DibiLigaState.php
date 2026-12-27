@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Game\Infrastructure;
 
+use App\Game\Application\GameWriteLock;
 use App\Game\Application\Query\GameIndex;
 use DateTimeInterface;
 use Lsr\Caching\Cache;
@@ -19,8 +20,9 @@ use Nette\Caching\Cache as NetteCache;
 final readonly class DibiLigaState
 {
     public function __construct(
-        private Connection $db,
-        private Cache      $cache,
+        private Connection    $db,
+        private Cache         $cache,
+        private GameWriteLock $lock,
     ) {
     }
 
@@ -42,6 +44,9 @@ final readonly class DibiLigaState
             if ($at !== null) {
                 $conditions[] = ['[import_time] <=> %dt', $game->importTime];
                 $conditions[] = ['[file_time] <=> %dt', $game->fileTime];
+                // Changes by hand keep both times: each of them counts a revision of the game
+                $revision = $game->meta['legacy']['revision'] ?? null;
+                $conditions[] = ['JSON_VALUE([meta], %s) <=> %i', '$.legacy.revision', $revision];
             }
             $this->db->update('games', ['synced_at' => $at], ['%and', $conditions]);
         }
@@ -59,8 +64,13 @@ final readonly class DibiLigaState
         return array_values(array_filter($games, static fn (Game $game): bool => in_array((int) $game->id, $ids, true)));
     }
 
+    /**
+     * Between other writes of games: one that read the game before would put the old account back.
+     */
     public function setAccount(Game $game, int $playerId, int $userId): void {
-        $this->db->update('game_players', ['user_id' => $userId], ['[id] = %i', $playerId]);
+        $this->lock->write(function () use ($playerId, $userId): void {
+            $this->db->update('game_players', ['user_id' => $userId], ['[id] = %i', $playerId]);
+        });
         $this->forget([$game]);
     }
 

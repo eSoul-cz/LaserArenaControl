@@ -55,8 +55,9 @@ services:
 	game.unifiedImport: App\Game\Application\UnifiedImport(logger: @domainImport.logger, mappingFile: %modeSnapshot.mappingFile%)
 	# Changes of a finished game by hand (LAC_UNIFIED_GAMES)
 	game.writeLock: App\Game\Application\GameWriteLock
-	game.scores: App\Game\Application\Edit\GameScores
+	game.scores: App\Game\Application\Edit\GameScores(logger: @domainImport.logger)
 	game.handModes: App\Game\Application\Edit\HandModes(logger: @domainImport.logger, mappingFile: %modeSnapshot.mappingFile%)
-	game.staffChoices: App\Game\Application\StaffChoices(logger: @domainImport.logger)
+	game.parsedScores: App\Game\Application\ParsedScores(logger: @domainImport.logger)
+	game.staffChoices: App\Game\Application\StaffChoices
 	game.caches: App\Game\Application\Edit\StoredGameCaches
 	game.edits: App\Game\Application\Edit\StoredGameEdits

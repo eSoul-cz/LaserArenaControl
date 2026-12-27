@@ -174,6 +174,30 @@ final class HidingStateTest extends TestCase
     }
 
     #[Test]
+    public function a_console_idle_since_before_the_switch_does_not_hold_the_count_open(): void {
+        $start = self::time('2026-03-10 18:00');
+        $state = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:00'))
+            ->after(null, ['evo5' => $start - 600, 'evo6' => $start - 86_000])
+            ->loaded('evo5', $start + 60, false)
+            ->loaded('evo5', $start + 900, false);
+
+        self::assertFalse($state->isActive($start + 900));
+        self::assertFalse($state->covers('evo6', $start + 1200));
+    }
+
+    #[Test]
+    public function the_console_game_loaded_again_after_the_count_ran_out_stays_covered(): void {
+        $start = self::time('2026-03-10 18:00');
+        $state = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:00'))
+            ->after(null, ['evo5' => $start - 100])
+            ->loaded('evo5', $start + 50, true)
+            ->loaded('evo6', $start + 300, false)
+            ->loaded('evo5', $start + 600, true);
+
+        self::assertTrue($state->covers('evo5', $start + 600));
+    }
+
+    #[Test]
     public function a_load_made_before_the_switch_and_told_after_it_is_not_counted(): void {
         $start = self::time('2026-03-10 18:00');
         $state = HidingState::start(HidingMode::GAMES, 1, self::at('2026-03-10 18:00'))->loaded('evo5', $start - 5, false);

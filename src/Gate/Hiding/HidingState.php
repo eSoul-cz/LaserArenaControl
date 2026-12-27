@@ -31,6 +31,8 @@ final readonly class HidingState
      * @param array<string,int>  $closed     System => load time of its first game after the counted ones
      * @param int|null           $exhaustedAt Load time of the last game counted
      * @param self|null          $before     The switch as it was set before: what it hid stays hidden
+     * @param array<string,int>  $onConsole  System => load time of a game loaded before the switch, still on its console:
+     *                                       loaded again it is the same game, and the count waits for nothing of it
      */
     public function __construct(
         public HidingMode $mode,
@@ -44,6 +46,7 @@ final readonly class HidingState
         public array      $closed = [],
         public ?int       $exhaustedAt = null,
         public ?self      $before = null,
+        public array      $onConsole = [],
     ) {
     }
 
@@ -114,21 +117,29 @@ final readonly class HidingState
      * @param bool $replaces No game was played from the system's last load: this is the same game loaded again
      */
     public function loaded(string $system, int $time, bool $replaces): self {
-        $replaces = $replaces && isset($this->loads[$system]);
+        $previous = $this->lastLoad($system);
+        $replaces = $replaces && $previous !== null;
         $loads = $this->loads;
-        // A hidden game loaded again stays hidden, however late.
-        if ($replaces && $time >= $this->until && $this->covers($system, $loads[$system])) {
-            $loads[$system] = $time;
-            return $this->with(kept: [...$this->kept, $time], loads: $loads);
+        // The same game again, loaded late or before the switch: nothing to count, and a hidden one stays hidden.
+        if ($replaces && ($time >= $this->until || ! isset($loads[$system]))) {
+            $kept = $this->covers($system, $previous) ? [...$this->kept, $time] : $this->kept;
+            if (isset($loads[$system])) {
+                $loads[$system] = $time;
+                return $this->with(kept: $kept, loads: $loads);
+            }
+            return $this->with(kept: $kept, onConsole: [$system => $time] + $this->onConsole);
         }
         if ($time >= $this->until || isset($this->closed[$system])) {
             return $this;
         }
+        // A load made before the switch and told after it is what was on the console then.
+        if ($time < $this->since) {
+            return $this->with(onConsole: [$system => $time] + $this->onConsole);
+        }
         $closed = $this->closed;
         $remaining = $this->remaining;
         $exhaustedAt = $this->exhaustedAt;
-        // A load made before the switch and told after it is what was on the console then: nothing to count.
-        if ($this->mode !== HidingMode::GAMES || $replaces || $time < $this->since) {
+        if ($this->mode !== HidingMode::GAMES || $replaces) {
             $loads[$system] = $time;
         } elseif ($remaining > 0) {
             $loads[$system] = $time;
@@ -147,15 +158,20 @@ final readonly class HidingState
         );
     }
 
+    /** Load time of the last load known of the system. */
+    public function lastLoad(string $system): ?int {
+        return $this->loads[$system] ?? $this->onConsole[$system] ?? null;
+    }
+
     /**
      * The state at the moment it is switched on.
      *
-     * @param self|null         $before The switch as it was set before, unless the staff uncovered the results
-     * @param array<string,int> $loads  System => load time of the game on its console now
+     * @param self|null         $before    The switch as it was set before, unless the staff uncovered the results
+     * @param array<string,int> $onConsole System => load time of the game on its console now
      */
-    public function after(?self $before, array $loads): self {
+    public function after(?self $before, array $onConsole): self {
         // A setting more than a day over covers no game a gate could still show.
-        return $this->with(loads: $loads, before: $before?->withoutOlderThan($this->since - 86_400));
+        return $this->with(onConsole: $onConsole, before: $before?->withoutOlderThan($this->since - 86_400));
     }
 
     /**

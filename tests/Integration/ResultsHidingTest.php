@@ -276,6 +276,26 @@ final class ResultsHidingTest extends TestCase
     }
 
     #[Test]
+    public function a_console_left_with_a_game_of_an_earlier_day_counts_its_next_load(): void {
+        $game = clone $this->world()->game('tma');
+        $game->players->getAll();
+        $game->teams->getAll();
+        $game->id = null;
+        $game->start = null;
+        $game->end = null;
+        $game->setMetaValue('loadTime', time() - (2 * 86_400));
+        Info::set('evo6-game-loaded', $game);
+        try {
+            $this->hiding()->hide(HidingMode::GAMES, 2);
+            $this->hiding()->gameLoaded(SystemType::EVO6, ['loadTime' => time() + 1]);
+
+            self::assertSame(1, $this->hiding()->status()->remaining);
+        } finally {
+            Info::set('evo6-game-loaded', null);
+        }
+    }
+
+    #[Test]
     public function the_strip_stays_while_a_gate_with_a_longer_results_time_still_hides(): void {
         $game = clone $this->world()->game('tma');
         $game->players->getAll();

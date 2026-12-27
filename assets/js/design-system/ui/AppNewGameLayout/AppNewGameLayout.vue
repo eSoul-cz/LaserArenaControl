@@ -7,7 +7,7 @@ import './AppNewGameLayout.css';
  * of reading; a slot without content takes no place.
  */
 const AREAS = [
-    'hideResults',
+    'hiding',
     'system',
     'controls',
     'games',

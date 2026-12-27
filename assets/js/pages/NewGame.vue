@@ -42,6 +42,7 @@ import { usePackSigns } from '@/new-game/usePackSigns';
 import { usePlayerSearch } from '@/new-game/usePlayerSearch';
 import { usePreparedGames } from '@/new-game/usePreparedGames';
 import { useResultBoard } from '@/new-game/useResultBoard';
+import { useResultsHiding } from '@/new-game/useResultsHiding';
 import { useVestStatus } from '@/new-game/useVestStatus';
 import type { ShellProps } from '@/payload/types';
 import { Head, usePage } from '@inertiajs/vue3';
@@ -113,8 +114,9 @@ async function run(name: 'load' | 'start' | 'stop', task: () => Promise<unknown>
         command.value = undefined;
     }
 }
-const load = () => run('load', () => loader.load());
-const start = () => run('start', () => loader.start());
+// A load can use up or end the hiding of results; without the hub only this page asks.
+const load = () => run('load', () => loader.load()).then(hiding.refresh);
+const start = () => run('start', () => loader.start()).then(hiding.refresh);
 const stop = () => run('stop', async () => control?.stop());
 
 const downloadCommand = shallowRef<'retry' | 'cancel' | null>(null);
@@ -169,6 +171,8 @@ async function loadPrepared(id: number): Promise<void> {
     if (!game) return;
     drawer.value = null;
     lastGame.value = '';
+    // Prepared before the gate had its switch, a game may still ask to be hidden.
+    if (game.hideResults) void hiding.hideNextGame();
     await bring(game, 'stars');
 }
 
@@ -236,6 +240,7 @@ function clearAll(): void {
 }
 
 const board = useResultBoard();
+const hiding = useResultsHiding(shell.eventsUrl);
 const detail = useGroupDetail(() => props.priceGroups, board.print, shell.eventsUrl);
 
 const vestStatus = useVestStatus(() => props.vests);
@@ -353,6 +358,11 @@ function busyState(kind: BusyKind) {
             @gate-event="board.gateEvent"
             @start-gates="board.startGates"
             @stop-gates="board.stopGates"
+            :hiding="hiding.status.value"
+            :hiding-busy="hiding.busy.value"
+            @hide-results="hiding.hide"
+            @show-results="hiding.show"
+            @announce-results="hiding.announce"
             @overview="overview = true"
             @search="searchFor"
             @query="search.suggest"

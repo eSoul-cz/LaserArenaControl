@@ -119,7 +119,6 @@ function page(catalog: FormCatalog): string {
     const options = (list: readonly { id: number; name: string }[]) =>
         list.map((item) => `<option value="${item.id}">${item.name}</option>`).join('');
     return `<form id="new-game-content">
-        <input type="checkbox" id="hide-results" name="hideResults" value="1">
         ${
             catalog.groups
                 ? `<input type="hidden" name="groupName" id="new-group-name" value="">
@@ -236,7 +235,7 @@ export function openToday(catalog: FormCatalog) {
             check(element<HTMLInputElement>(`input[name="variation[${variationId}]"][value="${suffix}"]`));
         },
         music: (value: string) => select('#music-select', value),
-        toggle(selector: '#music-mode-grouped' | '#playlists' | '#hide-results') {
+        toggle(selector: '#music-mode-grouped' | '#playlists') {
             const input = element<HTMLInputElement>(selector);
             input.checked = !input.checked;
             change(input);

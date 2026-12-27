@@ -67,7 +67,6 @@ export interface GameForm {
     teams: ComputedRef<FormTeam[]>;
 
     hiddenTeams: WritableComputedRef<boolean>;
-    hideResults: WritableComputedRef<boolean>;
     maxSkill: WritableComputedRef<MaxSkill>;
     group: WritableComputedRef<GroupChoice>;
     /** The name of the new group a game brought (`group` is `new-custom`). */
@@ -134,7 +133,6 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         teamNames: {} as Record<number, string>,
         modeId: firstMode.id,
         hiddenTeams: false,
-        hideResults: false,
         maxSkill: 3 as MaxSkill,
         group: null as GroupChoice,
         customGroupName: '',
@@ -319,7 +317,6 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
     function clearAll(): void {
         for (const vest of order.value) Object.assign(players[vest]!, blankPlayer());
         for (const team of offer().teams) state.teamNames[team.key] = team.defaultName;
-        state.hideResults = false;
         state.group = null;
         state.customGroupName = '';
         state.tableId = null;
@@ -402,7 +399,6 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         if (data.hiddenTeams && mode.value.script === 'barvicky') state.hiddenTeams = true;
         importPlayers(data, skills);
         if (data.music?.id) music.choose(data.music.id);
-        state.hideResults = data.hideResults ?? false;
         if (data.playlist) music.choosePlaylist(data.playlist);
         if (offer().groups) importGroup(data.group);
         const seat = offer().tables?.find((item) => item.id === data.table?.id);
@@ -451,7 +447,6 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
                                   ? (groupOptions.value.find((group) => group.id === choice)?.name ?? '')
                                   : state.customGroupName,
                       },
-            hideResults: state.hideResults,
             hiddenTeams: mode.value.script === 'barvicky' && state.hiddenTeams,
         };
     }
@@ -531,13 +526,6 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             get: () => state.hiddenTeams,
             set: (value: boolean) => {
                 state.hiddenTeams = value;
-                changed();
-            },
-        }),
-        hideResults: computed({
-            get: () => state.hideResults,
-            set: (value: boolean) => {
-                state.hideResults = value;
                 changed();
             },
         }),

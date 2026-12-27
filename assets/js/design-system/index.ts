@@ -37,7 +37,6 @@ export { default as AppGroups } from './ui/AppGroups/AppGroups.vue';
 export { default as AppGroupSelect } from './ui/AppGroupSelect/AppGroupSelect.vue';
 export { default as AppHelpButton } from './ui/AppHelpButton/AppHelpButton.vue';
 export { default as AppHiddenTeams } from './ui/AppHiddenTeams/AppHiddenTeams.vue';
-export { default as AppHideResults } from './ui/AppHideResults/AppHideResults.vue';
 export { default as AppLanguageMenu } from './ui/AppLanguageMenu/AppLanguageMenu.vue';
 export { default as AppLastGames } from './ui/AppLastGames/AppLastGames.vue';
 export { default as AppLivePanel } from './ui/AppLivePanel/AppLivePanel.vue';
@@ -63,6 +62,8 @@ export { default as AppRandomTeams } from './ui/AppRandomTeams/AppRandomTeams.vu
 export { default as AppRepairDialog } from './ui/AppRepairDialog/AppRepairDialog.vue';
 export { default as AppRepairForm } from './ui/AppRepairForm/AppRepairForm.vue';
 export type { Repair } from './ui/AppRepairForm/types';
+export { default as AppResultsHiding } from './ui/AppResultsHiding/AppResultsHiding.vue';
+export type { HidingMode, HidingStatus } from './ui/AppResultsHiding/types';
 export { default as AppSelect } from './ui/AppSelect/AppSelect.vue';
 export { default as AppSystemSelect } from './ui/AppSystemSelect/AppSystemSelect.vue';
 export { default as AppTableSelect } from './ui/AppTableSelect/AppTableSelect.vue';

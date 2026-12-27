@@ -15,7 +15,6 @@ export interface FormSnapshot {
     teamCounts: Readonly<Record<number, number>>;
     /** The chosen group; null without one, and without the feature. */
     group: { choice: Exclude<GroupChoice, null>; name: string } | null;
-    hideResults: boolean;
     hiddenTeams: boolean;
 }
 
@@ -36,7 +35,6 @@ export function buildExport(
         music: { id: extra.musicId },
         players: {},
         teams: {},
-        hideResults: form.hideResults,
     };
     for (const vest of form.order) {
         const player = form.players[vest]!;
@@ -108,7 +106,6 @@ export function buildLoadBody(
     if (extra.usePlaylist) body['use-playlist'] = '1';
     if (extra.playlistId !== null) body.playlist = String(extra.playlistId);
     if (extra.music !== '') body.music = extra.music;
-    if (form.hideResults) body.hideResults = '1';
     if (extra.groupSelect !== undefined) {
         body.groupSelect = extra.groupSelect === null ? '' : String(extra.groupSelect);
         // Without a group the old page sent the option's text, "No group", as the name.

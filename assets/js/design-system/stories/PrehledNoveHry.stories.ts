@@ -58,7 +58,7 @@ const parts: [string, Row[]][] = [
     [
         'Horní řada a pravý sloupec',
         [
-            ['AppHideResults', 'skrýt výsledky', 'lac-nová-hra-apphideresults--stavy', true],
+            ['AppResultsHiding', 'skrýt výsledky', 'lac-nová-hra-appresultshiding--stavy', true],
             ['AppSystemSelect', 'systém', 'lac-nová-hra-appsystemselect--stavy', true],
             ['AppGameControls', 'nahrát, spustit, ukončit, připravit', 'lac-hra-appgamecontrols--stavy', true],
             ['AppLastGames', 'poslední hry', 'lac-nová-hra-applastgames--stavy', true],

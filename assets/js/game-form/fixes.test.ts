@@ -119,7 +119,7 @@ describe('validation', () => {
         const random = useRandomTeams(form);
         random.shuffle();
         expect(form.problems.value.rows).toBe('no-players');
-        form.hideResults.value = true;
+        form.setTeamName(0, 'Reds');
         expect(form.problems.value.rows).toBeNull();
     });
 });
@@ -311,7 +311,6 @@ describe('games put into the form', () => {
         expect(before).toEqual([1, 3]);
         expect(now).toEqual([2, 3]);
         expect(form.players[1]!.birthday).toBe(true);
-        expect(form.hideResults.value).toBe(true);
         expect(form.tableId.value).toBe(2);
     });
 

@@ -88,7 +88,7 @@ test('Packs › a sign on its vest, "Charged" sends it, the notice hides until a
     await page.getByRole('button', { name: 'Nabitá' }).click();
     await expect.poll(() => sent.map((request) => request.url)).toEqual(['/settings/packs/103/charged']);
 
-    await page.getByRole('button', { name: 'Skrýt' }).click();
+    await page.getByRole('button', { name: 'Skrýt', exact: true }).click();
     await expect(page.locator('.app-pack-notice')).toBeHidden();
     await page.reload();
     await expect(name(page, 1)).toBeVisible();

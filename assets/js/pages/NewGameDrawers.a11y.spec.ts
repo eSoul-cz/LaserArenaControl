@@ -45,14 +45,17 @@ test('Prepared › the list is read when the drawer opens, and a card fills the 
     await drawer.getByRole('button', { name: 'Nahrát', exact: true }).click();
     await expect(drawer).toBeHidden();
     await expect(name(page, 3)).toHaveValue('Carol');
-    await expect(page.getByRole('switch', { name: 'Skrýt výsledky na výsledkové tabuli' })).toBeChecked();
+    // Prepared before the gate had its switch, the game asked to be hidden: the switch is set for the next game.
+    await expect.poll(() => sent.map((request) => [request.url, request.body])).toEqual([['/api/results-hiding', { mode: 'games', value: 1 }]]);
+    await expect(page.getByText('Výsledky na tabuli jsou skryté', { exact: true })).toBeVisible();
+    sent.length = 0;
     await expect(page.getByRole('combobox', { name: 'Stůl' })).toHaveValue('2');
 
     await page.getByRole('button', { name: 'Připravit hru' }).click();
     await expect.poll(() => sent.map((request) => request.url)).toEqual(['/prepared']);
-    const body = sent[0]!.body as { system: number; players: Record<string, unknown>; hideResults: boolean; table: unknown };
+    const body = sent[0]!.body as { system: number; players: Record<string, unknown>; table: unknown };
     expect(body.system).toBe(2);
-    expect(body.hideResults).toBe(true);
+    expect(body).not.toHaveProperty('hideResults');
     expect(body.table).toEqual({ id: 2, name: '2' });
     expect(body.players['3']).toMatchObject({ name: 'Carol', vip: true, birthday: true, skill: 3, teamNum: 2 });
 });

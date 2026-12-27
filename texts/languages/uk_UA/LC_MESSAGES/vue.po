@@ -13,6 +13,30 @@ msgstr[1] "Знайдено %{count} гравців"
 msgstr[2] "Знайдено %{count} гравців"
 
 #: texts/catalog/setup.neon
+msgctxt "setup.hiding.games"
+msgid "Na následující %{count} hru"
+msgid_plural "Na následujících %{count} her"
+msgstr[0] "Для наступної %{count} гри"
+msgstr[1] "Для наступних %{count} ігор"
+msgstr[2] "Для наступних %{count} ігор"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.minutes"
+msgid "Na %{count} minutu"
+msgid_plural "Na %{count} minut"
+msgstr[0] "На %{count} хвилину"
+msgstr[1] "На %{count} хвилини"
+msgstr[2] "На %{count} хвилин"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.remaining"
+msgid "Ještě pro %{count} další hru, nejdéle do %{time}."
+msgid_plural "Ještě pro %{count} dalších her, nejdéle do %{time}."
+msgstr[0] "Ще для %{count} гри, найдовше до %{time}."
+msgstr[1] "Ще для %{count} ігор, найдовше до %{time}."
+msgstr[2] "Ще для %{count} ігор, найдовше до %{time}."
+
+#: texts/catalog/setup.neon
 msgctxt "setup.players"
 msgid "%{count} hráč"
 msgid_plural "%{count} hráčů"
@@ -1119,9 +1143,94 @@ msgid "Skryté náhodné týmy"
 msgstr "Приховані випадкові команди"
 
 #: texts/catalog/setup.neon
-msgctxt "setup.hideResults"
-msgid "Skrýt výsledky na výsledkové tabuli"
+msgctxt "setup.hiding.announce"
+msgid "Vyhlásit výsledky"
+msgstr "Оголосити результати"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.button"
+msgid "Skrýt výsledky"
+msgstr "Приховати результати"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.change"
+msgid "Změnit"
+msgstr "Змінити"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.dialogTitle"
+msgid "Skrýt výsledky na tabuli"
 msgstr "Приховати результати на табло"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.gamesLabel"
+msgid "Počet her"
+msgstr "Кількість ігор"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lastGame"
+msgid "Pro naposledy nahranou hru, do nahrání další. Nejdéle do %{time}."
+msgstr "Для останньої завантаженої гри, доки не завантажиться наступна. Найдовше до %{time}."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lingering"
+msgid "Skrývání už skončilo, další nahraná hra se ukáže normálně."
+msgstr "Приховування закінчилося, наступна завантажена гра покаже результати як зазвичай."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lingeringTitle"
+msgid "Výsledky poslední hry zůstávají skryté"
+msgstr "Результати останньої гри залишаються прихованими"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.minutesLabel"
+msgid "Počet minut"
+msgstr "Кількість хвилин"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.next"
+msgid "Na následující hru"
+msgstr "Для наступної гри"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.note"
+msgid "Skrývání skončí nejpozději v 5:00."
+msgstr "Приховування закінчиться щонайпізніше о 5:00."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.nothingToAnnounce"
+msgid "Zatím není dohraná žádná hra, není co vyhlásit."
+msgstr "Ще не зіграно жодної гри, нема чого оголошувати."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.onTitle"
+msgid "Výsledky na tabuli jsou skryté"
+msgstr "Результати на табло приховані"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.open"
+msgid "Dokud to nevypnu"
+msgstr "Поки не вимкну"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.show"
+msgid "Zobrazit"
+msgstr "Показати"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.shown"
+msgid "Výsledky se na tabuli zase ukazují."
+msgstr "Табло знову показує результати."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.untilOff"
+msgid "Dokud je nezobrazíte, nejdéle do %{time}."
+msgstr "Поки ви їх не покажете, найдовше до %{time}."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.untilTime"
+msgid "Do %{time}."
+msgstr "До %{time}."
 
 #: texts/catalog/setup.neon
 msgctxt "setup.lastGames.choose"

@@ -13,7 +13,6 @@ import AppGroups from '../ui/AppGroups/AppGroups.vue';
 import AppGroupSelect from '../ui/AppGroupSelect/AppGroupSelect.vue';
 import AppHelpButton from '../ui/AppHelpButton/AppHelpButton.vue';
 import AppHelpDrawer from '../ui/AppHelpDrawer/AppHelpDrawer.vue';
-import AppHideResults from '../ui/AppHideResults/AppHideResults.vue';
 import AppLastGames from '../ui/AppLastGames/AppLastGames.vue';
 import AppLivePanel from '../ui/AppLivePanel/AppLivePanel.vue';
 import AppMaxSkill from '../ui/AppMaxSkill/AppMaxSkill.vue';
@@ -26,6 +25,7 @@ import AppPackNotice from '../ui/AppPackNotice/AppPackNotice.vue';
 import AppPreparedGames from '../ui/AppPreparedGames/AppPreparedGames.vue';
 import AppPrintControls from '../ui/AppPrintControls/AppPrintControls.vue';
 import AppRandomTeams from '../ui/AppRandomTeams/AppRandomTeams.vue';
+import AppResultsHiding from '../ui/AppResultsHiding/AppResultsHiding.vue';
 import AppSystemSelect from '../ui/AppSystemSelect/AppSystemSelect.vue';
 import AppTablePlan from '../ui/AppTablePlan/AppTablePlan.vue';
 import AppTableSelect from '../ui/AppTableSelect/AppTableSelect.vue';
@@ -87,7 +87,6 @@ export const NewGamePage = defineComponent({
                 return count ? [{ ...team, count, name: teamName.value[team.key]! }] : [];
             }),
         );
-        const hide = ref(false);
         const table = ref<number | null>(null);
         const group = ref<GroupChoice>(null);
         const max = ref<3 | 6>(3);
@@ -103,7 +102,7 @@ export const NewGamePage = defineComponent({
 
         const form = () =>
             h(AppNewGameLayout, null, {
-                hideResults: () => h(AppHideResults, { modelValue: hide.value, 'onUpdate:modelValue': (v: boolean) => (hide.value = v) }),
+                hiding: () => h(AppResultsHiding, { status: { hidden: false, lingering: false, mode: null, until: null, remaining: 0 } }),
                 system: () =>
                     h(AppSystemSelect, {
                         systems: [

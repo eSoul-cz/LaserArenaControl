@@ -13,6 +13,30 @@ msgstr[1] "%{count} joueurs trouvés"
 msgstr[2] "%{count} joueurs trouvés"
 
 #: texts/catalog/setup.neon
+msgctxt "setup.hiding.games"
+msgid "Na následující %{count} hru"
+msgid_plural "Na následujících %{count} her"
+msgstr[0] "Pour la prochaine %{count} partie"
+msgstr[1] "Pour les %{count} prochaines parties"
+msgstr[2] "Pour les %{count} prochaines parties"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.minutes"
+msgid "Na %{count} minutu"
+msgid_plural "Na %{count} minut"
+msgstr[0] "Pendant %{count} minute"
+msgstr[1] "Pendant %{count} minutes"
+msgstr[2] "Pendant %{count} minutes"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.remaining"
+msgid "Ještě pro %{count} další hru, nejdéle do %{time}."
+msgid_plural "Ještě pro %{count} dalších her, nejdéle do %{time}."
+msgstr[0] "Encore pour %{count} partie, au plus tard jusqu'à %{time}."
+msgstr[1] "Encore pour %{count} parties, au plus tard jusqu'à %{time}."
+msgstr[2] "Encore pour %{count} parties, au plus tard jusqu'à %{time}."
+
+#: texts/catalog/setup.neon
 msgctxt "setup.players"
 msgid "%{count} hráč"
 msgid_plural "%{count} hráčů"
@@ -1119,9 +1143,94 @@ msgid "Skryté náhodné týmy"
 msgstr "Équipes aléatoires cachées"
 
 #: texts/catalog/setup.neon
-msgctxt "setup.hideResults"
-msgid "Skrýt výsledky na výsledkové tabuli"
-msgstr "Cacher les résultats sur le tableau d'affichage"
+msgctxt "setup.hiding.announce"
+msgid "Vyhlásit výsledky"
+msgstr "Annoncer les résultats"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.button"
+msgid "Skrýt výsledky"
+msgstr "Masquer les résultats"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.change"
+msgid "Změnit"
+msgstr "Modifier"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.dialogTitle"
+msgid "Skrýt výsledky na tabuli"
+msgstr "Masquer les résultats sur le tableau"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.gamesLabel"
+msgid "Počet her"
+msgstr "Nombre de parties"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lastGame"
+msgid "Pro naposledy nahranou hru, do nahrání další. Nejdéle do %{time}."
+msgstr "Pour la dernière partie chargée, jusqu'au chargement de la suivante. Au plus tard jusqu'à %{time}."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lingering"
+msgid "Skrývání už skončilo, další nahraná hra se ukáže normálně."
+msgstr "Le masquage est terminé, la prochaine partie chargée s'affichera normalement."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lingeringTitle"
+msgid "Výsledky poslední hry zůstávají skryté"
+msgstr "Les résultats de la dernière partie restent masqués"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.minutesLabel"
+msgid "Počet minut"
+msgstr "Nombre de minutes"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.next"
+msgid "Na následující hru"
+msgstr "Pour la prochaine partie"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.note"
+msgid "Skrývání skončí nejpozději v 5:00."
+msgstr "Le masquage s'arrête au plus tard à 5:00."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.nothingToAnnounce"
+msgid "Zatím není dohraná žádná hra, není co vyhlásit."
+msgstr "Aucune partie n'est encore terminée, il n'y a rien à annoncer."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.onTitle"
+msgid "Výsledky na tabuli jsou skryté"
+msgstr "Les résultats sont masqués sur le tableau"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.open"
+msgid "Dokud to nevypnu"
+msgstr "Jusqu'à ce que je l'arrête"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.show"
+msgid "Zobrazit"
+msgstr "Afficher"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.shown"
+msgid "Výsledky se na tabuli zase ukazují."
+msgstr "Le tableau affiche de nouveau les résultats."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.untilOff"
+msgid "Dokud je nezobrazíte, nejdéle do %{time}."
+msgstr "Jusqu'à ce que vous les affichiez, au plus tard jusqu'à %{time}."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.untilTime"
+msgid "Do %{time}."
+msgstr "Jusqu'à %{time}."
 
 #: texts/catalog/setup.neon
 msgctxt "setup.lastGames.choose"

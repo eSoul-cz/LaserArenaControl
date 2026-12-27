@@ -1,0 +1,375 @@
+// The screens shown instead of hidden results (templates/gate/screens/results/hidden.latte). Sizes of the new parts are
+// in vmin: they are read from across the arena on a 1080p or 4K screen, upright or lying.
+
+// The gate's picture is drawn for 1920 × 1080; this one grows with a bigger screen too.
+html:has(#gate .content.results-hidden) {
+	font-size: min(.8333vw, 1.4815vh);
+}
+
+#gate main .content.results-hidden {
+	.hidden-message {
+		align-items: center;
+		display: flex;
+		flex-direction: column;
+		gap: 1vmin;
+		line-height: 1.15;
+		text-align: center;
+
+		i {
+			font-size: 9vmin;
+		}
+	}
+
+	.hidden-message-title {
+		font-size: 7.5vmin;
+		font-weight: 800;
+		margin: 0;
+		text-wrap: balance;
+	}
+
+	.hidden-message-text {
+		font-size: 5vmin;
+		font-weight: 600;
+		margin: 0;
+		text-wrap: balance;
+	}
+
+	// The box of the hidden end of the live game, over the results and under the podium or the document.
+	.hidden-overlay .hidden-message,
+	.hidden-stage .hidden-message {
+		background-color: rgba(255, 255, 255, .94);
+		border-radius: 2vmin;
+		box-shadow: 0 1vmin 7vmin rgba(0, 0, 0, .45);
+		color: var(--bs-dark, #212529);
+		max-width: 90vw;
+		padding: 3vmin 6vmin;
+	}
+
+	// (a) The message comes over the results, which blur under it while their numbers keep changing.
+	.hidden-overlay {
+		display: grid;
+		inset: 0;
+		opacity: 0;
+		place-items: center;
+		position: absolute;
+		visibility: hidden;
+		z-index: 5;
+
+		.hidden-message {
+			transform: scale(.6);
+		}
+	}
+
+	&.revealed {
+		.hidden-overlay {
+			opacity: 1;
+			transition: opacity .8s ease;
+			visibility: visible;
+
+			.hidden-message {
+				transform: none;
+				transition: transform .8s cubic-bezier(.2, 1.4, .4, 1);
+			}
+		}
+
+		.players, .teams, .info {
+			filter: blur(var(--live-blur, 1.1em));
+			transition: filter 1s ease;
+			// A layer of its own: blurred in raster tiles, faint steps show where they meet.
+			will-change: filter;
+		}
+	}
+
+	// (b) The message stands where the small one does, in a wider column.
+	&.hidden-message {
+		grid-template-areas: 'logo logo . players players players players players players teams'
+				'info info info players players players players players players teams'
+				'info info info players players players players players players teams'
+				'info info info players players players players players players teams';
+
+		&.no-teams {
+			grid-template-areas: 'logo logo . players players players players players players players'
+					'info info info players players players players players players players'
+					'info info info players players players players players players players'
+					'info info info players players players players players players players';
+		}
+
+		.info .hidden-message {
+			color: var(--white-forced);
+			text-shadow: 0 0 1vmin rgba(0, 0, 0, .8);
+		}
+
+		.info .hidden-message-title {
+			font-size: 7vmin;
+		}
+	}
+
+	// (c) takes the whole screen.
+	.hidden-stage {
+		align-items: center;
+		display: flex;
+		flex-direction: column;
+		gap: 4vmin;
+		inset: 0;
+		justify-content: center;
+		position: absolute;
+	}
+
+	.hidden-podium {
+		align-items: flex-end;
+		display: flex;
+		gap: 1.5vmin;
+	}
+
+	.hidden-step {
+		align-items: center;
+		display: flex;
+		flex-direction: column;
+		width: 22vmin;
+	}
+
+	.hidden-figure {
+		background-color: rgba(255, 255, 255, .94);
+		border-radius: 50%;
+		color: var(--bs-dark, #212529);
+		display: grid;
+		font-size: 9vmin;
+		font-weight: 900;
+		height: 13vmin;
+		margin-bottom: 1.5vmin;
+		place-items: center;
+		width: 13vmin;
+	}
+
+	.hidden-block {
+		border-radius: 1.5vmin 1.5vmin 0 0;
+		box-shadow: 0 1vmin 4vmin rgba(0, 0, 0, .4);
+		color: #212529;
+		display: grid;
+		font-size: 7vmin;
+		font-weight: 900;
+		place-items: center;
+		width: 100%;
+	}
+
+	.hidden-step-1 .hidden-block {
+		background: linear-gradient(#ffe27a, #d4a017);
+		height: 24vmin;
+	}
+
+	.hidden-step-2 .hidden-block {
+		background: linear-gradient(#eef1f4, #9aa4ae);
+		height: 17vmin;
+	}
+
+	.hidden-step-3 .hidden-block {
+		background: linear-gradient(#e8a86b, #a5612a);
+		height: 12vmin;
+	}
+
+	// The animated results hold the real numbers until the script replaces them.
+	&.hidden-reveal:not(.animated), &.hidden-message:not(.animated) {
+		.score .value, .lives .value, .ammo .value, svg.accuracy, .crown {
+			visibility: hidden;
+		}
+	}
+
+	// (d) The results screen itself: it opens as the results do and is blacked out (resultsHidden.ts).
+	&.hidden-classified {
+		.marked, .marker-host {
+			position: relative;
+		}
+
+		.marker {
+			animation: hidden-draw 180ms cubic-bezier(.3, .7, .4, 1) both;
+			background-color: #111;
+			border-radius: .25em;
+			position: absolute;
+			transform-origin: left center;
+			z-index: 2;
+		}
+
+		// Where the QR code of the game stands.
+		.qr-box {
+			background-color: #111;
+			display: block;
+			height: 14rem;
+			margin-bottom: 1rem;
+			width: 14rem;
+		}
+
+		.info {
+			align-self: center;
+			background-color: rgba(255, 255, 255, .9);
+			border-radius: 10px;
+			color: var(--bs-dark, #212529);
+			justify-self: center;
+			padding: 1.5rem;
+		}
+
+		.player, .info, &:not(.results) .team > .name, .team-header {
+			box-shadow: 0 0 0 1px rgba(0, 0, 0, .3);
+		}
+
+		// Teams' bars are of one height from the start; once drawn over, they turn into the rows' light cards.
+		&.results > .teams > .team {
+			box-shadow: 0 0 0 1px rgba(0, 0, 0, .3);
+			flex: 1;
+			height: auto;
+			isolation: isolate;
+			position: relative;
+		}
+
+		&.results > .teams > .team, &:not(.results) .team > .name, .team-header {
+			position: relative;
+
+			&::before {
+				background-color: #e9e9eb;
+				border-radius: inherit;
+				content: '';
+				inset: 0;
+				opacity: 0;
+				position: absolute;
+				transition: opacity .2s ease var(--at, 0ms);
+				z-index: -1;
+			}
+		}
+
+		&:not(.results) .team > .name, .team-header {
+			isolation: isolate;
+		}
+
+		&.drawn {
+			.teams > .team::before, .team > .name::before, .team-header::before {
+				opacity: 1;
+			}
+		}
+
+		.hidden-stamp {
+			opacity: 0;
+		}
+
+		&.stamped {
+			.hidden-stamp {
+				animation: hidden-smash 420ms cubic-bezier(.3, 0, .2, 1) both;
+				opacity: 1;
+			}
+
+			.players, .teams, .info {
+				animation: hidden-shake 260ms linear 230ms;
+			}
+		}
+
+		// Reduced motion, or a reload of the page: the blacked-out screen at once.
+		&.instant {
+			.marker, .hidden-stamp, .players, .teams, .info, .player, .team {
+				animation: none;
+				transition: none;
+			}
+
+			.teams > .team::before, .team > .name::before, .team-header::before {
+				transition: none;
+			}
+		}
+	}
+
+	.hidden-stamp {
+		border: 1vmin double #c1121f;
+		border-radius: 1.5vmin;
+		color: #c1121f;
+		font-size: 11vmin;
+		font-weight: 900;
+		left: 50%;
+		line-height: 1.1;
+		margin: 0;
+		padding: .5vmin 3vmin;
+		position: absolute;
+		top: 50%;
+		text-align: center;
+		text-transform: uppercase;
+		transform: translate(-50%, -50%) rotate(-9deg);
+		// Ink over the black bars stays readable.
+		background-color: rgba(243, 237, 220, .95);
+		z-index: 6;
+		width: max-content;
+		max-width: 100%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#gate main .content.results-hidden {
+		.player, .team, .info, .hidden-overlay, .hidden-overlay .hidden-message, .players, .teams {
+			animation: none !important;
+			transition: none !important;
+		}
+
+		&.in .team {
+			translate: none;
+		}
+	}
+}
+
+// Upright, the columns are narrow while vmin stays the screen's width.
+@media (orientation: portrait) {
+	#gate main .content.results-hidden {
+		&.hidden-message {
+			.info .hidden-message-title {
+				font-size: 4.2vmin;
+			}
+
+			.info .hidden-message-text {
+				font-size: 3.2vmin;
+			}
+		}
+
+		.hidden-stamp {
+			font-size: 9vmin;
+			white-space: nowrap;
+		}
+
+		// The boards of the team modes stand in the upper part of an upright screen: the stamp goes to them.
+		&.hidden-classified:not(.results) .hidden-stamp {
+			top: 33%;
+		}
+	}
+}
+
+@keyframes hidden-draw {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+@keyframes hidden-smash {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, -50%) rotate(-20deg) scale(3.5);
+	}
+
+	60% {
+		opacity: 1;
+		transform: translate(-50%, -50%) rotate(-9deg) scale(.92);
+	}
+
+	100% {
+		transform: translate(-50%, -50%) rotate(-9deg) scale(1);
+	}
+}
+
+@keyframes hidden-shake {
+	20% {
+		translate: -.5rem .25rem;
+	}
+
+	40% {
+		translate: .4rem -.3rem;
+	}
+
+	60% {
+		translate: -.25rem -.15rem;
+	}
+
+	80% {
+		translate: .15rem .1rem;
+	}
+}

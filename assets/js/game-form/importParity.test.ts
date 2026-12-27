@@ -176,8 +176,6 @@ describe('import()', () => {
         form.setTeam(6, 3);
         today.teamName(3, 'Old team');
         form.setTeamName(3, 'Old team');
-        today.toggle('#hide-results');
-        form.hideResults.value = true;
         today.table('2');
         form.tableId.value = 2;
         today.game.import(prepared());

@@ -52,8 +52,6 @@ function arrange(today: TodayPage, form: GameForm) {
     form.update(3, { birthday: true });
     today.teamName(0, 'Reds');
     form.setTeamName(0, 'Reds');
-    today.toggle('#hide-results');
-    form.hideResults.value = true;
     today.variation(1, '-BM');
     form.setVariation(1, '-BM');
     today.variation(3, '-L9');

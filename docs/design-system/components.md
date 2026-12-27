@@ -47,7 +47,7 @@ A component's code is one folder, `ui/<Name>/`: `<Name>.vue` and/or `<Name>.astr
 | PackPopover                                  | `AppPackReasons`                                      | `sign`, `overviewUrl`                                                        | own      |
 | PlayerNameInput                              | `AppPlayerName`                                       | `suggestions`, `registered`                                                  | own      |
 | VestList (drag swaps two players)            | `AppVestList`                                         | `players`, `links`, `problems`, `warningPlace`                               | own      |
-| HideResultsSwitch                            | `AppHideResults`                                      | model                                                                        | own      |
+| HideResultsSwitch                            | `AppResultsHiding` (button, `AppModal`, `AppNotice`)  | `status`, `busy`                                                             | own      |
 | SystemSelect, TableSelect, GroupSelect       | `AppSystemSelect`, `AppTableSelect`, `AppGroupSelect` | options, model                                                               | own      |
 | LastGamesSelect                              | `AppLastGames`                                        | `games`                                                                      | own      |
 | PrintButtons, GateActionsMenu                | `AppPrintControls`                                    | `actions`                                                                    | own      |

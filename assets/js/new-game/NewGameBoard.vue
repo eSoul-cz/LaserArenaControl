@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { langText } from '@/copy';
-import type { ConsoleStatus, LastGame, PackSign, PlayerRecord, TableOption, TeamKey, Vest } from '@/design-system';
+import type { ConsoleStatus, HidingMode, HidingStatus, LastGame, PackSign, PlayerRecord, TableOption, TeamKey, Vest } from '@/design-system';
 import {
     AppClearAll,
     AppCollapse,
@@ -8,7 +8,6 @@ import {
     AppGatesButtons,
     AppGroupSelect,
     AppHiddenTeams,
-    AppHideResults,
     AppLastGames,
     AppMaxSkill,
     AppModeSelect,
@@ -16,6 +15,7 @@ import {
     AppNewGameLayout,
     AppPrintControls,
     AppRandomTeams,
+    AppResultsHiding,
     AppSystemSelect,
     AppTableSelect,
     AppTeamNames,
@@ -47,6 +47,9 @@ const props = defineProps<{
     command?: 'load' | 'start' | 'stop';
     lastGames: LastGame[];
     lastGame: string;
+    /** The gate's switch to hide results; null until LAC answered. */
+    hiding: HidingStatus | null;
+    hidingBusy?: boolean;
 }>();
 const variationsOpen = defineModel<boolean>('variationsOpen', { required: true });
 const emit = defineEmits<{
@@ -68,6 +71,9 @@ const emit = defineEmits<{
     vestStatus: [vest: number, value: { status: Vest['status']; info: string }];
     charged: [vest: number];
     chooseTable: [id: number | null];
+    hideResults: [mode: HidingMode, value: number];
+    showResults: [];
+    announceResults: [];
 }>();
 
 // A form and a random split live as long as the page: the template reads their refs.
@@ -78,8 +84,14 @@ const system = useSystemChoice(props.page.system);
 
 <template>
     <AppNewGameLayout>
-        <template #hideResults>
-            <AppHideResults v-model="form.hideResults.value" />
+        <template #hiding>
+            <AppResultsHiding
+                :status="hiding"
+                :busy="hidingBusy"
+                @hide="(mode, value) => emit('hideResults', mode, value)"
+                @show="emit('showResults')"
+                @announce="emit('announceResults')"
+            />
         </template>
         <template v-if="page.systems.length > 1" #system>
             <AppSystemSelect v-model="system" :systems="page.systems" />

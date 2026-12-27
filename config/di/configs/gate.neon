@@ -2,6 +2,7 @@ services:
 	# Gate
 	gate: App\Gate\Gate
 	gate.games: App\Gate\GateGames
+	gate.hiding: App\Gate\Hiding\ResultsHiding
 	gate.players: App\Gate\Widgets\StandingPlayers
 	gate.screens.vests: App\Gate\Screens\VestsScreen
 	gate.screens.timer: App\Gate\Screens\TimerScreen

@@ -110,6 +110,7 @@ export interface GameImport {
     teams?: Record<string, { name: string; color?: number | null }> | { name: string; color?: number | null }[];
     music?: { id?: number | null } | null;
     playlist?: number | null;
+    /** Only of a game prepared before the gate had its switch: it asks for hidden results. */
     hideResults?: boolean | null;
     hiddenTeams?: boolean | null;
     group?: { id?: number | null; name: string; active?: boolean } | null;
@@ -123,7 +124,6 @@ export interface GameExport {
     music: { id: number | null };
     players: Record<number, ExportedPlayer>;
     teams: Record<number, { name: string; color: TeamKey; playerCount: number }>;
-    hideResults: boolean;
     /** "Hidden random teams" of the mode "Barvičky", when it is on. */
     hiddenTeams?: true;
     playlist?: number;
@@ -159,7 +159,6 @@ export type LoadBody = {
     'use-playlist'?: '1';
     playlist?: string;
     music?: string;
-    hideResults?: '1';
     groupSelect?: string;
     groupName?: string;
     tableSelect?: string;

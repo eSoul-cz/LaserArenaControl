@@ -12,6 +12,27 @@ msgstr[0] "%{count} player found"
 msgstr[1] "%{count} players found"
 
 #: texts/catalog/setup.neon
+msgctxt "setup.hiding.games"
+msgid "Na následující %{count} hru"
+msgid_plural "Na následujících %{count} her"
+msgstr[0] "For the next %{count} game"
+msgstr[1] "For the next %{count} games"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.minutes"
+msgid "Na %{count} minutu"
+msgid_plural "Na %{count} minut"
+msgstr[0] "For %{count} minute"
+msgstr[1] "For %{count} minutes"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.remaining"
+msgid "Ještě pro %{count} další hru, nejdéle do %{time}."
+msgid_plural "Ještě pro %{count} dalších her, nejdéle do %{time}."
+msgstr[0] "For %{count} more game, at the latest until %{time}."
+msgstr[1] "For %{count} more games, at the latest until %{time}."
+
+#: texts/catalog/setup.neon
 msgctxt "setup.players"
 msgid "%{count} hráč"
 msgid_plural "%{count} hráčů"
@@ -1116,9 +1137,94 @@ msgid "Skryté náhodné týmy"
 msgstr "Hidden random teams"
 
 #: texts/catalog/setup.neon
-msgctxt "setup.hideResults"
-msgid "Skrýt výsledky na výsledkové tabuli"
+msgctxt "setup.hiding.announce"
+msgid "Vyhlásit výsledky"
+msgstr "Announce results"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.button"
+msgid "Skrýt výsledky"
+msgstr "Hide results"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.change"
+msgid "Změnit"
+msgstr "Change"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.dialogTitle"
+msgid "Skrýt výsledky na tabuli"
 msgstr "Hide results on the scoreboard"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.gamesLabel"
+msgid "Počet her"
+msgstr "Number of games"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lastGame"
+msgid "Pro naposledy nahranou hru, do nahrání další. Nejdéle do %{time}."
+msgstr "For the last loaded game, until the next one is loaded. At the latest until %{time}."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lingering"
+msgid "Skrývání už skončilo, další nahraná hra se ukáže normálně."
+msgstr "Hiding has ended; the next game loaded shows its results as usual."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.lingeringTitle"
+msgid "Výsledky poslední hry zůstávají skryté"
+msgstr "The last game's results stay hidden"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.minutesLabel"
+msgid "Počet minut"
+msgstr "Number of minutes"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.next"
+msgid "Na následující hru"
+msgstr "For the next game"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.note"
+msgid "Skrývání skončí nejpozději v 5:00."
+msgstr "Hiding ends at 5:00 at the latest."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.nothingToAnnounce"
+msgid "Zatím není dohraná žádná hra, není co vyhlásit."
+msgstr "No game has been finished yet, there is nothing to announce."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.onTitle"
+msgid "Výsledky na tabuli jsou skryté"
+msgstr "Results are hidden on the scoreboard"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.open"
+msgid "Dokud to nevypnu"
+msgstr "Until I switch it off"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.show"
+msgid "Zobrazit"
+msgstr "Show"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.shown"
+msgid "Výsledky se na tabuli zase ukazují."
+msgstr "The scoreboard shows results again."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.untilOff"
+msgid "Dokud je nezobrazíte, nejdéle do %{time}."
+msgstr "Until you show them, at the latest until %{time}."
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.untilTime"
+msgid "Do %{time}."
+msgstr "Until %{time}."
 
 #: texts/catalog/setup.neon
 msgctxt "setup.lastGames.choose"

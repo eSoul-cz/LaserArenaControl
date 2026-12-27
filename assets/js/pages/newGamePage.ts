@@ -3,6 +3,7 @@
  * database. For its specs (`NewGame*.a11y.spec.ts`).
  */
 import { expect, type Page, type Route } from '@playwright/test';
+import type { HidingStatus } from '../design-system/ui/AppResultsHiding/types';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -30,6 +31,8 @@ export interface Server {
     holdLoad?: Promise<void>;
     /** The arena has an event hub: its updates are answered at `/hub` (`answers`). */
     hub?: boolean;
+    /** The gate's switch to hide results, off by default; what the page posts sets it. */
+    hiding?: HidingStatus;
 }
 
 const COLOURS = ['#ff0000', '#00ff00', '#0000ff', '#ff00ff', '#ffff00', '#00ffff'];
@@ -220,6 +223,16 @@ export async function open(page: Page, server: Server = {}, address = '/'): Prom
         if (url.pathname.startsWith('/control/status/')) return route.fulfill({ json: { message: 'Success', values: { status: server.status } } });
         if (url.pathname.startsWith('/control/')) return route.fulfill({ json: { message: 'Success' } });
         if (url.pathname === '/api/games') return route.fulfill({ json: server.games ?? [] });
+        if (url.pathname.startsWith('/api/results-hiding')) {
+            if (url.pathname === '/api/results-hiding' && method === 'POST') {
+                const { mode, value } = request.postDataJSON() as { mode: HidingStatus['mode']; value: number };
+                const until = Math.floor(Date.now() / 1000) + 3600;
+                server.hiding = { hidden: true, lingering: false, mode, until, remaining: mode === 'games' ? value : 0 };
+            } else if (method === 'POST') {
+                server.hiding = undefined;
+            }
+            return route.fulfill({ json: server.hiding ?? { hidden: false, lingering: false, mode: null, until: null, remaining: 0 } });
+        }
         if (url.pathname === '/gameGroups' && method === 'GET') return route.fulfill({ json: [testers()] });
         if (url.pathname === '/gameGroups/4' && method === 'GET') return route.fulfill({ json: testers() });
         if (url.pathname === '/tables') {

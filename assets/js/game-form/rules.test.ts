@@ -131,7 +131,7 @@ describe('the table of a game put into the form', () => {
         const form = newForm();
         form.import(game(3, null), 'rating');
         expect(form.tableId.value).toBeNull();
-        form.hideResults.value = true;
+        form.setTeamName(0, 'Reds');
         expect(form.problems.value.table).toBeNull();
     });
 });

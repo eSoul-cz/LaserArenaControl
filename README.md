@@ -4,12 +4,12 @@ Vojík Tomáš <xvojik00@stud.vutbr.cz>, <vojik@wboy.cz>
 
 ## Branches
 
-| Branch | Role | Takes |
-|---|---|---|
-| `stable` | Production line. Arenas with `LAC_VERSION=stable` pull it at container start (`start.sh`) | Hotfixes and security fixes only |
-| `staging` | Pre-release line of the current stack (`LAC_VERSION=staging`) | Fixes that are tried before `stable` |
-| `next` | Integration branch of the přestavba programme (PHP 8.6, new LSR, game rework, the new deploy). It becomes the main branch after the release; releases are then tagged on it | All programme work, by pull request |
-| `master` | Unused: nothing builds or deploys from it. To be removed | — |
+| Branch    | Role                                                                                                                                                                        | Takes                                |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `stable`  | Production line. Arenas with `LAC_VERSION=stable` pull it at container start (`start.sh`)                                                                                   | Hotfixes and security fixes only     |
+| `staging` | Pre-release line of the current stack (`LAC_VERSION=staging`)                                                                                                               | Fixes that are tried before `stable` |
+| `next`    | Integration branch of the přestavba programme (PHP 8.6, new LSR, game rework, the new deploy). It becomes the main branch after the release; releases are then tagged on it | All programme work, by pull request  |
+| `master`  | Unused: nothing builds or deploys from it. To be removed                                                                                                                    | —                                    |
 
 `LAC_VERSION` may also name a release: `0.6.0` runs the tag `v0.6.0` at every start, and `LAC_MODELS_VERSION`, when
 set, the models' tag of that number. The in-app update does not work on a fixed version.
@@ -48,7 +48,7 @@ Lastly, you can start the PHP server with:
 $ composer serve
 ```
 
-*(You don't have to start the server if you have Apache setup already)*
+_(You don't have to start the server if you have Apache setup already)_
 
 ## Configuration
 
@@ -57,10 +57,10 @@ The DI container is configured by the files listed in `config/services.php`. Lat
 1. `config/di/constants.php` – paths and the debug flag (`constants.*` parameters).
 2. `config/di/services.neon` (production) or `config/di/servicesDebug.neon` (debug), both only include
    `config/di/services-common.neon`, which lists the rest:
-   - `config/di/extensions/<package>.neon` – one file per package extension (`lsr`, `routing`, `scheduler`,
-     `roadrunner`, …) with the extension's options;
-   - `config/di/configs/*.neon` – one file per concern (database, Redis, results, gate, jobs, …) with its services and
-     the default parameters.
+    - `config/di/extensions/<package>.neon` – one file per package extension (`lsr`, `routing`, `scheduler`,
+      `roadrunner`, …) with the extension's options;
+    - `config/di/configs/*.neon` – one file per concern (database, Redis, results, gate, jobs, …) with its services and
+      the default parameters.
 3. `config/di/environment.php` – the environment variables from the table below.
 4. `config/di/services.local.neon` – optional, git-ignored, machine-local overrides.
 5. `private/config.neon` – optional, git-ignored, machine-local overrides (DB connection, …). It is read last, so it
@@ -75,22 +75,22 @@ installation without them behaves as before. A value of the wrong type (e.g. `GO
 compiling. The values are read when the container is compiled; after changing them run `bin/console cache:clean -d`
 (both start scripts clean the container on every start).
 
-| Variable | Parameter | Type | Default |
-|---|---|---|---|
-| `DB_HOST` | `db.host` | string | `db` |
-| `DB_PORT` | `db.port` | int | `3306` |
-| `DB_DATABASE`, `DB_NAME` (wins) | `db.database` | string | `lac` |
-| `DB_USER` | `db.user` | string | `root` |
-| `DB_PASSWORD` | `db.password` | string | none: an installation must set it |
-| `REDIS_HOST` | `redis.host` | string | `redis` |
-| `REDIS_PORT` | `redis.port` | int | `6379` |
-| `GOTENBERG_HOST` | `gotenberg.host` | string | `gotenberg` |
-| `GOTENBERG_PORT` | `gotenberg.port` | int | `3000` |
-| `GAMES_SYNC_LIMIT` | `gamesSync.limit` | int | `200` |
-| `GAMES_SYNC_TIMEOUT` | `gamesSync.timeout` | float (seconds) | `20.0` |
-| `FAIR_TEAMS_MAX_ITERATIONS` | `fairTeams.maxIterations` | int | `1000` |
-| `FAIR_TEAMS_MAX_ITERATIONS_WITHOUT_IMPROVEMENT` | `fairTeams.maxIterationsWithoutImprovement` | int | `100` |
-| `RR_MEMORY_GUARD` | `rrMemoryGuard` | float (share of `memory_limit`) | `0.8` |
+| Variable                                        | Parameter                                   | Type                            | Default                           |
+| ----------------------------------------------- | ------------------------------------------- | ------------------------------- | --------------------------------- |
+| `DB_HOST`                                       | `db.host`                                   | string                          | `db`                              |
+| `DB_PORT`                                       | `db.port`                                   | int                             | `3306`                            |
+| `DB_DATABASE`, `DB_NAME` (wins)                 | `db.database`                               | string                          | `lac`                             |
+| `DB_USER`                                       | `db.user`                                   | string                          | `root`                            |
+| `DB_PASSWORD`                                   | `db.password`                               | string                          | none: an installation must set it |
+| `REDIS_HOST`                                    | `redis.host`                                | string                          | `redis`                           |
+| `REDIS_PORT`                                    | `redis.port`                                | int                             | `6379`                            |
+| `GOTENBERG_HOST`                                | `gotenberg.host`                            | string                          | `gotenberg`                       |
+| `GOTENBERG_PORT`                                | `gotenberg.port`                            | int                             | `3000`                            |
+| `GAMES_SYNC_LIMIT`                              | `gamesSync.limit`                           | int                             | `200`                             |
+| `GAMES_SYNC_TIMEOUT`                            | `gamesSync.timeout`                         | float (seconds)                 | `20.0`                            |
+| `FAIR_TEAMS_MAX_ITERATIONS`                     | `fairTeams.maxIterations`                   | int                             | `1000`                            |
+| `FAIR_TEAMS_MAX_ITERATIONS_WITHOUT_IMPROVEMENT` | `fairTeams.maxIterationsWithoutImprovement` | int                             | `100`                             |
+| `RR_MEMORY_GUARD`                               | `rrMemoryGuard`                             | float (share of `memory_limit`) | `0.8`                             |
 
 The mapping lives in `App\Core\Di\EnvironmentParameters::MAP`. There is no default database password: an installation
 names it in `DB_PASSWORD` or in `private/config.neon`. Without one it cannot connect.
@@ -105,11 +105,11 @@ Events for the screens go through a [Mercure](https://mercure.rocks) hub (`dungl
 compose file runs one and nginx proxies it at `/.well-known/mercure`; without a hub LAC works, only without live
 updates.
 
-| Variable | Default | |
-|---|---|---|
-| `MERCURE_PUBLISHER_JWT_KEY` | none | The hub's publisher key (at least 32 random characters). Without it nothing is published. |
-| `MERCURE_URL` | `http://mercure/.well-known/mercure` | The hub as LAC reaches it. |
-| `MERCURE_PUBLIC_URL` | `/.well-known/mercure` | The hub as browsers reach it. |
+| Variable                    | Default                              |                                                                                           |
+| --------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `MERCURE_PUBLISHER_JWT_KEY` | none                                 | The hub's publisher key (at least 32 random characters). Without it nothing is published. |
+| `MERCURE_URL`               | `http://mercure/.well-known/mercure` | The hub as LAC reaches it.                                                                |
+| `MERCURE_PUBLIC_URL`        | `/.well-known/mercure`               | The hub as browsers reach it.                                                             |
 
 The hub needs the same publisher key, `MERCURE_SUBSCRIBER_JWT_KEY`, `MERCURE_TRUSTED_ISSUERS=urn:laser-arena-control`
 and `MERCURE_EXTRA_DIRECTIVES` with `anonymous` and `resource_identifier https://laser-arena-control.invalid/mercure`
@@ -117,8 +117,8 @@ and `MERCURE_EXTRA_DIRECTIVES` with `anonymous` and `resource_identifier https:/
 
 ### LaserLiga outbox
 
-| Variable | Default | |
-|---|---|---|
+| Variable      | Default |                                                                                                                                                                                                                       |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `LIGA_OUTBOX` | `false` | Games, music modes and vests are queued in the `liga_outbox` table and sent by the scheduler with retries, instead of directly; tournaments are still sent directly. Needs `bin/console install` (creates the table). |
 
 ### OpenTelemetry
@@ -143,14 +143,19 @@ configure it; set them in the environment of the `php` container, for the web wo
 
 Gauges for alerts, reported every minute by the scheduler:
 
-| Metric | Alert when |
-|---|---|
-| `lac.agent.offline` (of `lac.agent.registered`) | above 0 while the arena is open |
-| `lac.import.pending` by `lac.import.state` (result files of the last day: queued, processing, failed) | above 0 for 15 min |
-| `lac.outbox.pending`, `lac.outbox.failing`, `lac.outbox.oldest.age` (s; only with `LIGA_OUTBOX`) | the age is above 1 h |
-| `lac.certificate.expires_in` (s; only with `LAC_TLS_CERT`, the PEM file of the arena's certificate) | below 14 days |
+| Metric                                                                                                | Alert when                      |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `lac.agent.offline` (of `lac.agent.registered`)                                                       | above 0 while the arena is open |
+| `lac.import.pending` by `lac.import.state` (result files of the last day: queued, processing, failed) | above 0 for 15 min              |
+| `lac.outbox.pending`, `lac.outbox.failing`, `lac.outbox.oldest.age` (s; only with `LIGA_OUTBOX`)      | the age is above 1 h            |
+| `lac.certificate.expires_in` (s; only with `LAC_TLS_CERT`, the PEM file of the arena's certificate)   | below 14 days                   |
 
 A failing scheduled job counts in `lsr.scheduler.executions` with `lsr.operation.outcome=failure`.
+
+## Hidden results
+
+The staff can hide results on the scoreboard for a while and choose what it shows instead:
+[docs/hidden-results.md](docs/hidden-results.md).
 
 ## Useful commands
 
@@ -239,4 +244,3 @@ The Latte pages keep working beside the Vue pages; a moved page replaces the Lat
 6. **Shared logic**: `useConsoleControl`, `useLacEvents`, `useNotifications`, `useBusy` in `assets/js/composables`.
 7. **Remove** the Latte template, its script and SCSS. Check with `composer test`, `composer phpstan`, `composer cs`,
    `pnpm test`, `pnpm run tsc`, `pnpm run eslint`, `pnpm run format:check`, `pnpm run stylelint` and `pnpm run build`.
-

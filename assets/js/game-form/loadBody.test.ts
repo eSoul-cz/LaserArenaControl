@@ -28,7 +28,6 @@ describe('toLoadBody()', () => {
         form.setTeamName(0, 'Červení');
         form.setVariation(901, '-BM');
         form.setVariation(903, '-L9');
-        form.hideResults.value = true;
         form.music.value.value = '24';
         form.group.value = 1;
         form.tableId.value = 2;

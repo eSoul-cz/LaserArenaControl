@@ -1,0 +1,32 @@
+{parameters
+    string $key,
+    string $name,
+    App\Gate\Settings\ResultsSettings $settings,
+    App\Gate\Models\GateType|null $gate = null,
+    App\Gate\Models\GateScreenModel|null $screen = null
+}
+
+{include 'results.latte', key: $key, name: $name, settings: $settings, gate: $gate, screen: $screen}
+
+<fieldset class="hidden-results-style mt-3">
+    <legend class="form-label fs-6">{_'Obrazovka při skrytých výsledcích', domain: 'gate', context: 'settings'}:</legend>
+    <div class="row g-2">
+        <div class="col-6 col-lg-3" n:foreach="App\Gate\Settings\HiddenResultsStyle::cases() as $style">
+            <input type="radio" class="btn-check" name="{$name}[hidden-style]" id="{$key}-hidden-{$style->value}"
+                   value="{$style->value}" n:attr="checked: $style === $settings->hiddenStyle">
+            <label class="btn btn-outline-primary w-100 h-100" for="{$key}-hidden-{$style->value}">
+                <img src="{getUrl}assets/images/gate/hidden/{$style->value}.webp" alt="" class="img-fluid rounded mb-1"
+                     width="480" height="270" loading="lazy">
+                <span class="d-block">{$style->getReadableName()}</span>
+            </label>
+        </div>
+    </div>
+</fieldset>
+<div class="form-group mt-2">
+    <label for="{$key}-message-after" class="form-label">
+        {_'Za kolik sekund se přes čísla ukáže zpráva', domain: 'gate', context: 'settings'}:
+    </label>
+    <input type="number" class="form-control" min="0" max="{App\Gate\Settings\ResultsSettings::MAX_MESSAGE_AFTER}"
+           value="{$settings->messageAfter}" id="{$key}-message-after" name="{$name}[message-after]">
+    <div class="form-text">{_'Platí pro první obrazovku. Zpráva se ukáže jen tehdy, když obrazovka vydrží aktivní déle.', domain: 'gate', context: 'settings'}</div>
+</div>

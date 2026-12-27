@@ -256,11 +256,12 @@ final class GateScreensTest extends TestCase
     public static function stateQueries(): Generator {
         // Only the states that show the game: what the idle screens run depends on which one the clock picked.
         // The default gate has a live screen, so it asks for the active systems once (cached outside the tests).
-        // Queries today without a cache, queries of a poll today with one
+        // Queries today without a cache, queries of a poll today with one. A results screen reads the gate's switch to hide
+        // results past every cache.
         yield 'a game loaded' => ['loaded', 17, 12];
         yield 'a game just finished' => ['just-finished', 30, 11];
-        yield 'a game finished a minute ago' => ['finished', 42, 11];
-        yield 'results asked for by the staff' => ['manual', 49, 9];
+        yield 'a game finished a minute ago' => ['finished', 43, 12];
+        yield 'results asked for by the staff' => ['manual', 50, 10];
     }
 
     #[Test]

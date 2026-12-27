@@ -165,6 +165,11 @@ final class WayBackTest extends TestCase
         self::assertSame(0, $back->getStatusCode(), $back->getDisplay());
         $id = DB::query('SELECT [id_game] FROM [evo5_games] WHERE [code] = %s', $code)->fetchSingle(false);
         self::assertGreaterThan(0, $this->count_('evo5_players', 'id_game', $id), $back->getDisplay());
+        // What it says is what happened, also where no queue runs; a failed import would be read again later, and sent
+        self::assertStringContainsString('Filled 1 games', $back->getDisplay());
+        self::assertStringNotContainsString('Failed', $back->getDisplay());
+        $statuses = DB::query('SELECT [status] FROM [result_file_imports] WHERE [path] LIKE %like~', realpath($this->dir))->fetchPairs();
+        self::assertSame(['imported'], array_values(array_map(strval(...), $statuses)));
         self::assertSame(2, $this->count_('evo5_games'));
         $this->restart(true);
         self::assertFalse(new CutoverState(DB::getConnection())->verified());

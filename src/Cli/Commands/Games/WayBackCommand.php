@@ -26,6 +26,7 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -437,25 +438,30 @@ class WayBackCommand extends Command
 
         $import = $this->getApplication()?->find('games:import') ?? throw new RuntimeException('No games:import command.');
         $folders = $this->resultFiles->folders();
-        $filled = 0;
-        foreach ($this->emptyGames() as $game) {
+        // The import's own summary speaks of its queue and follow-ups, which do not run here
+        $shown = $output->isVerbose() ? $output : new NullOutput();
+        $before = $this->emptyGames();
+        foreach ($before as $game) {
             $path = self::resultFile($folders, $game['system'], $game['file'], $game['start']);
             if ($path === null) {
                 continue;
             }
             $arguments = new ArrayInput(['directory' => $path, '--force' => true]);
             $arguments->setInteractive(false);
-            $filled += $import->run($arguments, $output) === self::SUCCESS ? 1 : 0;
+            $import->run($arguments, $shown);
         }
         // The import takes the sent mark off the games it stores again
         $run();
+        $left = $this->emptyGames();
+        // What the tables hold, not what the import said
+        $filled = count($before) - count($left);
         $report->ok(
             static fn (): string => sprintf(
                 lang('Do starých tabulek jsem z výsledkových souborů doplnil %d her.', context: 'cutover'),
                 $filled,
             ),
         );
-        $empty = array_map(static fn (array $game): string => $game['start'] . ' ' . $game['code'], $this->emptyGames());
+        $empty = array_map(static fn (array $game): string => $game['start'] . ' ' . $game['code'], $left);
         if ($empty !== []) {
             $count = count($empty);
             $report->warn(
@@ -470,7 +476,7 @@ class WayBackCommand extends Command
 
     /**
      * @return list<array{system: string, code: string, start: string, file: string|null}> Games of the unified tables
-     *         whose row of the old tables holds no players
+     *         with players whose row of the old tables holds none
      * @throws Exception
      */
     private function emptyGames(): array {
@@ -480,7 +486,7 @@ class WayBackCommand extends Command
                 $this->db,
                 'SELECT [u.code], [u.start], [u.results_file] FROM [games] [u]
                  JOIN %n [g] ON [g.code] = [u.code]
-                 WHERE [u.system] = %s AND NOT EXISTS (SELECT 1 FROM %n [p] WHERE [p.id_game] = [g.id_game])',
+                 WHERE [u.system] = %s AND EXISTS (SELECT 1 FROM [game_players] [up] WHERE [up.game_id] = [u.id]) AND NOT EXISTS (SELECT 1 FROM %n [p] WHERE [p.id_game] = [g.id_game])',
                 $system . '_games',
                 $system,
                 $system . '_players',
@@ -615,10 +621,10 @@ class WayBackCommand extends Command
             ),
         );
         $report->info(
-            static fn (): string => lang(
-                '5. Jen když se krok 4 povedl: docker compose start a výsledky načtěte s vypnutou LaserLigou (jinak by je přepsaly údaje ze souborů): docker compose exec -e FEATURE_LIGA=false php php bin/console games:import lmx6/results (EVO5: lmx/results). Potom nahrajte soubor z kroku 4 ještě jednou a zkontrolujte seznam her.',
+            static fn (): string => sprintf(lang(
+                '5. Jen když se krok 4 povedl: docker compose start a výsledky načtěte s vypnutou LaserLigou (jinak by je přepsaly údaje ze souborů). Celý řádek najednou, ať značky odeslání z kroku 4 vrátíte hned (EVO5: lmx/results): docker compose exec -e FEATURE_LIGA=false php sh -c \'rm -f temp/config.cache && php bin/console games:import lmx6/results\'; docker compose exec -T db sh -c \'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac\' < /cesta/k/nové/verzi/%s; docker compose exec php rm -f temp/config.cache; docker compose restart php',
                 context: 'cutover',
-            ),
+            ), $name),
         );
         $report->info(
             static fn (): string => lang(

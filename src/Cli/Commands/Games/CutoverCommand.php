@@ -20,6 +20,7 @@ use App\Game\Infrastructure\LegacyGamesWithoutSecondCopies;
 use App\Game\Infrastructure\MigrationLock;
 use App\Game\Infrastructure\MigrationStopped;
 use App\Game\Infrastructure\ReadOnlyRun;
+use App\Install\DbInstall;
 use App\Install\Install;
 use App\Services\GameSaver;
 use Closure;
@@ -264,6 +265,17 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         if ( ! Install::install(false, $log)) {
             $this->output->writeln(OutputFormatter::escape($log->fetch()));
             $this->report->fail(static fn (): string => lang('Instalace databáze selhala.', context: 'cutover'));
+            return $this->refuse();
+        }
+        // A database recorded as upgraded without a column would fail every import, and never be repaired
+        $missing = DbInstall::missingColumns();
+        if ($missing !== []) {
+            $this->report->fail(
+                static fn (): string => sprintf(
+                    lang('V databázi chybí sloupce, které nová verze potřebuje: %s. Vyprázdněte databázi nové verze, vymažte Redis a nahrajte kopii znovu.', context: 'cutover'),
+                    implode(', ', $missing),
+                ),
+            );
             return $this->refuse();
         }
         // The installer skips this step with the switch on; links of games stored before the move

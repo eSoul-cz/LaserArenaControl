@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\App;
 use App\Core\Info;
+use App\Core\Telemetry\Telemetry;
 use App\Game\Application\View\GameView;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\PrintStyle;
@@ -40,6 +41,20 @@ readonly class ResultsPrecacheService
      * @throws JobsException
      */
     public function prepareGamePrecache(string ...$codes): int|false {
+        try {
+            return $this->queueGamePrecache(...$codes);
+        } catch (Throwable $e) {
+            // Only a warm-up: a game is stored whether or not the queue runs, also by a command without RoadRunner
+            Telemetry::logger(LOG_DIR, 'precache')->warning('Games were not queued for precaching.', ['exception' => $e]);
+            return false;
+        }
+    }
+
+    /**
+     * @return int|false
+     * @throws JobsException
+     */
+    private function queueGamePrecache(string ...$codes): int|false {
         if ($this->mode === 'queue') {
             foreach ($codes as $code) {
                 $this->taskProducer->plan(GamePrecacheTask::class, new GamePrecachePayload($code));

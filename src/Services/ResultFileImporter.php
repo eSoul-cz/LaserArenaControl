@@ -15,9 +15,11 @@ use App\Game\Application\UnifiedImport;
 use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
+use App\Models\MusicMode;
 use DateTimeInterface;
 use Dibi\Exception;
 use Lsr\Caching\Cache;
+use Lsr\Db\DB;
 use Lsr\Lg\Results\AbstractResultsParser;
 use Lsr\Logging\Logger;
 use Lsr\Orm\ModelRepository;
@@ -80,6 +82,7 @@ readonly class ResultFileImporter
         if ( ! $game instanceof Game) {
             throw new RuntimeException('Parsed result is not an application game model.');
         }
+        $this->forgetDeletedMusic($game);
         $logger->debug(
             'Finished parser->parse()',
             [
@@ -121,6 +124,7 @@ readonly class ResultFileImporter
         if ( ! $game instanceof Game) {
             throw new RuntimeException('Parsed result is not an application game model.');
         }
+        $this->forgetDeletedMusic($game);
         $logger->debug(
             'Finished parser->parse() from inline content',
             [
@@ -267,6 +271,19 @@ readonly class ResultFileImporter
                 'Failed to tell the live screens of the imported results',
                 ['file' => $game->resultsFile, 'exception' => $e->getMessage()],
             );
+        }
+    }
+
+    /**
+     * The parser's lookup of a song is answered from a cache that may still hold a deleted one; the game could then
+     * never be saved. It is stored without the song.
+     *
+     * @phpstan-ignore-next-line missingType.generics
+     */
+    private function forgetDeletedMusic(Game $game): void {
+        $id = $game->music?->id;
+        if ($id !== null && DB::select(MusicMode::TABLE, '[id_music]')->where('[id_music] = %i', $id)->fetchSingle(false) === null) {
+            $game->music = null;
         }
     }
 

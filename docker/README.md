@@ -243,11 +243,17 @@ After it was on, the old database lacks the games stored since, and the old vers
    ```
 
 5. The old version does not read the result files by itself. Import them with LaserLiga off, or what it got from the new
-   version is overwritten by what the files hold, then load the SQL file once more (the import takes the sent marks off):
+   version is overwritten by what the files hold. The old version reads its configuration from `temp/config.cache`, so the
+   cache has to go, or `-e FEATURE_LIGA=false` does nothing. Then load the SQL file again at once (the import takes the
+   sent marks off, and the old cron sends every unmarked game each 5 minutes), and restart. Run it as one line:
 
    ```bash
-   docker compose exec -e FEATURE_LIGA=false php php bin/console games:import lmx6/results   # EVO5: lmx/results
+   docker compose exec -e FEATURE_LIGA=false php sh -c 'rm -f temp/config.cache && php bin/console games:import lmx6/results'; \
+     docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql; \
+     docker compose exec php rm -f temp/config.cache; docker compose restart php
    ```
+
+   EVO5 reads `lmx/results`.
 
 If the new stack ran on the database before the move was prepared (with the switch off), add
 `--since="YYYY-MM-DD HH:MM"`, when the old version was stopped. Instead of the old stack you can then also stay on the

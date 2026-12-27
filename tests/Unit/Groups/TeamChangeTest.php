@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Groups;
+
+use App\Groups\Domain\TeamAction;
+use App\Groups\Domain\TeamChange;
+use App\Groups\Domain\TeamState;
+use PHPUnit\Framework\TestCase;
+
+class TeamChangeTest extends TestCase
+{
+    public function test_a_team_without_a_game_is_changed(): void {
+        $changes = TeamChange::plan([new TeamState(1, [10, 11])], [1 => [10, 12]]);
+
+        self::assertEquals([new TeamChange(1, TeamAction::Update, [10, 12])], $changes);
+    }
+
+    public function test_a_fixed_team_is_continued_by_a_new_one(): void {
+        $changes = TeamChange::plan([new TeamState(1, [10, 11], fixed: true)], [1 => [10, 11, 12]]);
+
+        self::assertEquals([new TeamChange(1, TeamAction::Replace, [10, 11, 12])], $changes);
+    }
+
+    public function test_the_same_people_change_nothing(): void {
+        self::assertSame([], TeamChange::plan([new TeamState(1, [10, 11], fixed: true)], [1 => [11, 10]]));
+    }
+
+    public function test_a_person_is_in_one_team_only(): void {
+        $teams = [
+            new TeamState(1, [10, 11], fixed: true),
+            new TeamState(2, [20]),
+            new TeamState(3, [30]),
+        ];
+
+        $changes = TeamChange::plan($teams, [2 => [20, 11]]);
+
+        self::assertEquals(
+            [new TeamChange(1, TeamAction::Replace, [10]), new TeamChange(2, TeamAction::Update, [20, 11])],
+            $changes,
+        );
+    }
+
+    public function test_people_going_into_a_new_team_leave_theirs(): void {
+        $teams = [new TeamState(1, [10], fixed: true), new TeamState(2, [20, 21])];
+
+        $changes = TeamChange::plan($teams, [], [10, 20]);
+
+        self::assertEquals(
+            [new TeamChange(1, TeamAction::Retire, []), new TeamChange(2, TeamAction::Update, [21])],
+            $changes,
+        );
+    }
+
+    public function test_an_emptied_team_without_a_game_stays(): void {
+        self::assertEquals(
+            [new TeamChange(1, TeamAction::Update, [])],
+            TeamChange::plan([new TeamState(1, [10])], [1 => []]),
+        );
+    }
+}

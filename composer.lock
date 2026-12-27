@@ -4,7 +4,7 @@
     "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
     "This file is @generated automatically"
   ],
-  "content-hash": "1eff7573ca378e51da5dd5e36a0aa031",
+  "content-hash": "4c9506936add2d7dea1def1f867895c0",
   "packages": [
     {
       "name": "ayesh/php-timer",
@@ -13468,6 +13468,7 @@
     "ext-curl": "*",
     "ext-fileinfo": "*",
     "ext-gettext": "*",
+    "ext-intl": "*",
     "ext-mbstring": "*",
     "ext-simplexml": "*",
     "ext-sockets": "*",

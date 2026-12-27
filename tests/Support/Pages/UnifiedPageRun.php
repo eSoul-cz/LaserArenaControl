@@ -53,7 +53,7 @@ final readonly class UnifiedPageRun
         }
         self::clearCache();
         // A worker asks once whether its database may run with the switch on; here, before the page's queries count
-        App::getServiceByType(CutoverState::class)?->verified();
+        App::getServiceByType(CutoverState::class)?->mayServe();
 
         return new self($db);
     }

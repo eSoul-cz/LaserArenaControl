@@ -81,6 +81,8 @@ tables:
 			`token` varchar(64) NOT NULL,
 			`verified_at` datetime NOT NULL,
 			`fingerprint` varchar(255) NOT NULL,
+			`content` varchar(255) NOT NULL DEFAULT '',
+			`state` varchar(10) NOT NULL,
 			`summary` longtext NOT NULL,
 			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

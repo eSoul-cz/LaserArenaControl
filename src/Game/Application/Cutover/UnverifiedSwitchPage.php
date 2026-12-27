@@ -29,7 +29,7 @@ final readonly class UnverifiedSwitchPage
      */
     public function response(RequestInterface $request): ?ResponseInterface {
         $path = $request->getUri()->getPath();
-        if ($path === Health::PATH || $this->state->verified()) {
+        if ($path === Health::PATH || $this->state->mayServe()) {
             return null;
         }
         $title = lang('Hry ještě nejsou převedené do nové databáze', context: 'cutover');

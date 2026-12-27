@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Game\Application\Cutover;
 
+use Closure;
 use DateTimeImmutable;
 use Dibi\Exception;
 use Lsr\Db\Connection;
@@ -37,9 +38,10 @@ final readonly class ResultFiles
      */
     public function folders(): array {
         $configured = [];
-        foreach (QueryRows::fetch($this->db, 'SELECT [name], [results_dir] FROM [systems]') as $row) {
-            $system = System::tryFrom(strtolower($row->string('name')));
-            if ($system !== null && $row->string('results_dir') !== '') {
+        // The type says which system it is; the name is the operator's own
+        foreach (QueryRows::fetch($this->db, 'SELECT [type], [results_dir] FROM [systems]') as $row) {
+            $system = System::tryFrom($row->string('type'));
+            if ($system !== null && in_array($system, self::SYSTEMS, true) && $row->string('results_dir') !== '') {
                 $configured[] = [$system, $row->string('results_dir')];
             }
         }
@@ -108,13 +110,19 @@ final readonly class ResultFiles
      * @return array{table: list<array{system: string, mode: string, value: int, from: string, to: string}>, files: int,
      *         conflicts: int} The table of {@see DeathOwnTable}, the finished games read and
      *         the days left out
+     *
+     * @param Closure(): void|null $heartbeat Called for every file: a big archive takes long to read
+     *
      * @throws Exception
      */
-    public function deathOwn(): array {
+    public function deathOwn(?Closure $heartbeat = null): array {
         $values = [];
         $read = 0;
         foreach ($this->folders() as $folder) {
             foreach (self::files($folder['dir']) as $file) {
+                if ($heartbeat !== null) {
+                    $heartbeat();
+                }
                 $game = self::read($file);
                 if ($game === null || $game['deathOwn'] === null) {
                     continue;

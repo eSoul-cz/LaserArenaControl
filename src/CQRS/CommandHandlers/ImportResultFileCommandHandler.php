@@ -14,6 +14,8 @@ use App\DataObjects\Import\ResultFileImportState;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\DataObjects\Import\ResultFileVersion;
 use App\DataObjects\Import\ResultGameStatus;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Game\Game;
 use App\Models\SystemType;
 use App\Packs\PackIntake;
@@ -55,6 +57,8 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
         private LockFactory                     $lockFactory,
         private Metrics $metrics,
         private ClockInterface $clock,
+        private UnifiedGamesSwitch              $unified,
+        private CutoverState                    $cutover,
         Config                                  $config,
         private ?GameTimelines                  $timelines = null,
         private ?PackIntake                     $packs = null,
@@ -127,6 +131,21 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 if ($currentVersion->version !== $command->version) {
                     return $this->recordMetrics($command, $this->stale($command, 'changed-on-disk'), $startedAt);
                 }
+            }
+
+            // A file queued before the database was found unverified waits for games:cutover: refused at the write,
+            // the attempt would count, and after the last one the file is given up
+            if ($this->unified->enabled && ! $this->cutover->verified()) {
+                return $this->recordMetrics(
+                    $command,
+                    new ImportResultFileCommandResult(
+                        $command->path,
+                        $command->version,
+                        ResultFileImportStatus::SKIPPED,
+                        event: 'cutover-pending',
+                    ),
+                    $startedAt,
+                );
             }
 
             $this->guardTimeout($startedAt, $command->timeoutSeconds);

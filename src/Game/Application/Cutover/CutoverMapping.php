@@ -37,8 +37,8 @@ final readonly class CutoverMapping
             ArenaModeMapping::write($this->proposal, $this->file);
             return;
         }
-        if ($this->source !== null && $this->source !== $this->file && ! copy($this->source, $this->file)) {
-            throw new InvalidArgumentException('Cannot write the mode mapping file ' . $this->file);
+        if ($this->source !== null && $this->source !== $this->file) {
+            ArenaModeMapping::replace($this->file, (string) file_get_contents($this->source));
         }
     }
 }

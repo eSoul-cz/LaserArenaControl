@@ -20,7 +20,8 @@ use Lsr\LgDomain\Db\QueryRows;
 use Lsr\LgDomain\Migration\Legacy\LegacyRow;
 
 /**
- * What has to hold before the games are moved, checked without storing anything.
+ * What has to hold before the games are moved, checked without storing anything in the database. A proposed mode
+ * mapping that is refused is written to its file, to be filled in.
  */
 final readonly class CutoverPreflight
 {
@@ -43,6 +44,8 @@ final readonly class CutoverPreflight
         private ResultFiles        $resultFiles,
         private FeatureConfig      $features,
         private UnifiedGamesSwitch $unified,
+        private CutoverState       $state,
+        private CutoverBaseline    $baseline,
         /** `LAC_MODE_MAPPING` */
         private string             $mappingFile,
         private string             $host,
@@ -76,6 +79,7 @@ final readonly class CutoverPreflight
         }
         $newestLegacy = $this->legacyGames($report, $tables);
         $this->newerGames($report, $tables, $newestLegacy);
+        $this->editedGames($report);
         $this->disk($report);
         $this->files($report, $newestLegacy, $withoutFiles);
         $this->importing($report, $tables);
@@ -234,6 +238,35 @@ final readonly class CutoverPreflight
         }
     }
 
+    /**
+     * Refuses a moved database whose games were changed in the new version since: a second move takes them from the old
+     * tables again. A run that already started to do so is let finish.
+     *
+     * @throws Exception
+     * @throws JsonException
+     */
+    private function editedGames(CutoverReport $report): void {
+        $record = $this->state->record();
+        if ($record === null || $record['state'] === CutoverState::MOVING) {
+            return;
+        }
+        $edited = $this->baseline->editedGames();
+        if ($edited === []) {
+            return;
+        }
+        $count = count($edited);
+        $report->fail(
+            static fn (): string => sprintf(
+                lang(
+                    'Od převodu se v nové verzi změnily hry (%d), druhý převod by jejich úpravy přepsal údaji ze starých tabulek. Buď nechte přepínač vypnutý, nebo vyprázdněte databázi nové verze a nahrajte kopii znovu.',
+                    context: 'cutover',
+                ),
+                $count,
+            ),
+        );
+        $report->items($edited);
+    }
+
     private function disk(CutoverReport $report): void {
         $size = (int) QueryRows::fetch(
             $this->db,
@@ -273,9 +306,8 @@ final readonly class CutoverPreflight
                 $count,
             );
             if ( ! $folder['readable']) {
-                $report->fail(
-                    static fn (): string => sprintf(lang('Složku s výsledky %s nelze číst.', context: 'cutover'), $folder['dir']),
-                );
+                $unreadable = static fn (): string => sprintf(lang('Složku s výsledky %s nelze číst.', context: 'cutover'), $folder['dir']);
+                $withoutFiles ? $report->warn($unreadable) : $report->fail($unreadable);
             } else {
                 $report->ok($line);
             }
@@ -311,17 +343,21 @@ final readonly class CutoverPreflight
     private function importing(CutoverReport $report, array $tables): void {
         $busy = 0;
         if (in_array('result_file_imports', $tables, true)) {
+            // `updated_at` is the database's own time
             $busy = QueryRows::fetch(
                 $this->db,
                 "SELECT COUNT(*) AS [busy] FROM [result_file_imports]
                  WHERE [status] IN ('queued', 'processing') AND [updated_at] > NOW() - INTERVAL 10 MINUTE",
             )[0]->int('busy');
         }
+        // `import_time` is the application's local time, the database of the stacks runs on UTC
+        $recent = new DateTimeImmutable('-5 minutes');
         foreach (array_intersect(self::GAME_TABLES, $tables) as $table) {
             $busy += QueryRows::fetch(
                 $this->db,
-                'SELECT COUNT(*) AS [busy] FROM %n WHERE [import_time] > NOW() - INTERVAL 5 MINUTE',
+                'SELECT COUNT(*) AS [busy] FROM %n WHERE [import_time] > %dt',
                 $table,
+                $recent,
             )[0]->int('busy');
         }
         if ($busy > 0) {
@@ -470,6 +506,10 @@ final readonly class CutoverPreflight
                     $file,
                 ),
             );
+            if ($proposal !== null) {
+                // The file the line above tells to fill in
+                ArenaModeMapping::write($proposal, $file);
+            }
         }
         if ($titles !== []) {
             $report->info(static fn (): string => lang('Názvy her bez módu (počet her):', context: 'cutover'));

@@ -19,40 +19,93 @@ use RuntimeException;
  * unverified one, the pages would show an empty or an old list and new results would be written beside games not moved
  * yet. A database without legacy games (a new installation) has nothing to move and counts as verified.
  *
- * The record holds the state of the legacy tables at the verification: games stored into them afterwards (the switch was
- * turned off again, or another copy of the database was loaded) take the verification back. Its token is also kept in
- * `page_info`, which every dump of an arena's database replaces.
+ * With the switch on nothing writes the legacy tables. With it off the old code does, so the application that starts
+ * with the switch off takes a checksum of them ({@see self::switchedOff()}); the one that starts with it on again
+ * compares, and a database changed in between is not verified until `games:cutover` moved the changes. Checksumming
+ * reads the whole tables (under half a second for 28 000 games), so no request does it after that one comparison.
+ *
+ * The record also goes with the database it was taken from: a dump loaded over it replaces `page_info` and its mark.
  */
 final class CutoverState
 {
     public const string TABLE = 'unified_cutover';
     private const string MARK = 'unified_cutover';
     private const array LEGACY_SYSTEMS = [System::Evo5, System::Evo6];
+    private const array CHECKSUMMED = [
+        'evo5_games', 'evo5_players', 'evo5_teams', 'evo5_hits', 'evo6_games', 'evo6_players', 'evo6_teams', 'evo6_hits',
+    ];
     /** MariaDB: table does not exist, before the installer ran */
     private const int NO_TABLE = 1146;
 
-    private bool $verified = false;
+    private const string VERIFIED = 'verified';
+    /** The application ran with the switch off since; `content` holds the checksum from before */
+    private const string OFF = 'off';
+    /** The legacy tables changed while the switch was off */
+    private const string STALE = 'stale';
+    /** A repeated cutover is writing the new tables: what differs there from the verification is its own work */
+    public const string MOVING = 'moving';
+
+    /** Token of the record whose counts of the legacy tables this process has checked */
+    private ?string $checked = null;
+    private bool $served = false;
 
     public function __construct(private readonly Connection $db) {
     }
 
     /**
-     * The positive answer is remembered: with the switch on nothing writes the legacy tables, and a worker process
-     * starts again after a database is replaced.
+     * Whether the database is verified now. For everything that writes with the switch on: a dump may have been loaded
+     * since the last question.
      *
      * @throws Exception
      * @throws JsonException
      */
     public function verified(): bool {
-        if ($this->verified) {
+        $record = $this->record();
+        if ($record === null) {
+            return ! $this->hasLegacyGames();
+        }
+        if ($record['state'] === self::VERIFIED && $this->checked === $record['token']) {
             return true;
         }
-        $record = $this->record();
-        if ($record !== null && $record['fingerprint'] === $this->fingerprint()) {
-            return $this->verified = true;
+        $matches = $this->matches($record);
+        if ($record['state'] === self::OFF) {
+            // The first question with the switch on again: the answer is stored, so that the tables are read once
+            $this->db->query(
+                'UPDATE %n SET [state] = %s WHERE [state] = %s',
+                self::TABLE,
+                $matches ? self::VERIFIED : self::STALE,
+                self::OFF,
+            );
+        } elseif ($matches) {
+            $this->checked = $record['token'];
         }
 
-        return $this->verified = ! $this->hasLegacyGames();
+        return $matches;
+    }
+
+    /**
+     * Whether the legacy tables are still what the record says, storing nothing: the cutover may ask with the switch off.
+     *
+     * @param array{state: string, fingerprint: string, content: string, ...} $record
+     *
+     * @throws Exception
+     */
+    public function matches(array $record): bool {
+        return match ($record['state']) {
+            self::VERIFIED => $record['fingerprint'] === $this->fingerprint(),
+            self::OFF      => $record['content'] === $this->content(),
+            default        => false,
+        };
+    }
+
+    /**
+     * {@see self::verified()} for the pages, which only read: a yes is remembered for the life of the process.
+     *
+     * @throws Exception
+     * @throws JsonException
+     */
+    public function mayServe(): bool {
+        return $this->served = $this->served || $this->verified();
     }
 
     /**
@@ -72,8 +125,38 @@ final class CutoverState
     }
 
     /**
-     * @return array{verifiedAt: DateTimeImmutable, fingerprint: string, summary: array<array-key, mixed>}|null Null
-     *         when this database was never verified, or a dump was loaded over it since
+     * The application starts with the switch off: what the legacy tables hold now is what the move saw.
+     *
+     * @throws Exception
+     * @throws JsonException
+     */
+    public function switchedOff(): void {
+        if (($this->record()['state'] ?? null) !== self::VERIFIED) {
+            return;
+        }
+        $this->db->query(
+            'UPDATE %n SET [state] = %s, [content] = %s WHERE [state] = %s',
+            self::TABLE,
+            self::OFF,
+            $this->content(),
+            self::VERIFIED,
+        );
+    }
+
+    /**
+     * A repeated cutover is about to write the new tables: not verified, and no longer to be compared with what the
+     * staff edited.
+     *
+     * @throws Exception
+     */
+    public function moving(): void {
+        $this->db->query('UPDATE %n SET [state] = %s', self::TABLE, self::MOVING);
+    }
+
+    /**
+     * @return array{verifiedAt: DateTimeImmutable, token: string, fingerprint: string, content: string, state: string,
+     *         summary: array<array-key, mixed>}|null Null when this database was never verified, or a dump was loaded
+     *         over it since
      * @throws Exception
      * @throws JsonException
      */
@@ -81,7 +164,7 @@ final class CutoverState
         try {
             $rows = QueryRows::fetch(
                 $this->db,
-                'SELECT [c.verified_at], [c.fingerprint], [c.summary] FROM %n [c]
+                'SELECT [c.verified_at], [c.token], [c.fingerprint], [c.content], [c.state], [c.summary] FROM %n [c]
                  JOIN [page_info] [p] ON [p.key] = %s AND [p.value] = [c.token]',
                 self::TABLE,
                 self::MARK,
@@ -102,7 +185,10 @@ final class CutoverState
 
         return [
             'verifiedAt'  => new DateTimeImmutable($rows[0]->string('verified_at')),
+            'token'       => $rows[0]->string('token'),
             'fingerprint' => $rows[0]->string('fingerprint'),
+            'content'     => $rows[0]->string('content'),
+            'state'       => $rows[0]->string('state'),
             'summary'     => $summary,
         ];
     }
@@ -116,19 +202,20 @@ final class CutoverState
     public function markVerified(array $summary, string $fingerprint): void {
         $token = bin2hex(random_bytes(16));
         $this->db->query(
-            'REPLACE INTO %n ([id], [token], [verified_at], [fingerprint], [summary]) VALUES (1, %s, %dt, %s, %s)',
+            "REPLACE INTO %n ([id], [token], [verified_at], [fingerprint], [content], [state], [summary])
+             VALUES (1, %s, %dt, %s, '', %s, %s)",
             self::TABLE,
             $token,
             new DateTimeImmutable(),
             $fingerprint,
+            self::VERIFIED,
             json_encode($summary, JSON_THROW_ON_ERROR),
         );
         $this->db->query('REPLACE INTO [page_info] ([key], [value]) VALUES (%s, %s)', self::MARK, $token);
-        $this->verified = true;
     }
 
     /**
-     * The state of the legacy game tables: games, the newest one and the last import. Only an import changes it.
+     * How many legacy games there are, the newest one and the last import: cheap enough to ask once per process.
      *
      * @throws Exception
      */
@@ -144,6 +231,20 @@ final class CutoverState
         }
 
         return implode(' ', $state);
+    }
+
+    /**
+     * A checksum of every row of the legacy game tables.
+     *
+     * @throws Exception
+     */
+    public function content(): string {
+        $sums = [];
+        foreach (QueryRows::fetch($this->db, 'CHECKSUM TABLE %n, %n, %n, %n, %n, %n, %n, %n', ...self::CHECKSUMMED) as $row) {
+            $sums[] = $row->string('Checksum');
+        }
+
+        return implode(' ', $sums);
     }
 
     /**

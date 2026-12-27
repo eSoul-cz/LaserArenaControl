@@ -20,14 +20,16 @@ class Install implements InstallInterface
     public static function install(bool $fresh = false, ?OutputInterface $output = null): bool {
         self::printInfo('Starting installation', $output);
         if (
+            CutoverTracking::install($fresh, $output)
             // Before the tables: their upgrade needs the old keys gone
-            DropTimelineGameKeys::install($fresh, $output)
+            && DropTimelineGameKeys::install($fresh, $output)
             && ClearDeadEntrantLinks::install($fresh, $output)
             && DbInstall::install($fresh, $output)
             && DropLegacyGroupKey::install($fresh, $output)
             && Seeder::install($fresh, $output)
             && TournamentGateSeeder::install($fresh, $output)
             && TableGameLinkSync::install($fresh, $output)
+            && CutoverTracking::takeCopy($output)
         ) {
             self::printInfo('Installation successful', $output);
             return true;

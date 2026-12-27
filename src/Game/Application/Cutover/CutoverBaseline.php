@@ -4,51 +4,167 @@ declare(strict_types=1);
 
 namespace App\Game\Application\Cutover;
 
+use Closure;
 use Dibi\Exception;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\QueryRows;
+use Lsr\LgDomain\Game\System;
 
 /**
- * A fingerprint of what staff enter, taken at the verification of the cutover. Going back to the old version drops all
- * of it; comparing with it says exactly which entries that are ({@see self::changes()}).
+ * Fingerprints of what going back to the old version would lose, so that {@see self::changes()} can say exactly which
+ * entries that are. They are taken twice:
+ *
+ * - the staff's data and the legacy games as the copy of the old database brought them, when the application first
+ *   starts on it ({@see self::captureCopy()}): what is entered before the move is lost by going back too;
+ * - the games of the unified tables, when `games:cutover` verified them ({@see self::capture()}).
+ *
+ * Every table of the database has a place here: compared ({@see self::SOURCES}, {@see self::GAME_COLUMNS}) or named in
+ * {@see self::NOT_COMPARED} with the reason. A test fails for a table that has none.
  */
 final readonly class CutoverBaseline
 {
     public const string TABLE = 'unified_cutover_rows';
-    /** The games, compared by what staff can change of one: group, mode, table, music, players, teams */
+    /** The games of the unified tables */
     public const string GAMES = 'games';
+    /** The games of the legacy tables, which the old version writes while the switch is off */
+    public const string OLD_GAMES = 'old_games';
+    /** `page_info` key of a database whose copy was taken; a dump loaded over it takes the key with it */
+    private const string COPY = 'unified_copy';
+    /** `page_info` key of a database the new version used before anything remembered its copy */
+    private const string EARLIER = 'unified_ran_before';
 
     /**
-     * Staff data by source: table, key columns, the column that names a row, columns the application changes by itself.
+     * Staff data by source: table (alias `s`), key columns, the expression that names a row, columns the application
+     * changes by itself.
      *
      * @var array<string, array{string, list<string>, string|null, list<string>}>
      */
-    private const array SOURCES = [
-        'game_groups'            => ['game_groups', ['id_group'], 'name', ['active']],
-        'price_groups'           => ['price_groups', ['id_price'], 'name', []],
-        'tables'                 => ['tables', ['id_table'], 'name', []],
-        'print_styles'           => ['print_styles', ['id_style'], 'name', []],
-        'print_styles_dates'     => ['print_styles_dates', ['id_style', 'date_from', 'date_to'], 'date_from', []],
-        'tips'                   => ['tips', ['id_tip'], 'text', ['translations']],
-        'settings'               => ['page_info', ['key'], 'key', []],
-        'gate_types'             => ['gate_types', ['id_gate'], 'name', []],
-        'gate_screens'           => ['gate_screens', ['id_screen'], 'trigger_value', []],
-        'music'                  => ['music', ['id_music'], 'name', []],
-        'playlists'              => ['playlists', ['id_playlist'], 'name', []],
-        'playlist_music'         => ['playlist_music', ['id_playlist', 'id_music'], null, []],
-        'game_modes'             => ['game_modes', ['id_mode'], 'name', []],
-        'game_modes_variations'  => ['game_modes_variations_values', ['id_variation', 'id_mode', 'value'], 'value', []],
-        'players'                => ['players', ['id_user'], 'nickname', ['rank']],
-        'leagues'                => ['leagues', ['id_league'], 'name', []],
-        'tournaments'            => ['tournaments', ['id_tournament'], 'name', []],
-        'tournament_teams'       => ['tournament_teams', ['id_team'], 'name', ['points', 'updated_at']],
-        'tournament_players'     => ['tournament_players', ['id_player'], 'nickname', ['skill', 'updated_at']],
-        'tournament_games'       => ['tournament_games', ['id_game'], 'start', ['code']],
-        'systems'                => ['systems', ['id_system'], 'name', []],
-        'vests'                  => ['system_vests', ['id_vest'], 'vest_num', ['updated_at']],
-        'agents'                 => ['devices', ['id_device'], 'name', ['last_seen_at', 'active_agent_system']],
-        'pack_service'           => ['pack_service', ['id'], 'note', []],
+    public const array SOURCES = [
+        'game_groups'                       => ['game_groups', ['id_group'], '`s`.`name`', ['active']],
+        'group_payments'                    => ['group_payments', ['id'], '`s`.`amount`', []],
+        'price_groups'                      => ['price_groups', ['id_price'], '`s`.`name`', []],
+        'tables'                            => ['tables', ['id_table'], '`s`.`name`', []],
+        'print_styles'                      => ['print_styles', ['id_style'], '`s`.`name`', []],
+        'print_styles_dates'                => ['print_styles_dates', ['id_style', 'date_from', 'date_to'], '`s`.`date_from`', []],
+        'tips'                              => ['tips', ['id_tip'], '`s`.`text`', ['translations']],
+        'settings'                          => ['page_info', ['key'], '`s`.`key`', []],
+        'gate_types'                        => ['gate_types', ['id_gate'], '`s`.`name`', []],
+        'gate_screens'                      => ['gate_screens', ['id_screen'], '`s`.`trigger_value`', []],
+        'music'                             => ['music', ['id_music'], '`s`.`name`', []],
+        'playlists'                         => ['playlists', ['id_playlist'], '`s`.`name`', []],
+        'playlist_music'                    => ['playlist_music', ['id_playlist', 'id_music'], null, []],
+        'game_modes'                        => ['game_modes', ['id_mode'], '`s`.`name`', []],
+        'game_mode_names'                   => ['game_modes-names', ['id_mode', 'sysName'], '`s`.`sysName`', []],
+        'game_mode_variation_names'         => ['game_modes_variations', ['id_variation'], '`s`.`name`', []],
+        'game_modes_variations'             => ['game_modes_variations_values', ['id_variation', 'id_mode', 'value'], '`s`.`value`', []],
+        'mode_forks'                        => ['mode_forks', ['id'], '`s`.`mode_code`', []],
+        'players'                           => ['players', ['id_user'], '`s`.`nickname`', ['rank']],
+        'player_connections'                => ['player_connected_accounts', ['id_connection'], '`s`.`identifier`', []],
+        'rosters'                           => ['rosters', ['id'], '`s`.`name`', []],
+        'roster_members'                    => ['roster_members', ['id'], '`s`.`name`', []],
+        'session_groups'                    => ['session_groups', ['id'], '`s`.`name`', []],
+        'session_group_reservations'        => ['session_group_reservations', ['reservation_id'], '`s`.`reservation_id`', []],
+        'leagues'                           => ['leagues', ['id_league'], '`s`.`name`', []],
+        'tournaments'                       => ['tournaments', ['id_tournament'], '`s`.`name`', []],
+        'tournament_groups'                 => ['tournament_groups', ['id_group'], '`s`.`name`', []],
+        // The points are counted from the matches, and typed by hand: a change of either is told
+        'tournament_teams'                  => ['tournament_teams', ['id_team'], '`s`.`name`', ['updated_at']],
+        'tournament_players'                => ['tournament_players', ['id_player'], '`s`.`nickname`', ['skill', 'updated_at']],
+        'tournament_games'                  => ['tournament_games', ['id_game'], '`s`.`start`', []],
+        'tournament_game_teams'             => [
+            'tournament_game_teams',
+            ['id_game_team'],
+            "(SELECT CONCAT_WS(' ', `g`.`start`, `t`.`name`) FROM `tournament_games` `g`
+              LEFT JOIN `tournament_teams` `t` ON `t`.`id_team` = `s`.`id_team` WHERE `g`.`id_game` = `s`.`id_game`)",
+            [],
+        ],
+        'tournament_game_players'           => [
+            'tournament_game_players',
+            ['id_game', 'key'],
+            "(SELECT CONCAT_WS(' ', `g`.`start`, `p`.`nickname`) FROM `tournament_games` `g`
+              LEFT JOIN `tournament_players` `p` ON `p`.`id_player` = `s`.`id_player` WHERE `g`.`id_game` = `s`.`id_game`)",
+            [],
+        ],
+        'tournament_progressions'           => ['tournament_progressions', ['id_progression'], null, []],
+        'tournament_multi_progressions'     => ['tournament_multi_progressions', ['id_progression'], null, []],
+        'tournament_multi_progressions_from' => ['tournament_multi_progressions_from', ['id_progression', 'id_group'], null, []],
+        'systems'                           => ['systems', ['id_system'], '`s`.`name`', []],
+        'vests'                             => ['system_vests', ['id_vest'], '`s`.`vest_num`', ['updated_at']],
+        'agents'                            => ['devices', ['id_device'], '`s`.`name`', ['last_seen_at', 'active_agent_system']],
+        'pack_service'                      => ['pack_service', ['id'], '`s`.`note`', []],
     ];
+
+    /**
+     * The tables of a game of the unified schema: the columns staff can change (compared per game), and the others,
+     * which the old version has from the result files or the SQL file of the way back, or which only say where a row
+     * belongs. Of `meta` only the results typed for a tournament match are compared.
+     */
+    public const array GAME_COLUMNS = [
+        'games'             => [
+            'compared' => ['group_id', 'game_type', 'mode_name', 'mode_code', 'music_id', 'meta'],
+            'other'    => [
+                'id', 'system', 'arena_id', 'code', 'start', 'end', 'file_time', 'import_time', 'synced_at', 'results_file',
+                'file_number', 'timing_before', 'timing_game_length', 'timing_after', 'respawn', 'lives', 'ammo',
+                'allow_friendly_fire', 'visited', 'photos_secret', 'photos_public',
+            ],
+        ],
+        'game_players'      => [
+            'compared' => ['name', 'user_id', 'score', 'skill', 'vest', 'position'],
+            'other'    => [
+                'id', 'system', 'game_id', 'team_id', 'tournament_player_id', 'roster_member_id', 'shots', 'accuracy',
+                'hits', 'deaths', 'hits_other', 'hits_own', 'deaths_other', 'deaths_own',
+            ],
+        ],
+        'game_teams'        => [
+            'compared' => ['name', 'score', 'bonus', 'position'],
+            'other'    => ['id', 'game_id', 'tournament_team_id', 'color'],
+        ],
+        'game_legacy_modes' => ['compared' => ['mode_id'], 'other' => ['game_id']],
+        'table_games'       => ['compared' => ['id_table'], 'other' => ['code']],
+    ];
+
+    /**
+     * Tables that are not compared, by why: `files` the old version reads them from the result files again, `old` the old
+     * database has them and they are compared by game ({@see self::OLD_GAMES}), `own` the application writes them and
+     * the old version needs none of it. The others are lost by going back, though nobody typed them; the way back names
+     * those that hold anything.
+     */
+    public const array NOT_COMPARED = [
+        'evo5_games'                 => 'old',
+        'evo5_players'               => 'old',
+        'evo5_teams'                 => 'old',
+        'evo5_hits'                  => 'old',
+        'evo6_games'                 => 'old',
+        'evo6_players'               => 'old',
+        'evo6_teams'                 => 'old',
+        'evo6_hits'                  => 'old',
+        'game_hits'                  => 'files',
+        'game_player_stats_evo5'     => 'files',
+        'game_player_stats_evo6'     => 'files',
+        'game_settings_evo5'         => 'files',
+        'game_settings_evo6'         => 'files',
+        'result_file_imports'        => 'files',
+        'game_legacy_ids'            => 'own',
+        'game_snapshots'             => 'own',
+        'mode_load_snapshots'        => 'own',
+        'mode_catalogue'             => 'own',
+        'arena_pods'                 => 'own',
+        'print_templates'            => 'own',
+        'mvEvo5RegressionData'       => 'own',
+        'mvEvo6RegressionData'       => 'own',
+        'unified_cutover'            => 'own',
+        'unified_cutover_rows'       => 'own',
+        'live_events'                => 'live',
+        'game_events'                => 'live',
+        'game_timelines'             => 'live',
+        'pack_batteries'             => 'packs',
+        'pack_console'               => 'packs',
+        'pack_games'                 => 'packs',
+        'game_highlights'            => 'highlights',
+        'prepared_games'             => 'prepared',
+        'liga_outbox'                => 'outbox',
+    ];
+
     /** The settings in `page_info` staff set; the others are written by the application itself */
     private const array SETTINGS = [
         'table_column_count', 'table_row_count', 'tournament_game_mode', 'lac_theme', 'timer-offset', 'timer_show',
@@ -56,30 +172,199 @@ final readonly class CutoverBaseline
         'gates_ips', 'pack_battery_levels',
     ];
 
+    private const array LEGACY_SYSTEMS = [System::Evo5, System::Evo6];
+
     public function __construct(private Connection $db) {
     }
 
     /**
-     * Replaces the stored fingerprint with the current data.
+     * What the way back calls each source.
+     *
+     * @return array<string, Closure(): string>
+     */
+    public static function labels(): array {
+        return [
+            'game_groups'                        => static fn (): string => lang('Skupiny a jejich platby', context: 'cutover'),
+            'group_payments'                     => static fn (): string => lang('Platby skupin', context: 'cutover'),
+            'price_groups'                       => static fn (): string => lang('Cenové kategorie', context: 'cutover'),
+            'tables'                             => static fn (): string => lang('Stoly', context: 'cutover'),
+            'print_styles'                       => static fn (): string => lang('Styly tisku', context: 'cutover'),
+            'print_styles_dates'                 => static fn (): string => lang('Termíny stylů tisku', context: 'cutover'),
+            'tips'                               => static fn (): string => lang('Tipy', context: 'cutover'),
+            'settings'                           => static fn (): string => lang('Nastavení', context: 'cutover'),
+            'gate_types'                         => static fn (): string => lang('Brány', context: 'cutover'),
+            'gate_screens'                       => static fn (): string => lang('Obrazovky na bránách', context: 'cutover'),
+            'music'                              => static fn (): string => lang('Hudba', context: 'cutover'),
+            'playlists'                          => static fn (): string => lang('Playlisty', context: 'cutover'),
+            'playlist_music'                     => static fn (): string => lang('Skladby v playlistech', context: 'cutover'),
+            'game_modes'                         => static fn (): string => lang('Herní módy', context: 'cutover'),
+            'game_mode_names'                    => static fn (): string => lang('Názvy herních módů', context: 'cutover'),
+            'game_mode_variation_names'          => static fn (): string => lang('Variace herních módů', context: 'cutover'),
+            'game_modes_variations'              => static fn (): string => lang('Varianty herních módů', context: 'cutover'),
+            'mode_forks'                         => static fn (): string => lang('Vlastní úpravy módů', context: 'cutover'),
+            'players'                            => static fn (): string => lang('Registrovaní hráči', context: 'cutover'),
+            'player_connections'                 => static fn (): string => lang('Propojené účty hráčů', context: 'cutover'),
+            'rosters'                            => static fn (): string => lang('Soupisky', context: 'cutover'),
+            'roster_members'                     => static fn (): string => lang('Hráči soupisek', context: 'cutover'),
+            'session_groups'                     => static fn (): string => lang('Skupiny sezení', context: 'cutover'),
+            'session_group_reservations'         => static fn (): string => lang('Rezervace skupin', context: 'cutover'),
+            'leagues'                            => static fn (): string => lang('Ligy', context: 'cutover'),
+            'tournaments'                        => static fn (): string => lang('Turnaje', context: 'cutover'),
+            'tournament_groups'                  => static fn (): string => lang('Turnajové skupiny', context: 'cutover'),
+            'tournament_teams'                   => static fn (): string => lang('Turnajové týmy a jejich body', context: 'cutover'),
+            'tournament_players'                 => static fn (): string => lang('Turnajoví hráči', context: 'cutover'),
+            'tournament_games'                   => static fn (): string => lang('Turnajové zápasy a jejich párování s hrami', context: 'cutover'),
+            'tournament_game_teams'              => static fn (): string => lang('Výsledky týmů v turnajových zápasech', context: 'cutover'),
+            'tournament_game_players'            => static fn (): string => lang('Výsledky hráčů v turnajových zápasech', context: 'cutover'),
+            'tournament_progressions'            => static fn (): string => lang('Postupy v turnajích', context: 'cutover'),
+            'tournament_multi_progressions'      => static fn (): string => lang('Hromadné postupy v turnajích', context: 'cutover'),
+            'tournament_multi_progressions_from' => static fn (): string => lang('Skupiny hromadných postupů', context: 'cutover'),
+            'systems'                            => static fn (): string => lang('Herní systémy', context: 'cutover'),
+            'vests'                              => static fn (): string => lang('Stavy vest', context: 'cutover'),
+            'agents'                             => static fn (): string => lang('PC agenti (stará verze je nepoužívá)', context: 'cutover'),
+            'pack_service'                       => static fn (): string => lang('Servisní záznamy vest', context: 'cutover'),
+        ];
+    }
+
+    /**
+     * What nobody typed and going back loses all the same, of the kinds this database holds.
+     *
+     * @return list<Closure(): string>
+     * @throws Exception
+     */
+    public function lost(): array {
+        $labels = [
+            'live'       => static fn (): string => lang('živé události a záznamy her z agenta', context: 'cutover'),
+            'packs'      => static fn (): string => lang('údaje vest z konzole', context: 'cutover'),
+            'highlights' => static fn (): string => lang('zajímavosti z her', context: 'cutover'),
+            'prepared'   => static fn (): string => lang('připravené hry', context: 'cutover'),
+            'outbox'     => static fn (): string => lang('neodeslané změny pro LaserLigu', context: 'cutover'),
+        ];
+        $lost = [];
+        foreach (self::NOT_COMPARED as $table => $kind) {
+            if (isset($labels[$kind]) && ! isset($lost[$kind]) && QueryRows::fetch($this->db, 'SELECT 1 FROM %n LIMIT 1', $table) !== []) {
+                $lost[$kind] = $labels[$kind];
+            }
+        }
+
+        return array_values($lost);
+    }
+
+    /**
+     * To be asked before the installer changes the schema: unified tables without a remembered copy mean the new version
+     * ran on this database already, so what the old database holds cannot be told.
+     *
+     * @throws Exception
+     */
+    public function noteEarlierUse(): void {
+        $tables = QueryRows::fetch(
+            $this->db,
+            "SELECT [table_name] FROM [information_schema.tables]
+             WHERE [table_schema] = DATABASE() AND [table_name] IN ('games', 'page_info')",
+        );
+        if (count($tables) === 2 && ! $this->copied()) {
+            $this->db->query('REPLACE INTO [page_info] ([key], [value]) VALUES (%s, %s)', self::EARLIER, '1');
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function ranBefore(): bool {
+        return QueryRows::fetch($this->db, 'SELECT 1 FROM [page_info] WHERE [key] = %s', self::EARLIER) !== [];
+    }
+
+    /**
+     * Takes the staff's data and the legacy games of a copy of the old database, once: before anyone works with it.
+     *
+     * @throws Exception
+     */
+    public function captureCopy(): void {
+        if ($this->copied() || ! $this->hasLegacyGames()) {
+            return;
+        }
+        $this->db->query('DELETE FROM %n WHERE [source] <> %s', self::TABLE, self::GAMES);
+        $columns = $this->columns();
+        $this->fillSources(self::TABLE, $columns);
+        $this->fillOldGames(self::TABLE);
+        $this->db->query('REPLACE INTO [page_info] ([key], [value]) VALUES (%s, %s)', self::COPY, bin2hex(random_bytes(8)));
+    }
+
+    /**
+     * Takes the verified games; the rest too in a database whose copy was never taken.
      *
      * @throws Exception
      */
     public function capture(): void {
-        $this->db->query('DELETE FROM %n', self::TABLE);
-        $this->fill(self::TABLE);
+        $columns = $this->columns();
+        if ($this->copied()) {
+            $this->db->query('DELETE FROM %n WHERE [source] = %s', self::TABLE, self::GAMES);
+        } else {
+            $this->db->query('DELETE FROM %n', self::TABLE);
+            $this->fillSources(self::TABLE, $columns);
+            $this->fillOldGames(self::TABLE);
+        }
+        $this->fillGames(self::TABLE);
     }
 
     /**
-     * What differs from the stored fingerprint, by source. Sources without a difference are left out.
+     * Takes these tournament matches again: the move itself points them from a left-out second copy to the kept game.
+     *
+     * @param list<int> $matches
+     *
+     * @throws Exception
+     */
+    public function adoptMatches(array $matches): void {
+        if ($matches === [] || ! $this->copied()) {
+            return;
+        }
+        $this->db->query(
+            'DELETE FROM %n WHERE [source] = %s AND [row_key] IN %in',
+            self::TABLE,
+            'tournament_games',
+            array_map(strval(...), $matches),
+        );
+        $this->fillSource(self::TABLE, 'tournament_games', $this->columns(), $matches);
+    }
+
+    /**
+     * What differs from the stored fingerprints, by source. Sources without a difference are left out.
      *
      * @return array<string, array{new: list<string>, changed: list<string>, deleted: list<string>}> Names (or keys) of
      *         the rows
      * @throws Exception
      */
     public function changes(): array {
+        return $this->compare(function (string $target): void {
+            $this->fillSources($target, $this->columns());
+            $this->fillOldGames($target);
+            $this->fillGames($target);
+        }, '1 = 1');
+    }
+
+    /**
+     * Verified games the unified tables hold differently now: what a repeated move would overwrite.
+     *
+     * @return list<string> Codes
+     * @throws Exception
+     */
+    public function editedGames(): array {
+        $changes = $this->compare(fn (string $target) => $this->fillGames($target), "`source` = '" . self::GAMES . "'")[self::GAMES] ?? null;
+
+        return $changes === null ? [] : [...$changes['changed'], ...$changes['deleted']];
+    }
+
+    /**
+     * @param Closure(string): void $fill      Writes the present state into the table it is given
+     * @param literal-string        $condition Which stored rows the fill covers
+     *
+     * @return array<string, array{new: list<string>, changed: list<string>, deleted: list<string>}>
+     * @throws Exception
+     */
+    private function compare(Closure $fill, string $condition): array {
         $this->db->query('CREATE TEMPORARY TABLE [cutover_now] LIKE %n', self::TABLE);
         try {
-            $this->fill('cutover_now');
+            $fill('cutover_now');
             $changes = [];
             $queries = [
                 'new'     => 'SELECT [n.source], COALESCE([n.label], [n.row_key]) AS [name] FROM [cutover_now] [n]
@@ -88,7 +373,8 @@ final readonly class CutoverBaseline
                 'changed' => 'SELECT [n.source], COALESCE([n.label], [n.row_key]) AS [name] FROM [cutover_now] [n]
                               JOIN %n [b] ON [b.source] = [n.source] AND [b.row_key] = [n.row_key]
                               WHERE [b.hash] <> [n.hash] ORDER BY [n.source], [n.row_key]',
-                'deleted' => 'SELECT [b.source], COALESCE([b.label], [b.row_key]) AS [name] FROM %n [b]
+                'deleted' => 'SELECT [b.source], COALESCE([b.label], [b.row_key]) AS [name]
+                              FROM (SELECT * FROM %n WHERE ' . $condition . ') [b]
                               LEFT JOIN [cutover_now] [n] ON [b.source] = [n.source] AND [b.row_key] = [n.row_key]
                               WHERE [n.row_key] IS NULL ORDER BY [b.source], [b.row_key]',
             ];
@@ -109,7 +395,28 @@ final readonly class CutoverBaseline
     /**
      * @throws Exception
      */
-    private function fill(string $target): void {
+    private function copied(): bool {
+        return QueryRows::fetch($this->db, 'SELECT 1 FROM [page_info] WHERE [key] = %s', self::COPY) !== [];
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function hasLegacyGames(): bool {
+        foreach (self::LEGACY_SYSTEMS as $system) {
+            if (QueryRows::fetch($this->db, 'SELECT 1 FROM %n LIMIT 1', $system->value . '_games') !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, list<string>> Columns of each table of the database
+     * @throws Exception
+     */
+    private function columns(): array {
         $columns = [];
         foreach (
             QueryRows::fetch(
@@ -121,48 +428,115 @@ final readonly class CutoverBaseline
             $columns[$row->string('t')][] = $row->string('c');
         }
 
-        foreach (self::SOURCES as $source => [$table, $keys, $label, $ignored]) {
-            if ( ! isset($columns[$table])) {
-                continue;
-            }
-            $values = array_map(
-                static fn (string $column): string => 'COALESCE(' . self::quote($column) . ", '~')",
-                array_values(array_diff($columns[$table], $ignored)),
-            );
-            $key = implode(', ', array_map(self::quote(...), $keys));
-            $name = $label === null ? 'NULL' : 'LEFT(' . self::quote($label) . ', 190)';
-            $this->db->query(
-                'INSERT INTO %n ([source], [row_key], [label], [hash])
-                 SELECT %s, LEFT(CONCAT_WS(%s, ' . $key . '), 100), ' . $name . ", MD5(CONCAT_WS('|', " . implode(', ', $values) . ')) FROM %n'
-                . ($source === 'settings' ? ' WHERE [key] IN %in' : ''),
-                $target,
-                $source,
-                ':',
-                $table,
-                ...($source === 'settings' ? [self::SETTINGS] : []),
-            );
-        }
+        return $columns;
+    }
 
+    /**
+     * @param array<string, list<string>> $columns
+     *
+     * @throws Exception
+     */
+    private function fillSources(string $target, array $columns): void {
+        foreach (array_keys(self::SOURCES) as $source) {
+            $this->fillSource($target, $source, $columns);
+        }
+    }
+
+    /**
+     * @param array<string, list<string>> $columns
+     * @param list<int>|null              $only    Only these rows, by the first key column
+     *
+     * @throws Exception
+     */
+    private function fillSource(string $target, string $source, array $columns, ?array $only = null): void {
+        [$table, $keys, $label, $ignored] = self::SOURCES[$source];
+        if ( ! isset($columns[$table])) {
+            return;
+        }
+        $values = array_map(
+            static fn (string $column): string => 'COALESCE(`s`.' . self::quote($column) . ", '~')",
+            array_values(array_diff($columns[$table], $ignored)),
+        );
+        $key = implode(', ', array_map(static fn (string $column): string => '`s`.' . self::quote($column), $keys));
+        $name = $label === null ? 'NULL' : 'LEFT(' . $label . ', 190)';
+        $where = [];
+        $arguments = [];
+        if ($source === 'settings') {
+            $where[] = '`s`.`key` IN %in';
+            $arguments[] = self::SETTINGS;
+        }
+        if ($only !== null) {
+            $where[] = '`s`.' . self::quote($keys[0]) . ' IN %in';
+            $arguments[] = $only;
+        }
+        $this->db->query(
+            'INSERT INTO %n ([source], [row_key], [label], [hash])
+             SELECT %s, LEFT(CONCAT_WS(%s, ' . $key . '), 100), ' . $name . ", MD5(CONCAT_WS('|', " . implode(', ', $values) . ')) FROM %n `s`'
+            . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where)),
+            $target,
+            $source,
+            ':',
+            $table,
+            ...$arguments,
+        );
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function fillGames(string $target): void {
         $this->db->query(
             "INSERT INTO %n ([source], [row_key], [label], [hash])
              SELECT %s, [g.id], [g.code], MD5(CONCAT_WS('|', COALESCE([g.group_id], '~'), [g.game_type],
                     COALESCE([g.mode_name], '~'), COALESCE([g.mode_code], '~'), COALESCE([g.music_id], '~'),
                     COALESCE([m.mode_id], '~'), COALESCE([t.id_table], '~'), COALESCE([p.players], '~'),
-                    COALESCE([tm.teams], '~')))
+                    COALESCE([tm.teams], '~'), COALESCE(JSON_EXTRACT([g.meta], '$.legacy.hand.match'), '~')))
              FROM [games] [g]
              LEFT JOIN [game_legacy_modes] [m] ON [m.game_id] = [g.id]
              LEFT JOIN [table_games] [t] ON [t.code] = [g.code]
              LEFT JOIN (
-                 SELECT [game_id], MD5(GROUP_CONCAT(CONCAT_WS(',', [name], COALESCE([user_id], '~'), [score], [skill], [vest]) ORDER BY [id] SEPARATOR ';')) AS [players]
+                 SELECT [game_id], MD5(GROUP_CONCAT(CONCAT_WS(',', [name], COALESCE([user_id], '~'), [score], [skill], [vest], COALESCE([position], '~')) ORDER BY [id] SEPARATOR ';')) AS [players]
                  FROM [game_players] GROUP BY [game_id]
              ) [p] ON [p.game_id] = [g.id]
              LEFT JOIN (
-                 SELECT [game_id], MD5(GROUP_CONCAT(CONCAT_WS(',', COALESCE([name], '~'), [score], COALESCE([bonus], '~')) ORDER BY [id] SEPARATOR ';')) AS [teams]
+                 SELECT [game_id], MD5(GROUP_CONCAT(CONCAT_WS(',', COALESCE([name], '~'), [score], COALESCE([bonus], '~'), COALESCE([position], '~')) ORDER BY [id] SEPARATOR ';')) AS [teams]
                  FROM [game_teams] GROUP BY [game_id]
              ) [tm] ON [tm.game_id] = [g.id]",
             $target,
             self::GAMES,
         );
+    }
+
+    /**
+     * The legacy games by what staff change of one with the old version. Accounts, music and the mode number are left
+     * out: their foreign keys empty them when the new version deletes what they point to.
+     *
+     * @throws Exception
+     */
+    private function fillOldGames(string $target): void {
+        foreach (self::LEGACY_SYSTEMS as $system) {
+            $this->db->query(
+                "INSERT INTO %n ([source], [row_key], [label], [hash])
+                 SELECT %s, CONCAT(%s, [g.id_game]), COALESCE([g.code], [g.id_game]),
+                        MD5(CONCAT_WS('|', COALESCE([g.id_group], '~'), COALESCE([g.id_table], '~'), [g.game_type],
+                        COALESCE([g.mode_name], '~'), COALESCE([p.players], '~'), COALESCE([tm.teams], '~')))
+                 FROM %n [g]
+                 LEFT JOIN (
+                     SELECT [id_game], MD5(GROUP_CONCAT(CONCAT_WS(',', [name], [score], [skill], [vest], [position]) ORDER BY [id_player] SEPARATOR ';')) AS [players]
+                     FROM %n GROUP BY [id_game]
+                 ) [p] ON [p.id_game] = [g.id_game]
+                 LEFT JOIN (
+                     SELECT [id_game], MD5(GROUP_CONCAT(CONCAT_WS(',', [name], [score], COALESCE([bonus], '~'), [position]) ORDER BY [id_team] SEPARATOR ';')) AS [teams]
+                     FROM %n GROUP BY [id_game]
+                 ) [tm] ON [tm.id_game] = [g.id_game]",
+                $target,
+                self::OLD_GAMES,
+                $system->value . ':',
+                $system->value . '_games',
+                $system->value . '_players',
+                $system->value . '_teams',
+            );
+        }
     }
 
     private static function quote(string $column): string {

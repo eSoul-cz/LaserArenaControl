@@ -23,6 +23,14 @@ metrics:
       help: "How many times was import pushed into task queue."
       labels:
         - producer
+    result_file_scan_decisions_total:
+      type: counter
+      help: "What the results scan decided about each file it saw."
+      labels:
+        - system
+        - action
+        - reason
+        - status
     result_file_imports_total:
       type: counter
       help: "Total number of processed result file import commands."

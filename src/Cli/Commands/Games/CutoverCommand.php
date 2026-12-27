@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Cli\Commands\Games;
 
 use App\Arena\Tables\Services\TableGameLinks;
+use App\Competition\Models\Game as TournamentGame;
 use App\Core\App;
 use App\Cron\ResultsImportJob;
 use App\Game\Application\Cutover\CutoverBaseline;
@@ -20,13 +21,17 @@ use App\Game\Infrastructure\MigrationLock;
 use App\Game\Infrastructure\MigrationStopped;
 use App\Game\Infrastructure\ReadOnlyRun;
 use App\Install\Install;
+use App\Services\GameSaver;
 use Closure;
+use Dibi\Exception;
 use InvalidArgumentException;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\QueryRows;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Migration\DeathOwnTable;
+use Lsr\LgDomain\Migration\Legacy\LegacyRow;
 use Lsr\LgDomain\Migration\Verify\LegacyKey;
+use Lsr\LgDomain\Migration\Verify\VerificationReport;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -52,6 +57,8 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     /** The table of the `deathOwn` found in the result files, kept beside the report */
     private const string DEATH_OWN = ROOT . 'private/cutover-death-own.json';
     private const int HEARTBEAT_SECONDS = 10;
+    /** The installer reports no progress: the locks are held this long while it runs */
+    private const int INSTALL_SECONDS = 3600;
     private const int SHOWN = 20;
     /** The second copies of an arena's games are read at once: about 320 MB for the biggest arena. The images set 512 MB. */
     private const string MEMORY = '512M';
@@ -85,7 +92,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     }
 
     protected function configure(): void {
-        $this->addOption('check', null, InputOption::VALUE_NONE, 'Only check what has to hold before the games are moved; stores nothing.');
+        $this->addOption('check', null, InputOption::VALUE_NONE, 'Only check what has to hold before the games are moved; stores nothing in the database.');
         $this->addOption('mode-mapping', null, InputOption::VALUE_REQUIRED, 'The mapping of the legacy modes (JSON). Default: LAC_MODE_MAPPING, else private/mode-mapping.json, else a proposal written there.');
         $this->addOption('death-own', null, InputOption::VALUE_REQUIRED, 'Table of the deathOwn values the old rows lost (JSON). Default: read from the result files.');
         $this->addOption('accept-unmapped', null, InputOption::VALUE_NONE, 'Go on although more than 5 % of the games get no mode.');
@@ -140,16 +147,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
 
         $scan = $this->locks->createLock(ResultsImportJob::LOCK, MigrationLock::TTL);
         try {
-            $record = $this->state->record();
-            if ($record !== null && $record['fingerprint'] === $this->state->fingerprint()) {
-                $at = $record['verifiedAt']->format('j. n. Y H:i');
-                $this->report->ok(
-                    static fn (): string => sprintf(
-                        lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
-                        $at,
-                    ),
-                );
-                $this->flush();
+            if ($this->alreadyVerified()) {
                 return self::SUCCESS;
             }
 
@@ -193,6 +191,14 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 return $this->refuse();
             }
 
+            // Another run may have finished between the first look and the locks
+            if ($this->alreadyVerified()) {
+                return self::SUCCESS;
+            }
+            if ($this->state->record() !== null) {
+                $this->state->moving();
+            }
+
             return $this->cutover($input, $mapping, $deathOwnFile, $scan->refresh(...));
         } catch (MigrationStopped) {
             $this->report->fail(
@@ -211,6 +217,23 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             $scan->release();
             $this->lock->release();
         }
+    }
+
+    private function alreadyVerified(): bool {
+        $record = $this->state->record();
+        if ($record === null || ! $this->state->matches($record)) {
+            return false;
+        }
+        $at = $record['verifiedAt']->format('j. n. Y H:i');
+        $this->report->ok(
+            static fn (): string => sprintf(
+                lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
+                $at,
+            ),
+        );
+        $this->flush();
+
+        return true;
     }
 
     /**
@@ -234,6 +257,8 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         };
 
         $this->section(static fn (): string => lang('Úprava databáze', context: 'cutover'));
+        $this->lock->renew(self::INSTALL_SECONDS);
+        $refreshScan((float) self::INSTALL_SECONDS);
         $log = new BufferedOutput();
         if ( ! Install::install(false, $log)) {
             $this->output->writeln(OutputFormatter::escape($log->fetch()));
@@ -242,19 +267,24 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         }
         // The installer skips this step with the switch on; links of games stored before the move
         (new TableGameLinks())->reconcile();
-        $heartbeat();
+        // Back to the short lifetime, renewed by the heartbeat
+        $this->lock->renew();
+        $refreshScan(null);
         $this->report->ok(static fn (): string => lang('Schéma databáze je aktuální, stoly u her propojené.', context: 'cutover'));
         $mapping->store();
 
-        $deathOwn = $this->deathOwn($deathOwnFile);
-        $before = $this->state->fingerprint();
+        $deathOwn = $this->deathOwn($deathOwnFile, $heartbeat);
+        $fingerprint = $this->state->fingerprint();
+        $content = $this->state->content();
         $options = new GameMigrationOptions($mapping->mapping, $deathOwn, true, heartbeat: $heartbeat);
 
         $this->section(static fn (): string => lang('Převod her', context: 'cutover'));
         $sources = [];
         $leftOut = [];
+        $matches = [];
         foreach ([System::Evo5, System::Evo6] as $system) {
             $source = $sources[$system->value] = $this->migration->source($system);
+            array_push($matches, ...$this->matchesOfSecondCopies($source));
             $leftOut[$system->value] = $this->migrate($source, $options);
         }
 
@@ -264,21 +294,27 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $verifyOptions = new GameMigrationOptions($mapping->mapping, $deathOwn, heartbeat: $heartbeat);
         $summary = ['systems' => []];
         foreach ($sources as $system => $source) {
-            [$report, $snapshots, $numbers] = ($this->readOnly)(
-                fn (Connection $db): array => $this->migration->on($db)->verify($source, $verifyOptions),
-            );
             // Games the new tables cannot hold are not stored, so the verification misses them
             $unstorable = $leftOut[$system]['unstorable'];
-            $missing = array_values(array_diff(array_map(static fn (LegacyKey $key): int => $key->legacyId, $report->missing), $unstorable));
-            $differences = [
-                ...array_map(static fn (array $mismatch): string => (string) $mismatch['legacyId'], $report->mismatches),
-                ...array_map(strval(...), $missing),
-                ...array_map(static fn (LegacyKey $key): string => (string) $key->legacyId, $report->gone),
-                ...$snapshots,
-                ...$numbers,
-            ];
+            [$report, $differences] = $this->verify($source, $verifyOptions, $unstorable);
+            if ($differences !== []) {
+                // Moved before with other inputs: a run that stopped or did not pass, with another mode mapping or
+                // deathOwn table, or a game the old version changed since
+                $this->migration->refresh($source, $options, $differences);
+                $this->output->writeln('');
+                $again = count($differences);
+                $this->report->info(
+                    static fn (): string => sprintf(
+                        lang('%s: %d her se lišilo od staré databáze, převedl jsem je znovu.', context: 'cutover'),
+                        strtoupper($system),
+                        $again,
+                    ),
+                );
+                [$report, $differences] = $this->verify($source, $verifyOptions, $unstorable);
+            }
             $summary['systems'][$system] = $this->counts(System::from($system), $source, count($leftOut[$system]['games']));
             $checked = $report->checked;
+            $gone = array_map(static fn (LegacyKey $key): int => $key->legacyId, $report->gone);
             if ($differences !== []) {
                 $clean = false;
                 $this->report->fail(
@@ -288,8 +324,20 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                         count($differences),
                     ),
                 );
-                $this->report->items($differences, self::SHOWN);
-            } elseif ($checked > 0) {
+                $this->report->items(array_map(strval(...), $differences), self::SHOWN);
+            }
+            if ($gone !== []) {
+                $clean = false;
+                $this->report->fail(
+                    static fn (): string => sprintf(
+                        lang('%s: %d her bylo po převodu ve staré databázi smazáno. Vyprázdněte databázi nové verze a nahrajte kopii znovu.', context: 'cutover'),
+                        strtoupper($system),
+                        count($gone),
+                    ),
+                );
+                $this->report->items(array_map(strval(...), $gone), self::SHOWN);
+            }
+            if ($differences === [] && $gone === [] && $checked > 0) {
                 $this->report->ok(
                     static fn (): string => sprintf(
                         lang('%s: zkontrolováno %d her, všechny převedené odpovídají staré databázi.', context: 'cutover'),
@@ -308,16 +356,16 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             $this->report->items($lost, self::SHOWN);
             $clean = $clean && $accepted;
         }
-        $matches = $this->migration->matchesWithoutGame();
-        if ($matches !== []) {
+        $withoutGame = $this->migration->matchesWithoutGame();
+        if ($withoutGame !== []) {
             $this->report->info(
                 static fn (): string => sprintf(
                     lang('Zápasy turnajů, jejichž hra v databázi chybí (i dříve): %d', context: 'cutover'),
-                    count($matches),
+                    count($withoutGame),
                 ),
             );
         }
-        if ($this->state->fingerprint() !== $before) {
+        if ($this->state->content() !== $content) {
             $clean = false;
             $this->report->fail(
                 static fn (): string => lang(
@@ -348,9 +396,13 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             return self::NOT_VERIFIED;
         }
 
-        $this->baseline->capture();
         $summary += ['mapping' => $mapping->file, 'leftOut' => count($lost), 'seconds' => $seconds];
-        $this->state->markVerified($summary, $before);
+        // The record and what the way back compares with are written together or not at all
+        GameSaver::whole(function () use ($matches, $summary, $fingerprint): void {
+            $this->baseline->adoptMatches($matches);
+            $this->baseline->capture();
+            $this->state->markVerified($summary, $fingerprint);
+        });
         $this->section(
             static fn (): string => sprintf(
                 lang('Převod je hotový a zkontrolovaný (%s).', context: 'cutover'),
@@ -416,6 +468,50 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     }
 
     /**
+     * @param list<int> $unstorable
+     *
+     * @return array{VerificationReport, list<int>} The report and the legacy ids of the games that differ
+     * @throws Throwable
+     */
+    private function verify(LegacyGamesWithoutSecondCopies $source, GameMigrationOptions $options, array $unstorable): array {
+        [$report, $snapshots, $numbers] = ($this->readOnly)(
+            fn (Connection $db): array => $this->migration->on($db)->verify($source, $options),
+        );
+        $differences = [
+            ...array_column($report->mismatches, 'legacyId'),
+            ...array_diff(array_map(static fn (LegacyKey $key): int => $key->legacyId, $report->missing), $unstorable),
+            // `evo5 12`
+            ...array_map(static fn (string $game): int => (int) substr($game, (int) strrpos($game, ' ') + 1), [...$snapshots, ...$numbers]),
+        ];
+        $differences = array_values(array_unique($differences));
+        sort($differences);
+
+        return [$report, $differences];
+    }
+
+    /**
+     * Tournament matches that point to a second copy the move leaves out: it points them to the kept game.
+     *
+     * @return list<int>
+     * @throws Exception
+     */
+    private function matchesOfSecondCopies(LegacyGamesWithoutSecondCopies $source): array {
+        if ($source->tournamentCodes === []) {
+            return [];
+        }
+
+        return array_map(
+            static fn (LegacyRow $row): int => $row->int('id_game'),
+            QueryRows::fetch(
+                $this->db,
+                'SELECT [id_game] FROM %n WHERE [code] IN %in',
+                TournamentGame::TABLE,
+                array_map(strval(...), array_keys($source->tournamentCodes)),
+            ),
+        );
+    }
+
+    /**
      * @return array{legacy: int, moved: int, secondCopies: int, deathOwnUnknown: int}
      * @throws Throwable
      */
@@ -454,11 +550,13 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     }
 
     /**
+     * @param Closure(): void $heartbeat
+     *
      * @throws Throwable
      */
-    private function deathOwn(?string $file): DeathOwnTable {
+    private function deathOwn(?string $file, Closure $heartbeat): DeathOwnTable {
         if ($file === null) {
-            $found = $this->resultFiles->deathOwn();
+            $found = $this->resultFiles->deathOwn($heartbeat);
             $file = self::DEATH_OWN;
             if (file_put_contents($file, json_encode($found['table'], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) === false) {
                 throw new InvalidArgumentException('Cannot write ' . $file);
@@ -511,7 +609,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $name = $folder . date('Y-m-d-His') . '-cutover-';
         $translations = App::getInstance()->translations;
         foreach (self::LANGUAGES as $short => $lang) {
-            file_put_contents($name . $short . '.txt', $this->report->render($translations, $lang));
+            file_put_contents($name . $short . '.txt', $this->report->render($translations, $lang, whole: true));
         }
         $translations->setLang($this->lang);
         $this->output->writeln("\n" . $name . '{cs,en}.txt');

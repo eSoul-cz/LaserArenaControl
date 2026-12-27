@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Cli\Commands\Games;
 
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use Dibi\Exception;
 use Lsr\Db\DB;
@@ -13,6 +15,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class DeduplicateCommand extends Command
 {
+    public function __construct(
+        private readonly UnifiedGamesSwitch $unified,
+        private readonly CutoverState       $cutover,
+    ) {
+        parent::__construct();
+    }
+
     public static function getDefaultName(): ?string {
         return 'games:deduplicate';
     }
@@ -22,6 +31,14 @@ class DeduplicateCommand extends Command
     }
 
     public function execute(InputInterface $input, OutputInterface $output): int {
+        // The old tables of a moved database are what the move is checked against, and the new ones hold no second copy
+        if ($this->unified->enabled || $this->cutover->record() !== null) {
+            $output->writeln(
+                '<error>This database was moved to the unified game tables (games:cutover): the old tables are not '
+                . 'deleted from any more, and the move leaves second copies of games out itself. Nothing was removed.</error>',
+            );
+            return self::FAILURE;
+        }
         DB::getConnection()->begin();
 
         foreach (GameFactory::getSupportedSystems() as $system) {

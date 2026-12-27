@@ -146,7 +146,20 @@ final readonly class ArenaModeMapping
             ['byTitle' => (object) $mapping['byTitle'], 'byId' => (object) $mapping['byId']],
             JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE,
         );
-        if (file_put_contents($file, $json . "\n") === false) {
+        self::replace($file, $json . "\n");
+    }
+
+    /**
+     * Writes a mapping file whole or not at all: a half of one would stop every later run and the import.
+     *
+     * @throws InvalidArgumentException When the file cannot be written
+     */
+    public static function replace(string $file, string $content): void {
+        $written = $file . '.' . getmypid() . '.tmp';
+        if (file_put_contents($written, $content) !== strlen($content) || ! rename($written, $file)) {
+            if (is_file($written)) {
+                unlink($written);
+            }
             throw new InvalidArgumentException('Cannot write the mode mapping file ' . $file);
         }
     }
@@ -186,7 +199,7 @@ final readonly class ArenaModeMapping
         $deathmatch = ($team || $solo || in_array('dm', $words, true))
             && array_all($words, static fn (string $word): bool => preg_match(self::DEATHMATCH_WORD, $word) === 1);
         if ($deathmatch || str_contains($folded, 'turnaj')) {
-            return $soloGames ? 'dm' : 'tdm';
+            return $isSolo ? 'dm' : 'tdm';
         }
 
         return null;

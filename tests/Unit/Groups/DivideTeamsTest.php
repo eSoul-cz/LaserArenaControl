@@ -43,6 +43,12 @@ class DivideTeamsTest extends TestCase
         self::assertEqualsCanonicalizing([4, 5, 6, 7, 8], array_merge(...$plan->created));
     }
 
+    public function test_no_more_new_teams_than_needed(): void {
+        $plan = self::divide()->plan(self::equal(9), [], DivideWho::Free, 3, fill: false, create: true, fair: false);
+
+        self::assertSame([3, 3, 3], array_map(count(...), $plan->created));
+    }
+
     public function test_free_places_are_filled_first_and_the_rest_make_new_teams(): void {
         $plan = self::divide()->plan(
             self::equal(10),
@@ -128,12 +134,12 @@ class DivideTeamsTest extends TestCase
     }
 
     public function test_fair_swaps_until_no_swap_helps(): void {
-        // Greedy alone gives 8+5+4 against 7+6+4.
-        $strength = [1 => 8.0, 2 => 7.0, 3 => 6.0, 4 => 5.0, 5 => 4.0, 6 => 4.0];
+        // Strongest to the weakest side alone gives 8+5+4 against 7+6.
+        $strength = [1 => 8.0, 2 => 7.0, 3 => 6.0, 4 => 5.0, 5 => 4.0];
 
         $plan = self::divide()->plan($strength, [], DivideWho::Free, 3, fill: false, create: true, fair: true);
 
-        self::assertSame([17.0, 17.0], self::sums($plan, $strength));
+        self::assertSame([15.0, 15.0], self::sums($plan, $strength));
     }
 
     public function test_fair_sums_differ_less_than_random_ones(): void {

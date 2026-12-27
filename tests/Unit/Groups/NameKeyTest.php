@@ -21,6 +21,7 @@ class NameKeyTest extends TestCase
         yield 'emoji' => ['Bára 🔥', 'Bára'];
         yield 'emoji with joiners and variation' => ["👨‍👩‍👧 Eliška ❤️", 'Eliška'];
         yield 'signs' => ['Anna-Marie.', 'Anna Marie'];
+        yield 'invisible hyphen' => ["Hon\u{00AD}za", 'Honza'];
         yield 'letters without decomposition' => ['Łukasz Đorđe', 'lukasz dorde'];
         yield 'fancy letters' => ['𝓗𝓸𝓷𝔃𝓪', 'Honza'];
         yield 'emoji only, with and without variation' => ['❤️', '❤'];

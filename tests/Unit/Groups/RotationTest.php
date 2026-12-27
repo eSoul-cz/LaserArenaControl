@@ -82,6 +82,10 @@ class RotationTest extends TestCase
         }
     }
 
+    public function test_the_newest_round_counts_whoever_is_named_last_in_a_game(): void {
+        self::assertSame(2, Rotation::state([1, 2, 3], [[1, 2], [1, 3]])->round);
+    }
+
     public function test_somebody_removed_from_the_group_does_not_count(): void {
         $state = Rotation::state([1, 2], [[1, 9], [1, 9]]);
 

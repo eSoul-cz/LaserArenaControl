@@ -35,6 +35,7 @@ class SimilarNamesTest extends TestCase
         yield 'the same person' => ['Adéla', 'adela'];
         yield 'numbered on purpose' => ['Honza', 'Honza 2'];
         yield 'two numbered' => ['Honza 2', 'Honza 3'];
+        yield 'two changes, one of them looking like a swap' => ['Dana', 'Dxaa'];
         yield 'two initials' => ['Anna K', 'Anna M.'];
         yield 'short names a letter apart' => ['Ema', 'Eva'];
         yield 'two letter beginning' => ['Al', 'Aleš'];

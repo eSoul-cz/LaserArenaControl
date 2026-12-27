@@ -35,6 +35,12 @@ class NextPairTest extends TestCase
         self::assertEquals(new Suggestion([1, 2], [3, 4], 2), NextPair::suggest($teams, [[1, 2]], [[2, 1]]));
     }
 
+    public function test_the_order_of_the_teams_decides_between_equals(): void {
+        $teams = [new NextPairTeam(3, 5), new NextPairTeam(1, 5), new NextPairTeam(2, 5)];
+
+        self::assertSame([3, 1], NextPair::suggest($teams, [])?->teamIds);
+    }
+
     public function test_a_paused_team_is_not_suggested(): void {
         $teams = [new NextPairTeam(1, 90, paused: true), new NextPairTeam(2, 1), new NextPairTeam(3, 2)];
 

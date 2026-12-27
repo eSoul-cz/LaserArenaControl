@@ -130,7 +130,8 @@ final class Payments
     }
 
     /**
-     * The rows of $rows that $other doesn't have, counting repeats.
+     * The rows of $rows that $other doesn't have. No game is paid twice, and the prepaid rows are only ever all kept or
+     * all removed, so their number needs no counting.
      *
      * @param list<?string> $rows
      * @param list<?string> $other
@@ -140,11 +141,8 @@ final class Payments
     private static function missing(int $person, array $rows, array $other): array {
         $missing = [];
         foreach ($rows as $code) {
-            $at = array_search($code, $other, true);
-            if ($at === false) {
+            if ( ! in_array($code, $other, true)) {
                 $missing[] = new PaymentRow($person, $code);
-            } else {
-                unset($other[$at]);
             }
         }
         return $missing;

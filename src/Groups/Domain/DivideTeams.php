@@ -69,7 +69,6 @@ final readonly class DivideTeams
 
         // The slots: the people who stay, and how many places each gets. Everybody anew leaves only who pauses.
         $kept = $places = [];
-        $dissolve = $who === DivideWho::All && ! $fill;
         foreach ($active as $i => $team) {
             $kept[$i] = $who === DivideWho::All
                 ? array_values(array_filter($team->people, static fn (int $person): bool => isset($pause[$person])))
@@ -123,7 +122,7 @@ final readonly class DivideTeams
 
         $changed = [];
         foreach ($active as $i => $team) {
-            $people = $dissolve ? $kept[$i] : [...$kept[$i], ...$assigned[$i]];
+            $people = [...$kept[$i], ...$assigned[$i]];
             if (count($people) !== count($team->people) || array_diff($people, $team->people) !== []) {
                 $changed[$team->id] = $people;
             }

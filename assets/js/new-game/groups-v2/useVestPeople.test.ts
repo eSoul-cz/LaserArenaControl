@@ -135,13 +135,32 @@ describe('people of a group on the vests', () => {
         expect(rows()).toEqual({});
     });
 
-    it('the load names the team of a side only while the side is that team', async () => {
+    it('the load names the team that has at least half of a side, so that a swap reaches LAC', async () => {
         const { form, people, a, person } = await setup();
+        const named = () => form.toLoadBody('load').team[0]!.team;
+        const join = (id: number) => {
+            people.put(a, person(id));
+            form.setTeam(people.onVests.value.get(id)!, 0);
+        };
         people.toggleTeam(a, a.teams[0]!);
-        expect(form.toLoadBody('load').team[0]).toEqual({ name: 'Draci', team: '21' });
+        expect(named()).toBe('21');
 
-        people.put(a, person(15));
-        form.setTeam(2, 0);
+        // Two of Draci, two others: still Draci.
+        join(15);
+        join(14);
+        expect(named()).toBe('21');
+
+        // Three others outnumber them, and no other team has half.
+        form.setName(people.onVests.value.get(14)!, 'Guest');
+        join(13);
+        expect(named()).toBeUndefined();
+    });
+
+    it('names no team for a side two teams have half of each', async () => {
+        const { form, people, a, person } = await setup();
+        for (const id of [11, 13]) people.put(a, person(id));
+        for (const vest of form.activeVests.value) form.setTeam(vest, 0);
+
         expect(form.toLoadBody('load').team[0]).not.toHaveProperty('team');
     });
 

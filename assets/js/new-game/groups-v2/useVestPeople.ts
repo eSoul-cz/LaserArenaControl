@@ -292,19 +292,30 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
 
     const dismiss = () => (question.value = null);
 
-    /** A side is a team when every player of its colour is one of that team's people. */
+    /**
+     * The team of a side: the one with at least half of the colour's players among its people, none when two have half
+     * each. LAC then takes a swap as the team's new people.
+     */
     const sideTeams = computed(() => {
         const group = formGroup.value;
-        const sides = new Map<number, number | null>();
-        if (group) {
-            for (const vest of form.activeVests.value) {
-                const player = form.players[vest]!;
-                if (player.team === null) continue;
-                const team = group.persons.find((person) => person.id === player.personId)?.teamId ?? null;
-                sides.set(player.team, sides.has(player.team) && sides.get(player.team) !== team ? null : team);
-            }
+        const result: Record<number, number> = {};
+        if (!group) return result;
+        const sides = new Map<TeamKey, (number | null)[]>();
+        for (const vest of form.activeVests.value) {
+            const player = form.players[vest]!;
+            if (player.team === null) continue;
+            const team = group.persons.find((person) => person.id === player.personId)?.teamId ?? null;
+            const side = sides.get(player.team);
+            if (side) side.push(team);
+            else sides.set(player.team, [team]);
         }
-        return Object.fromEntries([...sides].flatMap(([colour, team]) => (team === null ? [] : [[colour, team]])));
+        for (const [colour, players] of sides) {
+            const counts = new Map<number, number>();
+            for (const team of players) if (team !== null) counts.set(team, (counts.get(team) ?? 0) + 1);
+            const halves = [...counts].filter(([, count]) => count * 2 >= players.length);
+            if (halves.length === 1) result[colour] = halves[0]![0];
+        }
+        return result;
     });
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 

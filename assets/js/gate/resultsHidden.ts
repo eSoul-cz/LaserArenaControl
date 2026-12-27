@@ -1,13 +1,16 @@
 import GateScreen from './gateScreen';
 import {PlayerData} from '../components/gate/types';
-import ResultsAnimation, {AnimationState, updateAccuracySVG} from '../components/gate/animateResults';
+import ResultsAnimation, {AnimationState} from '../components/gate/animateResults';
+import {dropHighlights} from '../components/gate';
 
 const gameResultsExp = /results-game-(\d+)/;
+const styleExp = /hidden-(reveal|message|podium|classified)/;
 
 export default class ResultsHiddenScreen implements GateScreen {
 	content: HTMLDivElement;
 	private removePreviousContent: () => void;
-    private animation: HiddenResultsAnimation;
+	private animation: HiddenResultsAnimation | null = null;
+	private reveal: ReturnType<typeof setTimeout> | null = null;
 
 	init(content: HTMLDivElement, removePreviousContent: () => void): void {
 		this.content = content;
@@ -16,28 +19,48 @@ export default class ResultsHiddenScreen implements GateScreen {
 
 	animateIn(): void {
 		this.content.classList.add('content', 'in');
+		// The tips under the screen may still be highlights of the results shown before it.
+		dropHighlights();
 
 		setTimeout(() => {
 			this.removePreviousContent();
 			this.content.classList.remove('in');
 		}, 2000);
 
-        this.animation = new HiddenResultsAnimation(this.content);
-        this.animation.start();
+		const overlay = this.content.querySelector<HTMLElement>('.hidden-overlay');
+		if (overlay) {
+			const content = this.content;
+			this.reveal = setTimeout(() => {
+				content.classList.add('revealed');
+			}, Number(overlay.dataset.after) * 1000);
+		}
+
+		if (this.content.querySelector('.player') && /hidden-(reveal|message)/.test(this.content.className)) {
+			this.animation = new HiddenResultsAnimation(this.content);
+			if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+				this.animation.still();
+			} else {
+				this.animation.start();
+			}
+			// Only now: before this the rows hold the real numbers.
+			this.content.classList.add('animated');
+		}
 	}
 
 	animateOut(): void {
 		this.content.classList.add('out');
-        this.animation.stop();
+		this.stop();
 	}
 
 	isSame(active: GateScreen): boolean {
 		if (!(active instanceof ResultsHiddenScreen)) {
 			return false;
 		}
-		const matchNew = this.content.className.match(gameResultsExp);
-		const matchActive = active.content.className.match(gameResultsExp);
-		return matchNew !== null && matchActive !== null && (matchNew[1] ?? '') === (matchActive[1] ?? '');
+		return [gameResultsExp, styleExp].every(exp => {
+			const matchNew = this.content.className.match(exp);
+			const matchActive = active.content.className.match(exp);
+			return matchNew !== null && matchActive !== null && matchNew[1] === matchActive[1];
+		});
 	}
 
 	showTimer(): boolean {
@@ -45,15 +68,43 @@ export default class ResultsHiddenScreen implements GateScreen {
 	}
 
 	clear() {
+		this.stop();
 		this.content = undefined;
+	}
+
+	private stop(): void {
+		this.animation?.stop();
+		if (this.reveal !== null) {
+			clearTimeout(this.reveal);
+			this.reveal = null;
+		}
 	}
 }
 
+/** The animation of the results with made-up numbers: they never settle. */
 class HiddenResultsAnimation extends ResultsAnimation {
 
     start() {
         super.start();
         this.showInfo();
+    }
+
+    hideInfo() {
+        this.info?.classList.add('hide');
+    }
+
+    /** Stopped, the rows stay as they are: the final numbers are never drawn. */
+    protected animationDone() {
+    }
+
+    /** One made-up value of everything, for a screen that must not move. */
+    still(): void {
+        for (const playerData of this.playersData) {
+            this.updatePlayerIteration(playerData, undefined);
+        }
+        for (const team of this.teamsData.values()) {
+            team.scoreValueEl.innerText = Math.round(team.currentScore).toLocaleString();
+        }
     }
 
     protected updatePlayerIteration(playerData: PlayerData, state: AnimationState) {
@@ -91,8 +142,9 @@ class HiddenResultsAnimation extends ResultsAnimation {
     }
 
     private randomIncrement(current: number, min: number, max: number, maxStep: number = 250): number {
+        // Players with the same score: any range serves, the numbers are made up.
         if (max <= min) {
-            throw new Error("Max value must be greater than min value in randomIncrement");
+            max = min + 1000;
         }
         const ratio = (current - min) / (max - min);
         const isNegative = Math.random() < ratio;

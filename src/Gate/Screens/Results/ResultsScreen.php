@@ -10,11 +10,13 @@ use App\Game\Application\View\GameView;
 use App\Game\Application\View\ModeView;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\GameModes\CustomResultsMode;
+use App\Gate\Hiding\ResultsHiding;
 use App\Gate\Screens\GateScreen;
 use App\Gate\Settings\GateSettings;
 use App\Gate\Settings\ResultsSettings;
 use Exception;
 use Lsr\Core\Requests\Dto\ErrorResponse;
+use Lsr\Core\Templating\Latte;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Throwable;
@@ -24,6 +26,10 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
     use WithResultsSettings;
 
     private ?ResultsScreenInterface $childScreen = null;
+
+    public function __construct(Latte $latte, private readonly ResultsHiding $hiding) {
+        parent::__construct($latte);
+    }
 
     /**
      * @inheritDoc
@@ -44,14 +50,14 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
      * @inheritDoc
      */
     public static function getSettingsForm(): string {
-        return 'gate/settings/results.latte';
+        return 'gate/settings/resultsWithHidden.latte';
     }
 
     /**
      * @inheritDoc
      */
     public static function buildSettingsFromForm(array $data): GateSettings {
-        return new ResultsSettings(isset($data['time']) ? (int) $data['time'] : null);
+        return ResultsSettings::fromForm($data);
     }
 
     /**
@@ -98,45 +104,51 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
             throw new RuntimeException('Game must be set.');
         }
 
-        // Check if game results should be hidden
-        if ($game->getMeta()['resultsHidden'] ?? false) {
+        // Hidden by the gate's switch, or by the flag a game was loaded with
+        if (($game->getMeta()['resultsHidden'] ?? false) || $this->hiding->hides($game)) {
             $childScreen = App::getService('gate.screens.results.hidden');
-            assert($childScreen instanceof ResultsScreenInterface && $childScreen instanceof GateScreen);
-            $childScreen->setReloadTime(null)->setGame($game)->setParams($this->params);
+            assert($childScreen instanceof ResultsHiddenScreen);
+            $childScreen->setSettings($this->getSettings())->setReloadTime(null)->setGame($game)->setParams($this->params);
             $this->childScreen = $childScreen;
             return $this->childScreen;
         }
 
-        // Find correct screen based on game
-        $mode = $game->mode;
-        if ($mode instanceof CustomResultsMode) {
-            /** @var class-string<ResultsScreenInterface&GateScreen> $screenClass */
-            $screenClass = $mode->getCustomGateScreen();
-            if (class_exists($screenClass)) {
-                // @phpstan-ignore-next-line
-                $this->childScreen = App::getService($screenClass::getDiKey());
-            }
-        }
+        $this->childScreen = $this->modeScreen($game);
 
-        // Default to basic rankable
-        /** @var 'evo5'|'evo6'|'laserforce'|string $system */
-        $system = $game::SYSTEM;
-        if ( ! isset($this->childScreen)) {
-            $screen = match ($system) {
-                'evo5', 'evo6' => App::getService('gate.screens.results.lasermaxx.rankable'),
-                default => throw new Exception('Cannot find results screen for system ' . $system),
-            };
-            assert($screen instanceof ResultsScreenInterface);
-            $this->childScreen = $screen;
-        }
-
-        assert($this->childScreen instanceof GateScreen);
         $this->childScreen->setSettings($this->getSettings())
             ->setReloadTime(null)
             ->setGame($game)
             ->setParams($this->params);
 
         return $this->childScreen;
+    }
+
+    /**
+     * The results screen of the game's mode, the basic one for a mode without its own.
+     *
+     * @phpstan-ignore missingType.generics
+     */
+    public function modeScreen(Game|GameView $game): ResultsScreenInterface&GateScreen {
+        $mode = $game->mode;
+        if ($mode instanceof CustomResultsMode) {
+            /** @var class-string<ResultsScreenInterface&GateScreen> $screenClass */
+            $screenClass = $mode->getCustomGateScreen();
+            if (class_exists($screenClass)) {
+                /** @var ResultsScreenInterface&GateScreen $screen */
+                $screen = App::getService($screenClass::getDiKey());
+                return $screen;
+            }
+        }
+
+        // Default to basic rankable
+        /** @var 'evo5'|'evo6'|'laserforce'|string $system */
+        $system = $game::SYSTEM;
+        $screen = match ($system) {
+            'evo5', 'evo6' => App::getService('gate.screens.results.lasermaxx.rankable'),
+            default => throw new Exception('Cannot find results screen for system ' . $system),
+        };
+        assert($screen instanceof ResultsScreenInterface && $screen instanceof GateScreen);
+        return $screen;
     }
 
     /**

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use App\Core\App;
+use App\Gate\Hiding\HidingMode;
+use App\Gate\Hiding\ResultsHiding;
 use App\Models\System;
 use App\Models\SystemType;
 use App\Tools\GameLoading\Evo6GameLoader;
@@ -122,11 +124,41 @@ final class NewGameLoadTest extends TestCase
         self::assertSame('24', $meta['music']);
         self::assertSame('1', $meta['group']);
         self::assertSame('2', $meta['table']);
-        self::assertTrue($meta['resultsHidden']);
+        self::assertFalse($meta['resultsHidden']);
+        // A page or client that still sends the flag of one game, and the gate's switch that counts this load.
+        $this->assertTheOldFlagAndTheSwitchTake($body);
         self::assertSame(['901' => '-BM', '903' => '-L9'], $meta['variations']);
         self::assertSame('Červení', $meta['t0n']);
         self::assertSame('Příliš Žluťoučký', $meta['p2n']);
         self::assertSame('9-TST01', $meta['p3u']);
         self::assertSame([1, 2, 3, 5], $meta['vests']);
+    }
+
+    /** @param string $body The load request of the page */
+    private function assertTheOldFlagAndTheSwitchTake(string $body): void {
+        $hiding = App::getService('gate.hiding');
+        assert($hiding instanceof ResultsHiding);
+        $hiding->hide(HidingMode::GAMES, 2);
+        try {
+            $data = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+            $response = InProcessClient::send(
+                'POST',
+                '/api/game/load/' . $this->system->id,
+                json_encode([...$data, 'hideResults' => '1'], JSON_THROW_ON_ERROR),
+            );
+
+            self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+            self::assertSame(1, $hiding->status()->remaining);
+            preg_match('/GROUP\{,([^,]*),/', (string) file_get_contents($this->loadDir . '0000.game'), $group);
+            $meta = json_decode(
+                (string) gzinflate((string) gzinflate((string) base64_decode($group[1] ?? ''))),
+                true,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+            self::assertTrue($meta['resultsHidden']);
+        } finally {
+            $hiding->show();
+        }
     }
 }

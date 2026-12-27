@@ -1,35 +1,68 @@
 {layout '../../@layout.latte'}
 
 {varType App\GameModels\Game\Game $game}
+{varType App\Gate\Settings\HiddenResultsStyle $hiddenStyle}
+{varType int $messageAfter}
+{varType App\Gate\Screens\Results\RedactedBoard|null $board}
 
 {var bool $includeTeams = $game->mode?->isTeam() && $game->mode?->settings?->partTeams}
 
 {define containerClasses}
-	results results-game-{$game->id} results-hidden {if !$includeTeams}no-teams{/if}
+	{if $board !== null}{$board->classes}{else}results results-game-{$game->id} {if !$includeTeams}no-teams{/if}{/if} results-hidden hidden-{$hiddenStyle->value}
+{/define}
+
+{define message}
+	<div class="hidden-message">
+		{faSolid 'eye-slash'}
+		<p class="hidden-message-title">{_'Výsledky jsou tajemství', domain: 'gate'}</p>
+		<p class="hidden-message-text">{_'Řekne vám je obsluha.', domain: 'gate'}</p>
+	</div>
 {/define}
 
 {define content}
-	<section class="info">
-		<h3 class="fs-1">{_'Výsledky jsou tajemnství', domain: 'gate'}</h3>
-	</section>
-	{var int $playerCount = count($game->players)}
-	{if $playerCount > 0}
-		{var int $cols = ceil($playerCount / 11)}
-		{var int $rows = ceil($playerCount / $cols)}
-		<section class="players"
-				 style="--cols: {$cols}; --rows: {$rows}; --multiplier: {((-0.05 * ($rows - 11)) + 1)|noescape};">
-			{var App\GameModels\Game\Player[] $players = $game->players->getAll()}
-			{do shuffle($players)}
-			{foreach $players as $player}
-				{include 'lasermaxxRankablePlayer.latte', $game, $player, $playerCount, $iterator->counter}
+	{if $hiddenStyle->animatesResults()}
+		{if $hiddenStyle === App\Gate\Settings\HiddenResultsStyle::MESSAGE}
+			<section class="info">{include message}</section>
+		{else}
+			<section class="info">
+				<h3 class="fs-1">{_'Výsledky jsou tajemství', domain: 'gate'}</h3>
+			</section>
+		{/if}
+		{var int $playerCount = count($game->players)}
+		{if $playerCount > 0}
+			{var int $cols = ceil($playerCount / 11)}
+			{var int $rows = ceil($playerCount / $cols)}
+			<section class="players"
+					 style="--cols: {$cols}; --rows: {$rows}; --multiplier: {((-0.05 * ($rows - 11)) + 1)|noescape};">
+				{var App\GameModels\Game\Player[] $players = $game->players->getAll()}
+				{do shuffle($players)}
+				{foreach $players as $player}
+					{include 'lasermaxxRankablePlayer.latte', $game, $player, $playerCount, $iterator->counter}
+				{/foreach}
+			</section>
+		{/if}
+		<section class="teams" n:if="$includeTeams">
+			{var int $totalScore = array_sum(array_map(function(App\GameModels\Game\Team|App\Game\Application\View\TeamView $team){ return $team->score > 0 ? $team->score : 0;},$game->teams->getAll()))}
+			{var App\GameModels\Game\Team|null $win = $game->mode?->getWin($game)}
+			{foreach $game->teamsSorted as $team}
+				{include 'lasermaxxRankableTeam.latte', $game, $team, $win, $totalScore}
 			{/foreach}
 		</section>
+		{if $hiddenStyle === App\Gate\Settings\HiddenResultsStyle::REVEAL}
+			<div class="hidden-overlay" data-after="{$messageAfter}">{include message}</div>
+		{/if}
+	{elseif $hiddenStyle === App\Gate\Settings\HiddenResultsStyle::PODIUM}
+		<div class="hidden-stage">
+			{include message}
+			<div class="hidden-podium" aria-hidden="true">
+				<div n:foreach="[2, 1, 3] as $place" class="hidden-step hidden-step-{$place}">
+					<div class="hidden-figure">?</div>
+					<div class="hidden-block">{$place}</div>
+				</div>
+			</div>
+		</div>
+	{else}
+		{$board->html|noescape}
+		<p class="hidden-stamp">{_'PŘÍSNĚ TAJNÉ', domain: 'gate'}</p>
 	{/if}
-	<section class="teams" n:if="$includeTeams">
-		{var int $totalScore = array_sum(array_map(function(App\GameModels\Game\Team|App\Game\Application\View\TeamView $team){ return $team->score > 0 ? $team->score : 0;},$game->teams->getAll()))}
-		{var App\GameModels\Game\Team|null $win = $game->mode?->getWin($game)}
-		{foreach $game->teamsSorted as $team}
-			{include 'lasermaxxRankableTeam.latte', $game, $team, $win, $totalScore}
-		{/foreach}
-	</section>
 {/define}

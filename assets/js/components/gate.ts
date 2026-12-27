@@ -19,6 +19,8 @@ let lastScreen: GateScreen | null = null;
  * @type {boolean} If the tips component is displaying game highlights
  */
 let tipsHighlights: boolean = false;
+/** Raised when highlights are asked for or dropped, so that a late answer is left out. */
+let highlightsAsked = 0;
 
 let container: HTMLElement = document.querySelector('main');
 
@@ -231,6 +233,17 @@ export async function initContent(content: HTMLDivElement, previous: HTMLDivElem
 	lastScreen = moduleClass;
 }
 
+/** Put the tips back in place of highlights of a game: the one under the screen too, not only the next ones. */
+export function dropHighlights(): void {
+	tips = tipsDefault;
+	tipsHighlights = false;
+	highlightsAsked++;
+	const shown = document.querySelector('.tip .content:last-child');
+	if (shown?.querySelector('.player-name')) {
+		shown.textContent = tips[0] ?? '';
+	}
+}
+
 /**
  * Load highlights for a current game and show them instead of tips
  * @param wrapper Results parent element
@@ -247,7 +260,12 @@ export async function replaceTipsWithHighlights(wrapper: HTMLElement | Document 
 	console.log(gameInfo, code);
 
 	// Load highlights for game
+	const asked = ++highlightsAsked;
 	const highlightsData = await getGameHighlights(code);
+	// The screen of this game is gone meanwhile and its highlights with it
+	if (asked !== highlightsAsked) {
+		return;
+	}
 
 	// Parse highlights.
 	// Highlights contain player names with their inflection, where the inflection is optional - '(name)<inflection>'

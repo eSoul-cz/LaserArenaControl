@@ -450,6 +450,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Http\\Controllers\\Api\\ResultsHidingController": {
+            "type": "App\\Http\\Controllers\\Api\\ResultsHidingController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Http\\Controllers\\Api\\Tasks": {
             "type": "App\\Http\\Controllers\\Api\\Tasks",
             "tags": {
@@ -1278,6 +1285,10 @@
         },
         "gate.games": {
             "type": "App\\Gate\\GateGames",
+            "tags": []
+        },
+        "gate.hiding": {
+            "type": "App\\Gate\\Hiding\\ResultsHiding",
             "tags": []
         },
         "gate.players": {
@@ -3276,6 +3287,11 @@
                 "gate.games"
             ]
         ],
+        "App\\Gate\\Hiding\\ResultsHiding": [
+            [
+                "gate.hiding"
+            ]
+        ],
         "App\\Gate\\Screens\\DayStats\\GeneralStatsScreen": [
             [
                 "gate.screens.idle.stats"
@@ -3601,6 +3617,11 @@
         "App\\Http\\Controllers\\Api\\Results": [
             [
                 "#App\\Http\\Controllers\\Api\\Results"
+            ]
+        ],
+        "App\\Http\\Controllers\\Api\\ResultsHidingController": [
+            [
+                "#App\\Http\\Controllers\\Api\\ResultsHidingController"
             ]
         ],
         "App\\Http\\Controllers\\Api\\Tasks": [
@@ -4264,6 +4285,7 @@
                 "#App\\Http\\Controllers\\Api\\Packs",
                 "#App\\Http\\Controllers\\Api\\PriceGroups",
                 "#App\\Http\\Controllers\\Api\\Results",
+                "#App\\Http\\Controllers\\Api\\ResultsHidingController",
                 "#App\\Http\\Controllers\\Api\\Tasks"
             ]
         ],
@@ -4292,6 +4314,7 @@
                 "#App\\Http\\Controllers\\Api\\Packs",
                 "#App\\Http\\Controllers\\Api\\PriceGroups",
                 "#App\\Http\\Controllers\\Api\\Results",
+                "#App\\Http\\Controllers\\Api\\ResultsHidingController",
                 "#App\\Http\\Controllers\\Api\\Tasks",
                 "#App\\Http\\Controllers\\GameControl",
                 "#App\\Http\\Controllers\\GameGroups",
@@ -4483,6 +4506,7 @@
                 "#App\\Http\\Controllers\\Api\\Packs",
                 "#App\\Http\\Controllers\\Api\\PriceGroups",
                 "#App\\Http\\Controllers\\Api\\Results",
+                "#App\\Http\\Controllers\\Api\\ResultsHidingController",
                 "#App\\Http\\Controllers\\Api\\Tasks",
                 "#App\\Http\\Controllers\\GameControl",
                 "#App\\Http\\Controllers\\GameGroups",

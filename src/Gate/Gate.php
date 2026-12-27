@@ -322,6 +322,24 @@ class Gate
         return $this->games->lastFinished($systems, $maxTime - self::RESULTS_TIME) ?? $maxGame;
     }
 
+    /**
+     * Show the results of a finished game on the gates, asked for by hand: for a while they come before anything else.
+     * The gates are told by the caller.
+     *
+     * @phpstan-ignore missingType.generics
+     */
+    public function showResults(Game|GameView $game): void {
+        $time = time();
+        if ($game instanceof GameView) {
+            Info::set('gate-game', GateGames::reference($game->code));
+        } else {
+            $game->end = new DateTimeImmutable();
+            Info::set('gate-game', $game);
+        }
+        Info::set('gate-time', $time);
+        Info::set('gate-event', null);
+    }
+
     private function getTmpResultsTime(): int {
         $this->tmpResultsTime ??= (int) ($this->config->getConfig(
             'ENV',

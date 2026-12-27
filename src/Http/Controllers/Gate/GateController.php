@@ -196,18 +196,10 @@ class GateController extends Controller
             return $this->respond($game, $game->type === ErrorType::NOT_FOUND ? 404 : 400);
         }
         try {
-            $gateTime = time();
-            if ($game instanceof GameView) {
-                Info::set('gate-game', GateGames::reference($game->code));
-            } else {
-                $game->end = new DateTimeImmutable();
-                Info::set('gate-game', $game);
-            }
-            Info::set('gate-time', $gateTime);
-            $this->clearEvent();
+            $this->gate->showResults($game);
             $this->eventService->trigger(
                 'gate-reload',
-                ['type' => 'game-set', 'game' => $game->code, 'time' => $gateTime],
+                ['type' => 'game-set', 'game' => $game->code, 'time' => time()],
             );
         } catch (Exception $e) {
             return $this->respond(

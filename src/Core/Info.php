@@ -99,6 +99,17 @@ class Info
         }
     }
 
+    /**
+     * The stored value as it is now, past every cache and without writing it back: for state other workers change.
+     *
+     * @throws Throwable
+     */
+    public static function fresh(string $key): mixed {
+        /** @var string|null $value */
+        $value = DB::select(self::TABLE, '[value]')->where('[key] = %s', $key)->fetchSingle(false);
+        return $value === null ? null : igbinary_unserialize($value);
+    }
+
     private static function queryValue(string $key): ?string {
         return DB::select(self::TABLE, '[value]')
             ->where('[key] = %s', $key)

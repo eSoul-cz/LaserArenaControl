@@ -6,6 +6,7 @@ namespace App\Tools\GameLoading;
 
 use App\Core\App;
 use App\Game\Application\LoadSnapshotRecorder;
+use App\Gate\Hiding\ResultsHiding;
 use App\Models\System;
 use App\Models\SystemType;
 use InvalidArgumentException;
@@ -16,7 +17,10 @@ class GameLoader
     /** @var array<string, LoaderInterface> */
     private array $loaders = [];
 
-    public function __construct(private readonly LoadSnapshotRecorder $snapshots) {
+    public function __construct(
+        private readonly LoadSnapshotRecorder $snapshots,
+        private readonly ResultsHiding        $hiding,
+    ) {
     }
 
     /**
@@ -37,6 +41,7 @@ class GameLoader
             $meta,
             is_numeric($data['game-mode'] ?? null) ? (int) $data['game-mode'] : null,
         );
+        $this->hiding->gameLoaded($loader->system->type, $meta);
 
         return $meta;
     }

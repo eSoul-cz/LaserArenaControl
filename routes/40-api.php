@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\Mount;
 use App\Http\Controllers\Api\Packs;
 use App\Http\Controllers\Api\PriceGroups;
 use App\Http\Controllers\Api\Results;
+use App\Http\Controllers\Api\ResultsHidingController;
 use App\Http\Controllers\Api\Tasks;
 use Lsr\Core\Routing\Router;
 
@@ -100,6 +101,12 @@ $helpersGroup = $apiGroup->group('helpers');
 $helpersGroup->get('translate', [Helpers::class, 'translate']);
 
 $apiGroup->group('gates')->post('start', [Gates::class, 'start'])->post('stop', [Gates::class, 'stop']);
+
+$hidingGroup = $apiGroup->group('results-hiding');
+$hidingGroup->get('', [ResultsHidingController::class, 'status'])->name('api-results-hiding');
+$hidingGroup->post('', [ResultsHidingController::class, 'hide']);
+$hidingGroup->post('show', [ResultsHidingController::class, 'show']);
+$hidingGroup->post('announce', [ResultsHidingController::class, 'announce']);
 
 $priceGroup = $apiGroup->group('pricegroups');
 $priceGroup->get('/', [PriceGroups::class, 'list'])->name('api-price-groups');

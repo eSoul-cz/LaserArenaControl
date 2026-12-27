@@ -82,8 +82,10 @@ const who = shallowRef<{ game: SessionGame; player: GamePlayer } | null>(null);
 const search = shallowRef('');
 const candidates = computed(() => {
     const key = nameKey(search.value);
+    // One person is on one vest of a game (LAC refuses the second); two of them change places with "swap"
+    const inGame = new Set(who.value?.game.players.map((player) => player.personId));
     return props.group.persons
-        .filter((person) => person.id !== who.value?.player.personId && (!key || nameKey(person.displayName).includes(key)))
+        .filter((person) => !inGame.has(person.id) && (!key || nameKey(person.displayName).includes(key)))
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
 });
 function ask(game: SessionGame, player: GamePlayer) {

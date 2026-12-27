@@ -13,6 +13,7 @@ import {
     type SessionGroup,
     type TeamDef,
 } from '@/design-system';
+import { HttpError } from '@/utils/http';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import type { PaymentRequest } from './api';
 import './PayPart.css';
@@ -23,6 +24,7 @@ import type { GroupStore } from './useGroupStore';
  * "Zpět" takes the last clicks back.
  */
 const props = defineProps<{ group: SessionGroup; store: GroupStore; teams: TeamDef[] }>();
+type Refused = { values?: { reason?: string } } | null;
 /** How many clicks LAC can take back. */
 const KEPT = 20;
 /** The tokens of the last payments, newest last; kept while the group is open. */
@@ -38,7 +40,17 @@ async function back() {
     if (token === undefined) return;
     undo.value = undo.value.slice(0, -1);
     const id = props.group.id;
-    await props.store.write(id, (api) => api.undoPayment(id, token));
+    await props.store.write(id, async (api) => {
+        try {
+            return await api.undoPayment(id, token);
+        } catch (error) {
+            // Gone when LAC does not know the click any more, or the payments changed since it (it takes back all of a
+            // click or nothing): after "a game is being saved" or no answer it is still there
+            const gone = error instanceof HttpError && (error.status === 422 || (error.body as Refused)?.values?.reason === 'changed');
+            if (!gone) undo.value = [...undo.value, token];
+            throw error;
+        }
+    });
 }
 
 /** The games the group's people played, the running one too. */

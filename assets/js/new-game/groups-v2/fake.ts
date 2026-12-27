@@ -95,6 +95,8 @@ export class FakeGroups {
     /** Every request: method, URL and body. */
     readonly log: { method: string; url: string; body?: Record<string, unknown> }[] = [];
     private next = 1000;
+    /** The payments before each click, by the id LAC takes it back with; null once taken back. */
+    private readonly clicks = new Map<string, Payment[] | null>();
 
     constructor(groups: SessionGroup[] = []) {
         for (const group of groups) this.groups.set(group.id, derive(structuredClone(group)));
@@ -247,12 +249,18 @@ export class FakeGroups {
         }
         if (resource === 'payments') {
             if (item === 'undo') {
+                const before = this.clicks.get(String(body.undo));
+                if (before === undefined) throw error(422, { values: { reason: 'invalid' } });
+                // The same click again changes nothing
+                this.clicks.set(String(body.undo), null);
+                if (before === null) return group;
                 return this.change(id, (g) => {
-                    g.payments = JSON.parse(String(body.undo)) as Payment[];
+                    g.payments = before;
                     this.owe(g);
                 });
             }
-            const undo = JSON.stringify(group.payments);
+            const undo = String(this.next++);
+            this.clicks.set(undo, structuredClone(group.payments));
             return { ...this.change(id, (g) => this.pay(g, body as unknown as PaymentRequest)), undo };
         }
         if (resource === 'games' && action === 'persons') {

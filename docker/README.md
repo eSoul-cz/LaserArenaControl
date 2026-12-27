@@ -233,20 +233,28 @@ After it was on, the old database lacks the games stored since, and the old vers
    `private/way-back-<time>.sql` with every game of the new database (the old one takes only those it lacks) and the
    codes LaserLiga already got, and lists what staff have to enter again. Keep the list (it is in `logs/cutover/` too).
 3. Copy the file out and stop the rest: `docker compose cp php:/var/www/private/way-back-<time>.sql . && docker compose stop`.
-4. In the old directory: `docker compose up -d db`, load the file, then `docker compose start`:
+4. In the old directory: `docker compose up -d db`, wait until the database answers, load the file and start only if
+   that succeeded:
 
    ```bash
-   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql
-   docker compose start
+   docker compose exec db sh -c 'until mysqladmin ping --host=127.0.0.1 --user=root --password="$MARIADB_ROOT_PASSWORD"; do sleep 2; done'
+   docker compose exec -T db sh -c 'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql &&
+     docker compose start
    ```
 
-5. The old version does not read the result files by itself: `docker compose exec php php bin/console games:import
-   lmx6/results` (EVO5: `lmx/results`).
+5. The old version does not read the result files by itself. Import them with LaserLiga off, or what it got from the new
+   version is overwritten by what the files hold, then load the SQL file once more (the import takes the sent marks off):
+
+   ```bash
+   docker compose exec -e FEATURE_LIGA=false php php bin/console games:import lmx6/results   # EVO5: lmx/results
+   ```
 
 If the new stack ran on the database before the move was prepared (with the switch off), add
 `--since="YYYY-MM-DD HH:MM"`, when the old version was stopped. Instead of the old stack you can then also stay on the
 new one: remove `LAC_UNIFIED_GAMES` from `.env`, `docker compose stop web php`, `docker compose run --rm --entrypoint php
-php bin/console games:way-back --switch-off` (fills the old tables here from the result files), `docker compose up -d`.
+php bin/console games:way-back --switch-off` (fills the old tables here from the result files, with LaserLiga off),
+`docker compose up -d`. `games:cutover` can move the database again later; games played with the switch on stay as the
+new version has them.
 
 The old database, code volume and image are as they were, but the old start fetches from GitHub at every start and moves
 to the newest code of its branch: it needs a network (without one it does not start), and it may run newer code than

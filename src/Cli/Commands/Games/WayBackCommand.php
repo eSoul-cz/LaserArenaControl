@@ -10,6 +10,7 @@ use App\Game\Application\Cutover\CutoverReport;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\Cutover\ResultFiles;
 use App\Game\Application\UnifiedGamesSwitch;
+use App\Services\FeatureConfig;
 use App\Services\GameSaver;
 use Closure;
 use DateTimeImmutable;
@@ -36,7 +37,8 @@ use Throwable;
  * The old version reads the result files again, finds each of those games by its start and fills it in under its code,
  * so printed codes keep working and LaserLiga keeps one game.
  *
- * With `--switch-off` the way back stays on this database: the old tables are filled here, from the result files.
+ * With `--switch-off` the way back stays on this database: the same statements run here, and the old import reads the
+ * result files with LaserLiga switched off, which keeps what it got from the new version.
  */
 class WayBackCommand extends Command
 {
@@ -50,6 +52,7 @@ class WayBackCommand extends Command
         private readonly CutoverBaseline    $baseline,
         private readonly ResultFiles        $resultFiles,
         private readonly UnifiedGamesSwitch $unified,
+        private readonly FeatureConfig      $features,
         private readonly Connection         $db,
     ) {
         parent::__construct();
@@ -140,7 +143,7 @@ class WayBackCommand extends Command
             } else {
                 $this->missingFiles($report, $games);
             }
-            $this->lost($report, $games);
+            $this->lost($report, $games, $switchOff);
             $switchOff ? $this->startSteps($report) : $this->steps($report, $file);
         } catch (Throwable $e) {
             $message = $e->getMessage();
@@ -228,7 +231,7 @@ class WayBackCommand extends Command
         $rows = QueryRows::fetch(
             $this->db,
             "SELECT [g.system], [g.code], [g.start], [g.results_file], [g.group_id] FROM [games] [g]
-             LEFT JOIN %n [r] ON [r.source] = %s AND [r.row_key] = [g.id]
+             LEFT JOIN %n [r] ON [r.source] = %s AND [r.row_key] = CONCAT([g.id])
              WHERE ([r.row_key] IS NULL OR [g.start] >= %dt) AND [g.system] IN ('evo5', 'evo6')",
             CutoverBaseline::TABLE,
             CutoverBaseline::GAMES,
@@ -423,11 +426,14 @@ class WayBackCommand extends Command
     private function fillHere(CutoverReport $report, array $statements, OutputInterface $output): void {
         // Before the old tables change: turning the switch on again needs games:cutover
         $this->state->switchedOff();
-        GameSaver::whole(function () use ($statements): void {
+        $run = fn () => GameSaver::whole(function () use ($statements): void {
             foreach ($statements as $statement) {
                 $this->db->connection->nativeQuery($statement);
             }
         });
+        $run();
+        // The import would send what it reads from a file over what LaserLiga got from the new version
+        $this->features->disable('liga');
 
         $import = $this->getApplication()?->find('games:import') ?? throw new RuntimeException('No games:import command.');
         $folders = $this->resultFiles->folders();
@@ -441,6 +447,8 @@ class WayBackCommand extends Command
             $arguments->setInteractive(false);
             $filled += $import->run($arguments, $output) === self::SUCCESS ? 1 : 0;
         }
+        // The import takes the sent mark off the games it stores again
+        $run();
         $report->ok(
             static fn (): string => sprintf(
                 lang('Do starých tabulek jsem z výsledkových souborů doplnil %d her.', context: 'cutover'),
@@ -502,11 +510,12 @@ class WayBackCommand extends Command
 
     /**
      * @param list<array{system: string, code: string, start: string, file: string|null, group: bool}> $new
+     * @param bool $here Whether the way back stays on this database: what is no game stays with it
      *
      * @throws Exception
      * @throws JsonException
      */
-    private function lost(CutoverReport $report, array $new): void {
+    private function lost(CutoverReport $report, array $new, bool $here): void {
         $report->section(
             static fn (): string => lang(
                 'Po návratu bude potřeba znovu zadat (stará verze to nemá):',
@@ -549,7 +558,7 @@ class WayBackCommand extends Command
         }
 
         $labels = CutoverBaseline::labels();
-        foreach ($changes as $source => $change) {
+        foreach ($here ? [] : $changes as $source => $change) {
             $label = $labels[$source];
             foreach (
                 [
@@ -571,7 +580,7 @@ class WayBackCommand extends Command
         if ($nothing) {
             $report->ok(static fn (): string => lang('Od převodu nikdo nic nezadal ani neupravil.', context: 'cutover'));
         }
-        $lost = $this->baseline->lost();
+        $lost = $here ? [] : $this->baseline->lost();
         if ($lost !== []) {
             $report->info(
                 static fn (): string => sprintf(
@@ -593,7 +602,12 @@ class WayBackCommand extends Command
             ),
         );
         $report->info(static fn (): string => lang('2. Tamtéž zastavte zbytek nové verze: docker compose stop', context: 'cutover'));
-        $report->info(static fn (): string => lang('3. V adresáři staré verze: docker compose up -d db', context: 'cutover'));
+        $report->info(
+            static fn (): string => lang(
+                '3. V adresáři staré verze: docker compose up -d db a počkejte, až databáze naběhne: docker compose exec db sh -c \'until mysqladmin ping --host=127.0.0.1 --user=root --password="$MARIADB_ROOT_PASSWORD"; do sleep 2; done\'',
+                context: 'cutover',
+            ),
+        );
         $report->info(
             static fn (): string => sprintf(
                 lang('4. Tamtéž nahrajte soubor z adresáře nové verze do staré databáze: docker compose exec -T db sh -c \'exec mysql --user=root --password="$MARIADB_ROOT_PASSWORD" lac\' < /cesta/k/nové/verzi/%s', context: 'cutover'),
@@ -602,7 +616,7 @@ class WayBackCommand extends Command
         );
         $report->info(
             static fn (): string => lang(
-                '5. docker compose start, potom výsledky načtěte (stará verze to sama neudělá): docker compose exec php php bin/console games:import lmx6/results (EVO5: lmx/results). Zkontrolujte seznam her.',
+                '5. Jen když se krok 4 povedl: docker compose start a výsledky načtěte s vypnutou LaserLigou (jinak by je přepsaly údaje ze souborů): docker compose exec -e FEATURE_LIGA=false php php bin/console games:import lmx6/results (EVO5: lmx/results). Potom nahrajte soubor z kroku 4 ještě jednou a zkontrolujte seznam her.',
                 context: 'cutover',
             ),
         );

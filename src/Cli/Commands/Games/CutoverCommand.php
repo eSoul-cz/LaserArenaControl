@@ -57,7 +57,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     /** The table of the `deathOwn` found in the result files, kept beside the report */
     private const string DEATH_OWN = ROOT . 'private/cutover-death-own.json';
     private const int HEARTBEAT_SECONDS = 10;
-    /** The installer reports no progress: the locks are held this long while it runs */
+    /** The installer reports no progress: the move's lock is held this long while it runs */
     private const int INSTALL_SECONDS = 3600;
     private const int SHOWN = 20;
     /** The second copies of an arena's games are read at once: about 320 MB for the biggest arena. The images set 512 MB. */
@@ -145,6 +145,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $this->shown = 0;
         $check = (bool) $input->getOption('check');
 
+        // Never held longer than its short lifetime: a killed run must not stop the imports for an hour
         $scan = $this->locks->createLock(ResultsImportJob::LOCK, MigrationLock::TTL);
         try {
             if ($this->alreadyVerified()) {
@@ -199,7 +200,8 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 $this->state->moving();
             }
 
-            return $this->cutover($input, $mapping, $deathOwnFile, $scan->refresh(...));
+            // Acquiring a lock already held renews it, also one that ran out while the installer worked
+            return $this->cutover($input, $mapping, $deathOwnFile, $scan->acquire(...));
         } catch (MigrationStopped) {
             $this->report->fail(
                 static fn (): string => lang('Zastaveno. Spusťte znovu, převod bude pokračovat.', context: 'cutover'),
@@ -237,7 +239,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
     }
 
     /**
-     * @param Closure(float|null): void $refreshScan
+     * @param Closure(): bool $refreshScan
      *
      * @throws Throwable
      */
@@ -251,14 +253,13 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             if (hrtime(true) - $beat >= self::HEARTBEAT_SECONDS * 1_000_000_000) {
                 $beat = hrtime(true);
                 $this->lock->renew();
-                $refreshScan(null);
+                $refreshScan();
                 $this->output->write('.');
             }
         };
 
         $this->section(static fn (): string => lang('Úprava databáze', context: 'cutover'));
         $this->lock->renew(self::INSTALL_SECONDS);
-        $refreshScan((float) self::INSTALL_SECONDS);
         $log = new BufferedOutput();
         if ( ! Install::install(false, $log)) {
             $this->output->writeln(OutputFormatter::escape($log->fetch()));
@@ -269,7 +270,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         (new TableGameLinks())->reconcile();
         // Back to the short lifetime, renewed by the heartbeat
         $this->lock->renew();
-        $refreshScan(null);
+        $refreshScan();
         $this->report->ok(static fn (): string => lang('Schéma databáze je aktuální, stoly u her propojené.', context: 'cutover'));
         $mapping->store();
 
@@ -281,11 +282,12 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $this->section(static fn (): string => lang('Převod her', context: 'cutover'));
         $sources = [];
         $leftOut = [];
-        $matches = [];
         foreach ([System::Evo5, System::Evo6] as $system) {
             $source = $sources[$system->value] = $this->migration->source($system);
-            array_push($matches, ...$this->matchesOfSecondCopies($source));
+            $matches = $this->matchesOfSecondCopies($source);
             $leftOut[$system->value] = $this->migrate($source, $options);
+            // At once: a run that does not pass would not find them again, the move has repointed them
+            $this->baseline->adoptMatches($matches);
         }
 
         $this->section(static fn (): string => lang('Kontrola převedených her', context: 'cutover'));
@@ -398,8 +400,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
 
         $summary += ['mapping' => $mapping->file, 'leftOut' => count($lost), 'seconds' => $seconds];
         // The record and what the way back compares with are written together or not at all
-        GameSaver::whole(function () use ($matches, $summary, $fingerprint): void {
-            $this->baseline->adoptMatches($matches);
+        GameSaver::whole(function () use ($summary, $fingerprint): void {
             $this->baseline->capture();
             $this->state->markVerified($summary, $fingerprint);
         });
@@ -526,6 +527,16 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 'game_settings_' . $system->value,
             ),
         ];
+        $held = count($source->held);
+        if ($held > 0) {
+            $this->report->info(
+                static fn (): string => sprintf(
+                    lang('%s: her hraných v nové verzi, které zůstávají, jak je má: %d.', context: 'cutover'),
+                    strtoupper($system->value),
+                    $held,
+                ),
+            );
+        }
         if ($counts['legacy'] > 0) {
             $this->report->info(
                 static fn (): string => sprintf(

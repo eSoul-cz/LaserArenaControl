@@ -10,16 +10,21 @@ use App\Core\App;
 use App\Game\Application\Cutover\CutoverBaseline;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\UnifiedImport;
+use App\Services\FeatureConfig;
 use App\Services\GameSaver;
+use App\Services\LaserLiga\LigaApi;
 use DateTimeImmutable;
 use Dibi\Connection;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+use Spiral\RoadRunner\Metrics\Metrics;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\CutoverScenario;
+use Tests\Support\LigaStub;
 
 /**
  * What `games:way-back` gives the old version and what it tells staff to enter again. Runs on a `_test` database only.
@@ -165,6 +170,62 @@ final class WayBackTest extends TestCase
         self::assertFalse(new CutoverState(DB::getConnection())->verified());
     }
 
+    /**
+     * On, off again by the way back, play, on again: LaserLiga keeps what it got from the new version, no game is lost
+     * or gets another code, and the games can be moved again.
+     */
+    #[Test]
+    public function a_database_goes_the_circle_on_off_play_on(): void {
+        $stub = LigaStub::start($this->createStub(Metrics::class));
+        $features = App::getServiceByType(FeatureConfig::class);
+        self::assertNotNull($features);
+        $property = new ReflectionProperty(FeatureConfig::class, 'features');
+        $previous = $property->getValue($features);
+        $property->setValue($features, ['liga' => true] + $previous);
+        $container = App::getContainer();
+        foreach ($container->findByType(LigaApi::class) as $name) {
+            $container->removeService($name);
+            $container->addService($name, $stub->api);
+        }
+        try {
+            $this->moveAndSwitchOn();
+            // Played with the switch on, sent to LaserLiga
+            $played = $this->parse('evo5', self::PLAYED);
+            App::getServiceByType(UnifiedImport::class)?->store($played);
+            $code = (string) $played->code;
+            DB::query('UPDATE [games] SET [synced_at] = NOW() WHERE [code] = %s', $code);
+            $file = DB::query('SELECT [results_file] FROM [games] WHERE [code] = %s', $code)->fetchSingle(false);
+            copy(self::FIXTURES . self::PLAYED, $this->dir . '/' . pathinfo((string) $file, PATHINFO_FILENAME) . '.game');
+            $this->insert('systems', ['id_system' => 901, 'name' => 'Console', 'type' => 'evo5', 'results_dir' => $this->dir, 'active' => 1]);
+            $codes = $this->codes();
+
+            // Off again, on this database
+            $this->restart(false);
+            $back = $this->switchBack();
+            self::assertSame(0, $back->getStatusCode(), $back->getDisplay());
+            self::assertSame([], array_filter($stub->requests(), static fn (array $request): bool => $request[1] === '/api/games'), 'nothing is sent over what LaserLiga has');
+            self::assertEquals(1, DB::query('SELECT [sync] FROM [evo5_games] WHERE [code] = %s', $code)->fetchSingle(false));
+            $property->setValue($features, $previous);
+
+            // Played with the switch off, by the old code
+            $old = $this->parse('evo5', 'evo5-0504006-0616_archive-3-team-tma.game');
+            self::assertTrue(GameSaver::save($old));
+
+            // And on again
+            $this->restart(true);
+            $again = $this->cutover();
+            self::assertSame(0, $again->getStatusCode(), $again->getDisplay());
+            self::assertTrue(new CutoverState(DB::getConnection())->verified());
+            $codes[] = (string) $old->code;
+            sort($codes);
+            self::assertSame($codes, $this->codes());
+            self::assertNotNull(DB::query('SELECT [synced_at] FROM [games] WHERE [code] = %s', $code)->fetchSingle(false));
+        } finally {
+            $property->setValue($features, $previous);
+            $stub->stop();
+        }
+    }
+
     #[Test]
     public function what_the_old_version_changed_while_the_switch_was_off_is_listed(): void {
         $this->moveAndSwitchOn();
@@ -291,6 +352,14 @@ final class WayBackTest extends TestCase
         $tester->execute(['--switch-off' => true, '--output' => $this->wayBackFile(), '--lang' => 'en']);
 
         return $tester;
+    }
+
+    /** @return list<string> Codes of the games of the unified tables, each as often as it is stored */
+    private function codes(): array {
+        $codes = array_map(static fn ($row): string => (string) $row->code, array_values(DB::query('SELECT [code] FROM [games]')->fetchAll()));
+        sort($codes);
+
+        return $codes;
     }
 
     /** The stored game once more under another code, with its teams and players. */

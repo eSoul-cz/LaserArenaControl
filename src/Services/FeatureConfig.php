@@ -48,4 +48,9 @@ class FeatureConfig
     public function getFeatures(): array {
         return $this->features;
     }
+
+    /** Switches a feature off for the rest of this process. */
+    public function disable(string $feature): void {
+        $this->features[strtolower($feature)] = false;
+    }
 }

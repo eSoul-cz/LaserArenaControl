@@ -217,9 +217,13 @@ final readonly class CutoverPreflight
         if ( ! in_array('games', $tables, true) || ! in_array('game_legacy_ids', $tables, true)) {
             return;
         }
+        // A game the way back wrote into the old tables is there under its code: the move leaves it as it is
         $row = QueryRows::fetch(
             $this->db,
-            "SELECT SUM([m.id] IS NULL) AS [new], MAX([g.start]) AS [newest]
+            "SELECT SUM([m.id] IS NULL
+                    AND NOT ([g.system] = 'evo5' AND EXISTS (SELECT 1 FROM [evo5_games] [o] WHERE [o.code] = [g.code]))
+                    AND NOT ([g.system] = 'evo6' AND EXISTS (SELECT 1 FROM [evo6_games] [o] WHERE [o.code] = [g.code]))) AS [new],
+                    MAX([g.start]) AS [newest]
              FROM [games] [g] LEFT JOIN [game_legacy_ids] [m] ON [m.entity] = 'game' AND [m.id] = [g.id]",
         )[0];
         $new = $row->int('new');
@@ -229,7 +233,7 @@ final readonly class CutoverPreflight
             $report->fail(
                 static fn (): string => sprintf(
                     lang(
-                        'Databáze už obsahuje hry, které stará databáze nemá (%d), převod by je nezachoval. Nahrajte kopii staré databáze do prázdné databáze.',
+                        'Databáze obsahuje hry, které nejsou ve starých tabulkách (%d), převod by je nezachoval. Vracíte-li se přepínačem, spusťte nejdřív „bin/console games:way-back --switch-off“; jinak nahrajte kopii staré databáze do prázdné databáze.',
                         context: 'cutover',
                     ),
                     $new,

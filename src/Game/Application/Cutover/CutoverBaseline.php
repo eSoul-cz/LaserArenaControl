@@ -96,22 +96,24 @@ final readonly class CutoverBaseline
 
     /**
      * The tables of a game of the unified schema: the columns staff can change (compared per game), and the others,
-     * which the old version has from the result files or the SQL file of the way back, or which only say where a row
-     * belongs. Of `meta` only the results typed for a tournament match are compared.
+     * which the old version has from the result files or the SQL file of the way back, which only say where a row
+     * belongs, or which a foreign key empties when what they point to is deleted (music, mode number, table, account):
+     * a deletion on both sides is no edit of the game. Of `meta` only the results typed for a tournament match are
+     * compared.
      */
     public const array GAME_COLUMNS = [
         'games'             => [
-            'compared' => ['group_id', 'game_type', 'mode_name', 'mode_code', 'music_id', 'meta'],
+            'compared' => ['group_id', 'game_type', 'mode_name', 'mode_code', 'meta'],
             'other'    => [
                 'id', 'system', 'arena_id', 'code', 'start', 'end', 'file_time', 'import_time', 'synced_at', 'results_file',
                 'file_number', 'timing_before', 'timing_game_length', 'timing_after', 'respawn', 'lives', 'ammo',
-                'allow_friendly_fire', 'visited', 'photos_secret', 'photos_public',
+                'allow_friendly_fire', 'visited', 'photos_secret', 'photos_public', 'music_id',
             ],
         ],
         'game_players'      => [
-            'compared' => ['name', 'user_id', 'score', 'skill', 'vest', 'position'],
+            'compared' => ['name', 'score', 'skill', 'vest', 'position'],
             'other'    => [
-                'id', 'system', 'game_id', 'team_id', 'tournament_player_id', 'roster_member_id', 'shots', 'accuracy',
+                'id', 'system', 'game_id', 'team_id', 'user_id', 'tournament_player_id', 'roster_member_id', 'shots', 'accuracy',
                 'hits', 'deaths', 'hits_other', 'hits_own', 'deaths_other', 'deaths_own',
             ],
         ],
@@ -119,8 +121,8 @@ final readonly class CutoverBaseline
             'compared' => ['name', 'score', 'bonus', 'position'],
             'other'    => ['id', 'game_id', 'tournament_team_id', 'color'],
         ],
-        'game_legacy_modes' => ['compared' => ['mode_id'], 'other' => ['game_id']],
-        'table_games'       => ['compared' => ['id_table'], 'other' => ['code']],
+        'game_legacy_modes' => ['compared' => [], 'other' => ['game_id', 'mode_id']],
+        'table_games'       => ['compared' => [], 'other' => ['code', 'id_table']],
     ];
 
     /**
@@ -488,14 +490,11 @@ final readonly class CutoverBaseline
         $this->db->query(
             "INSERT INTO %n ([source], [row_key], [label], [hash])
              SELECT %s, [g.id], [g.code], MD5(CONCAT_WS('|', COALESCE([g.group_id], '~'), [g.game_type],
-                    COALESCE([g.mode_name], '~'), COALESCE([g.mode_code], '~'), COALESCE([g.music_id], '~'),
-                    COALESCE([m.mode_id], '~'), COALESCE([t.id_table], '~'), COALESCE([p.players], '~'),
+                    COALESCE([g.mode_name], '~'), COALESCE([g.mode_code], '~'), COALESCE([p.players], '~'),
                     COALESCE([tm.teams], '~'), COALESCE(JSON_EXTRACT([g.meta], '$.legacy.hand.match'), '~')))
              FROM [games] [g]
-             LEFT JOIN [game_legacy_modes] [m] ON [m.game_id] = [g.id]
-             LEFT JOIN [table_games] [t] ON [t.code] = [g.code]
              LEFT JOIN (
-                 SELECT [game_id], MD5(GROUP_CONCAT(CONCAT_WS(',', [name], COALESCE([user_id], '~'), [score], [skill], [vest], COALESCE([position], '~')) ORDER BY [id] SEPARATOR ';')) AS [players]
+                 SELECT [game_id], MD5(GROUP_CONCAT(CONCAT_WS(',', [name], [score], [skill], [vest], COALESCE([position], '~')) ORDER BY [id] SEPARATOR ';')) AS [players]
                  FROM [game_players] GROUP BY [game_id]
              ) [p] ON [p.game_id] = [g.id]
              LEFT JOIN (
@@ -508,8 +507,8 @@ final readonly class CutoverBaseline
     }
 
     /**
-     * The legacy games by what staff change of one with the old version. Accounts, music and the mode number are left
-     * out: their foreign keys empty them when the new version deletes what they point to.
+     * The legacy games by what staff change of one with the old version. Accounts, music, table and the mode number are
+     * left out: their foreign keys empty them when what they point to is deleted.
      *
      * @throws Exception
      */
@@ -518,7 +517,7 @@ final readonly class CutoverBaseline
             $this->db->query(
                 "INSERT INTO %n ([source], [row_key], [label], [hash])
                  SELECT %s, CONCAT(%s, [g.id_game]), COALESCE([g.code], [g.id_game]),
-                        MD5(CONCAT_WS('|', COALESCE([g.id_group], '~'), COALESCE([g.id_table], '~'), [g.game_type],
+                        MD5(CONCAT_WS('|', COALESCE([g.id_group], '~'), [g.game_type],
                         COALESCE([g.mode_name], '~'), COALESCE([p.players], '~'), COALESCE([tm.teams], '~')))
                  FROM %n [g]
                  LEFT JOIN (

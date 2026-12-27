@@ -139,6 +139,28 @@ final class CutoverStateTest extends TestCase
     }
 
     #[Test]
+    public function a_song_and_a_mode_deleted_with_the_switch_off_do_not_block_the_next_move(): void {
+        DB::insert('music', ['id_music' => 81, 'name' => 'Deleted later']);
+        DB::insert('game_modes', ['id_mode' => 81, 'name' => 'Ours', 'systems' => 'evo5']);
+        DB::query('UPDATE [evo5_games] SET [id_music] = 81, [id_mode] = 81');
+        try {
+            self::assertSame(Command::SUCCESS, $this->cutover()->getStatusCode());
+            $this->restart(true);
+            $this->restart(false);
+            DB::delete('music', ['[id_music] = %i', 81]);
+            DB::delete('game_modes', ['[id_mode] = %i', 81]);
+            $this->restart(true);
+
+            $again = $this->cutover();
+
+            self::assertSame(Command::SUCCESS, $again->getStatusCode(), $again->getDisplay());
+        } finally {
+            DB::delete('music', ['[id_music] = %i', 81]);
+            DB::delete('game_modes', ['[id_mode] = %i', 81]);
+        }
+    }
+
+    #[Test]
     public function a_repeated_move_does_not_overwrite_a_game_edited_in_the_new_version(): void {
         self::assertSame(Command::SUCCESS, $this->cutover()->getStatusCode());
         $this->restart(true);

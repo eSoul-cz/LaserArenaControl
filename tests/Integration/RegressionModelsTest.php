@@ -183,7 +183,14 @@ final class RegressionModelsTest extends TestCase
         DB::delete(Info::TABLE, ['[key] LIKE %~like~', 'Model']);
         Info::clearStaticCache();
 
-        $update = new CommandTester(new UpdateRegressionModelsCommand($calculator));
+        $update = new CommandTester(
+            new UpdateRegressionModelsCommand(
+                $calculator,
+                // The calculator is told which tables to read; the command only asks whether they may be read
+                new UnifiedGamesSwitch(false),
+                App::getServiceByType(CutoverState::class) ?? self::fail('No cutover state'),
+            ),
+        );
         self::assertSame(0, $update->execute([]));
         $stored = [];
         $keys = DB::select(Info::TABLE, '[key]')->where('[key] LIKE %~like~', 'Model')->orderBy('[key]')->fetchPairs(cache: false);

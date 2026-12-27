@@ -48,6 +48,8 @@ final class CutoverState
     /** Token of the record whose counts of the legacy tables this process has checked */
     private ?string $checked = null;
     private bool $served = false;
+    /** This process took the checksum for the start with the switch off */
+    private bool $tookChecksum = false;
 
     public function __construct(private readonly Connection $db) {
     }
@@ -141,6 +143,19 @@ final class CutoverState
             $this->content(),
             self::VERIFIED,
         );
+        $this->tookChecksum = true;
+    }
+
+    /**
+     * The installer changed the schema or rows of the legacy tables after {@see self::switchedOff()}: its own work is
+     * no change of the old version's.
+     *
+     * @throws Exception
+     */
+    public function installed(): void {
+        if ($this->tookChecksum) {
+            $this->db->query('UPDATE %n SET [content] = %s WHERE [state] = %s', self::TABLE, $this->content(), self::OFF);
+        }
     }
 
     /**

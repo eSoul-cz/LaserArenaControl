@@ -42,8 +42,10 @@ final class CutoverTracking implements InstallInterface
     /** The last step, on the finished schema: the copy of the old database as it arrived, taken once. */
     public static function takeCopy(?OutputInterface $output = null): bool {
         $baseline = App::getServiceByType(CutoverBaseline::class);
-        assert($baseline instanceof CutoverBaseline);
+        $state = App::getServiceByType(CutoverState::class);
+        assert($baseline instanceof CutoverBaseline && $state instanceof CutoverState);
         try {
+            $state->installed();
             $baseline->captureCopy();
         } catch (Throwable $e) {
             self::printError('Remembering the copy of the old database failed: ' . $e->getMessage(), $output);

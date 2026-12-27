@@ -12,6 +12,30 @@ msgstr[0] "%{count} joueur trouvé"
 msgstr[1] "%{count} joueurs trouvés"
 msgstr[2] "%{count} joueurs trouvés"
 
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.games"
+msgid "%{count} hra"
+msgid_plural "%{count} her"
+msgstr[0] "%{count} partie"
+msgstr[1] "%{count} parties"
+msgstr[2] "%{count} parties"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.people"
+msgid "%{count} člověk"
+msgid_plural "%{count} lidí"
+msgstr[0] "%{count} personne"
+msgstr[1] "%{count} personnes"
+msgstr[2] "%{count} personnes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.unpaid"
+msgid "%{count} nezaplatil"
+msgid_plural "%{count} nezaplatilo"
+msgstr[0] "%{count} impayé"
+msgstr[1] "%{count} impayés"
+msgstr[2] "%{count} impayés"
+
 #: texts/catalog/setup.neon
 msgctxt "setup.hiding.games"
 msgid "Na následující %{count} hru"
@@ -1071,6 +1095,646 @@ msgstr "Total :"
 msgctxt "payments.unpaid"
 msgid "Nezaplaceno:"
 msgstr "Impayées :"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.intoTeam"
+msgid "Přidat hráče do týmu"
+msgstr "Ajouter un joueur à l’équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.label"
+msgid "Přidat hráče"
+msgstr "Ajouter un joueur"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.name"
+msgid "Jméno"
+msgstr "Nom"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.stars"
+msgid "Úroveň"
+msgstr "Niveau"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.submit"
+msgid "Přidat"
+msgstr "Ajouter"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.team"
+msgid "Tým (nepovinné)"
+msgstr "Équipe (facultatif)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.vest"
+msgid "Vesta"
+msgstr "Gilet"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archive"
+msgid "Do archivu"
+msgstr "Archiver"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archived"
+msgid "v archivu"
+msgstr "archivé"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.colour.text"
+msgid "Stejnou barvu už na vestách má jiný tým, nebo ji režim nemá. Kterou barvu dostane %{team}?"
+msgstr "Une autre équipe sur les gilets porte cette couleur, ou le mode ne l’a pas. Quelle couleur pour %{team} ?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.colour.title"
+msgid "%{team}: barva je obsazená"
+msgstr "%{team} : couleur déjà prise"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.add"
+msgid "Jen přidat hráče"
+msgstr "Seulement ajouter le joueur"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.switch"
+msgid "Přepnout na %{group}"
+msgstr "Passer à %{group}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.text"
+msgid "Přidáváte hráče ze skupiny %{group}. Přepnout: hra bude pro skupinu %{group}. Jen přidat: hra zůstane skupině %{current}, uvidí ji obě a každá platí za své."
+msgstr "Vous ajoutez un joueur du groupe %{group}. Changer : la partie est pour %{group}. Seulement ajouter : elle reste à %{current} ; les deux la voient et chacun paie les siens."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.title"
+msgid "Hra je pro skupinu %{group}"
+msgstr "La partie est pour le groupe %{group}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.vests.put"
+msgid "Dát na vesty %{free}"
+msgstr "En placer %{free}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.vests.text"
+msgid "Volných vest je %{free}, z týmu %{team} čeká na vestu %{waiting}."
+msgstr "Gilets libres : %{free} ; en attente dans %{team} : %{waiting}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.vests.title"
+msgid "Nestačí vesty"
+msgstr "Pas assez de gilets"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.back"
+msgid "Skupiny"
+msgstr "Groupes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.backLabel"
+msgid "Skupiny: zpět na seznam"
+msgstr "Groupes : retour à la liste"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.balance.even"
+msgid "vyrovnaný"
+msgstr "équilibrée"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.balance.stronger"
+msgid "silnější"
+msgstr "plus forte"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.balance.weaker"
+msgid "slabší"
+msgstr "plus faible"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.cancel"
+msgid "Zrušit"
+msgstr "Annuler"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.code"
+msgid "Kód hráče na LaserLize"
+msgstr "Code joueur LaserLiga"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.free"
+msgid "Hraje zdarma (nikdy není mezi nezaplacenými)"
+msgstr "Joue gratuitement (jamais parmi les impayés)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.hasGames"
+msgid "Kdo už hrál, ze skupiny nejde odebrat."
+msgstr "Une personne qui a joué ne peut pas être retirée."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.label"
+msgid "Rozlišení"
+msgstr "Distinction"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.labelHint"
+msgid "Když jsou dva stejného jména, třeba „2“ nebo „velký“."
+msgstr "Pour deux mêmes noms, par exemple « 2 » ou « grand »."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.merge"
+msgid "Sloučit"
+msgstr "Fusionner"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.mergeInto"
+msgid "Sloučit s"
+msgstr "Fusionner avec"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.remove"
+msgid "Odebrat ze skupiny"
+msgstr "Retirer du groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.save"
+msgid "Uložit"
+msgstr "Enregistrer"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.all"
+msgid "Všechny znovu"
+msgstr "Tout le monde à nouveau"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.both"
+msgid "Obojí"
+msgstr "Les deux"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.fair"
+msgid "Náhodně fér"
+msgstr "Hasard équilibré"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.fill"
+msgid "Doplnit volná místa"
+msgstr "Compléter les places libres"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.free"
+msgid "Jen lidi bez týmu"
+msgstr "Seulement sans équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.new"
+msgid "Nové týmy"
+msgstr "Nouvelles équipes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.random"
+msgid "Náhodně"
+msgstr "Au hasard"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.size"
+msgid "Lidí v týmu nejvýš"
+msgstr "Personnes par équipe au plus"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.title"
+msgid "Rozdělit do týmů"
+msgstr "Répartir en équipes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.where"
+msgid "Kam"
+msgstr "Où"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.who"
+msgid "Koho"
+msgstr "Qui"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.archive"
+msgid "Archiv"
+msgstr "Archives"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.create"
+msgid "Vytvořit"
+msgstr "Créer"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.empty"
+msgid "Žádné aktivní skupiny."
+msgstr "Aucun groupe actif."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.fromForm"
+msgid "Skupina z této hry"
+msgstr "Groupe depuis cette partie"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.fromRunning"
+msgid "Skupina z běžící hry"
+msgstr "Groupe depuis la partie en cours"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.more"
+msgid "Další"
+msgstr "Plus"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.name"
+msgid "Název skupiny"
+msgstr "Nom du groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.nameRequired"
+msgid "Vyplňte název"
+msgstr "Saisissez un nom"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.newName"
+msgid "Nová skupina"
+msgstr "Nouveau groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.nothing"
+msgid "Nic nenalezeno."
+msgstr "Aucun résultat."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.restoreNamed"
+msgid "Vrátit skupinu %{name} z archivu"
+msgstr "Restaurer le groupe %{name} depuis les archives"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.search"
+msgid "Hledat skupinu nebo člověka"
+msgstr "Chercher un groupe ou une personne"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.merge.text"
+msgid "%{name} a %{into} bude jeden člověk jménem %{into}: hry, platby i tým přejdou k němu. Vrátit to nejde."
+msgstr "%{name} et %{into} ne seront qu’une personne nommée %{into} : parties, paiements et équipe suivent. Action irréversible."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.merge.title"
+msgid "Sloučit dva lidi?"
+msgstr "Fusionner deux personnes ?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.all"
+msgid "Všichni (%{count})"
+msgstr "Tous (%{count})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.empty"
+msgid "Všichni jsou na vestách, nebo mají pauzu."
+msgstr "Tout le monde est sur un gilet ou en pause."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.less"
+msgid "Méně"
+msgstr "Moins"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.respect"
+msgid "Respektovat preferenci vesty"
+msgstr "Respecter le gilet préféré"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.title"
+msgid "Ze skupiny na vesty"
+msgstr "Du groupe vers les gilets"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.onVests"
+msgid "Na vestách z této skupiny: %{count}"
+msgstr "Sur des gilets de ce groupe : %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pause.hint"
+msgid "Pauza: nenavrhovat do další hry"
+msgstr "Pause : ne pas proposer pour la prochaine partie"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pause.resumeHint"
+msgid "Pokračovat: zase nabízet do her"
+msgstr "Reprendre : proposer de nouveau"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.edit"
+msgid "Upravit…"
+msgstr "Modifier…"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.free"
+msgid "zdarma"
+msgstr "gratuit"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.handle"
+msgid "%{name}: přesunout nebo upravit"
+msgstr "%{name} : déplacer ou modifier"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.handleHint"
+msgid "Přetáhněte, nebo klikněte"
+msgstr "Faites glisser ou cliquez"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.merge"
+msgid "Sloučit: %{name} je %{into}"
+msgstr "Fusionner : %{name} est %{into}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.moveTo"
+msgid "Přesunout do"
+msgstr "Déplacer vers"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.noWish"
+msgid "bez přání"
+msgstr "sans préférence"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.offVest"
+msgid "Sundat z vesty %{vest}"
+msgstr "Retirer du gilet %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.onVest"
+msgid "vesta %{vest}"
+msgstr "gilet %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.pause"
+msgid "Pauza: %{name}"
+msgstr "Pause : %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.paused"
+msgid "pauza"
+msgstr "en pause"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.playing"
+msgid "právě hraje"
+msgstr "en jeu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.resume"
+msgid "Pokračovat: %{name}"
+msgstr "Reprendre : %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.similar"
+msgid "Podobné jméno: %{name}."
+msgstr "Nom semblable : %{name}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.stars"
+msgid "Úroveň hráče %{name}: %{level}"
+msgstr "Niveau de %{name} : %{level}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.starsUnset"
+msgid "nezadána"
+msgstr "non défini"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.toVest"
+msgid "Na vestu"
+msgstr "Sur un gilet"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.two"
+msgid "Jsou to dva lidé"
+msgstr "Ce sont deux personnes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.wish"
+msgid "Preferovaná vesta: %{name}"
+msgstr "Gilet préféré : %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.wishHint"
+msgid "Preferovaná vesta"
+msgstr "Gilet préféré"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.playing"
+msgid "Právě hraje"
+msgstr "En jeu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rename"
+msgid "Přejmenovat skupinu"
+msgstr "Renommer le groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.restore"
+msgid "Vrátit"
+msgstr "Restaurer"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.label"
+msgid "Rozlišení druhého"
+msgstr "Nom de la deuxième personne"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.same"
+msgid "Tentýž: nepřidávat"
+msgstr "La même : ne pas ajouter"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.second"
+msgid "Přidat jako druhého"
+msgstr "Ajouter comme deuxième"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.taken"
+msgid "Zadejte jméno, které ve skupině ještě není."
+msgstr "Saisissez un nom absent du groupe."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.text"
+msgid "Je to tentýž člověk, nebo druhý stejného jména?"
+msgstr "Est-ce la même personne ou une autre du même nom ?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.title"
+msgid "%{name} už ve skupině je"
+msgstr "%{name} est déjà dans le groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.show"
+msgid "Zobrazit skupinu"
+msgstr "Afficher le groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.showVests"
+msgid "Zobrazit vesty"
+msgstr "Afficher les gilets"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.add"
+msgid "Přidat hráče"
+msgstr "Ajouter un joueur"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.allIn"
+msgid "Všichni jsou v týmech."
+msgstr "Tout le monde est dans une équipe."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.colour"
+msgid "%{name}: počet hráčů %{count}, změnit barvu"
+msgstr "%{name} : %{count} joueurs, changer la couleur"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.colourHint"
+msgid "Změnit barvu týmu"
+msgstr "Changer la couleur de l’équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.colourOf"
+msgid "Barva týmu %{name}"
+msgstr "Couleur de l’équipe %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.dropHere"
+msgid "Sem přetáhněte hráče: nový tým"
+msgstr "Faites glisser un joueur ici : nouvelle équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.empty"
+msgid "Prázdný tým: přidejte hráče, nebo je sem přetáhněte."
+msgstr "Équipe vide : ajoutez des joueurs ou faites-les glisser ici."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.name"
+msgid "Název týmu %{name}"
+msgstr "Nom de l’équipe %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.new"
+msgid "Nový tým"
+msgstr "Nouvelle équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.newNamed"
+msgid "Nový tým „%{name}“"
+msgstr "Nouvelle équipe « %{name} »"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.noPeople"
+msgid "Skupina zatím nemá hráče."
+msgstr "Le groupe n’a pas encore de joueurs."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.none"
+msgid "Bez týmu"
+msgstr "Sans équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.notPlayed"
+msgid "ještě nehráli"
+msgstr "pas encore joué"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.offVests"
+msgid "Sundat z vest"
+msgstr "Retirer des gilets"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.pause"
+msgid "Pauza: tým %{name}"
+msgstr "Pause : équipe %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.paused"
+msgid "Pauza"
+msgstr "En pause"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.remove"
+msgid "Smazat tým %{name}"
+msgstr "Supprimer l’équipe %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.resume"
+msgid "Pokračovat: tým %{name}"
+msgstr "Reprendre : équipe %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.retired"
+msgid "Opuštěné týmy"
+msgstr "Anciennes équipes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.toVests"
+msgid "Celý tým na vesty"
+msgstr "Toute l’équipe sur les gilets"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.guest"
+msgid "Host z jiné skupiny"
+msgstr "Invité d’un autre groupe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.known"
+msgid "%{name} ze skupiny (odehráno her: %{games})"
+msgstr "%{name} du groupe (parties jouées : %{games})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.move"
+msgid "Přesunout na %{vest}"
+msgstr "Déplacer sur le %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.none"
+msgid "Žádná volná vesta."
+msgstr "Aucun gilet libre."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.other"
+msgid "Je to někdo jiný"
+msgstr "C’est quelqu’un d’autre"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.put"
+msgid "%{name}: vesta %{vest}"
+msgstr "%{name} : gilet %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.replaced"
+msgid "Na vestě %{vest} je teď %{name} místo: %{before}"
+msgstr "Le gilet %{vest} a maintenant %{name} au lieu de : %{before}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.taken"
+msgid "%{name}: sundáno z vesty %{vest}"
+msgstr "%{name} : retiré du gilet %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.team"
+msgid "%{team}: na vestách %{vests}"
+msgstr "%{team} : sur les gilets %{vests}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.twice"
+msgid "Stejné jméno je už na vestě %{vest}"
+msgstr "Le gilet %{vest} porte déjà ce nom"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.wishes"
+msgid "Chce vestu %{vest}"
+msgstr "Souhaite le gilet %{vest}"
 
 #: texts/catalog/setup.neon
 msgctxt "setup.clearAll"

@@ -1,0 +1,25 @@
+/* AppPersonStars: the vest row's star button on its own; its colours are AppPlayerRow's. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-person-stars.app-player-row__skill {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        inline-size: var(--vest-row-block-size);
+        padding: 0;
+        border: 0;
+        cursor: pointer;
+    }
+
+    .app-person-stars.app-player-row__skill:focus-visible {
+        outline: 0.125rem solid var(--accent);
+        outline-offset: -0.125rem;
+    }
+
+    .app-person-stars.app-player-row__skill[data-unset] {
+        background: var(--surface);
+        color: var(--text-muted);
+    }
+}

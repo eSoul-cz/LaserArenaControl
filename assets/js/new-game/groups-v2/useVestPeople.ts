@@ -1,0 +1,314 @@
+/**
+ * People of session groups on the vests of the new game form: one person or a whole team, the question when the game is
+ * for another group, the offer of who is not on a vest yet and the notes under the rows.
+ */
+import { langText } from '@/copy';
+import { announce, nameKey, type Person, type SessionGroup, type SessionTeam, type TeamKey, type Vest, type VestNote } from '@/design-system';
+import { asSkill, isActive, starScale } from '@/game-form/players';
+import type { GameForm } from '@/game-form/useGameForm';
+import { computed, ref, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
+import type { GroupStore } from './useGroupStore';
+import { assignVests } from './vests';
+
+const RESPECT_KEY = 'lac-groups-respect-vest';
+
+/** What the operator is asked before people go onto the vests. */
+export type VestQuestion =
+    /** The game is for another group (`current` is its name). */
+    | { kind: 'group'; group: string; current: string; switch(): void; add(): void }
+    | { kind: 'colour'; team: SessionTeam; colours: TeamKey[]; pick(colour: TeamKey): void }
+    | { kind: 'vests'; team: SessionTeam; free: number; waiting: number; put(): void };
+
+export interface VestPeopleOptions {
+    form: GameForm;
+    store: GroupStore;
+    vests: MaybeRefOrGetter<readonly Pick<Vest, 'num' | 'status'>[]>;
+    storage?: Pick<Storage, 'getItem' | 'setItem'>;
+}
+
+export interface VestPeople {
+    /** "Respektovat preferenci vesty", kept in the browser. */
+    respect: Ref<boolean>;
+    question: Readonly<ShallowRef<VestQuestion | null>>;
+    dismiss(): void;
+    /** The vest of each person on one. */
+    onVests: ComputedRef<Map<number, number>>;
+    /** The group of the game, when it is one with people. */
+    formGroup: ComputedRef<SessionGroup | undefined>;
+    offer: ComputedRef<Person[]>;
+    notes: ComputedRef<Record<number, VestNote>>;
+    /** Onto the given vest (dragged there), or the next free one. */
+    put(group: SessionGroup, person: Person, vest?: number): void;
+    /** A click on a person: onto a vest, and off it. */
+    toggle(group: SessionGroup, person: Person): void;
+    toggleTeam(group: SessionGroup, team: SessionTeam): void;
+    teamOnVests(group: SessionGroup, team: SessionTeam): boolean;
+    /** The vest a person is being dragged over. */
+    dropTarget: Readonly<ShallowRef<number | null>>;
+    aim(vest: number | null): void;
+}
+
+export function useVestPeople({ form, store, vests, storage = localStorage }: VestPeopleOptions): VestPeople {
+    const respect = ref(storage.getItem(RESPECT_KEY) !== '0');
+    watch(respect, (value) => storage.setItem(RESPECT_KEY, value ? '1' : '0'));
+
+    const question = shallowRef<VestQuestion | null>(null);
+    /** Groups whose people the operator adds to the game of another group. */
+    const guests = new Set<number>();
+    watch(form.group, () => guests.clear(), { flush: 'sync' });
+    watch(
+        () => form.activeVests.value.length,
+        (count) => count === 0 && guests.clear(),
+    );
+
+    /** The vest of each person on one. */
+    const onVests = computed(() => {
+        const map = new Map<number, number>();
+        for (const vest of form.activeVests.value) {
+            const person = form.players[vest]!.personId;
+            if (person !== undefined) map.set(person, vest);
+        }
+        return map;
+    });
+
+    /** The group of the game, when it is one of the groups with people. */
+    const formGroup = computed(() => (typeof form.group.value === 'number' ? store.get(form.group.value) : undefined));
+    watch(
+        form.group,
+        (id) => {
+            if (typeof id === 'number' && !store.get(id)) void store.load(id);
+        },
+        { immediate: true },
+    );
+
+    function skillOf(group: SessionGroup, person: Person) {
+        if (person.stars !== null || person.averageSkill === null) return asSkill(person.stars ?? undefined);
+        // Without stars set, the games say: on the scale of the group's people who played.
+        const ratings = group.persons.flatMap((other) => (other.averageSkill === null ? [] : [other.averageSkill]));
+        return starScale(ratings, form.maxSkill.value)(person.averageSkill);
+    }
+
+    const teamOf = (group: SessionGroup, person: Person) => group.teams.find((team) => team.id === person.teamId && !team.retired);
+
+    function place(group: SessionGroup, person: Person, vest: number, colour: TeamKey | null): void {
+        form.putPerson(vest, { id: person.id, name: person.displayName, code: person.code, skill: skillOf(group, person) }, colour);
+    }
+
+    /** Runs `add` once the game is for the group, asking first when it is for another one. */
+    function adopt(group: SessionGroup, add: () => void): void {
+        const chosen = form.group.value;
+        if (chosen === group.id || guests.has(group.id)) return add();
+        if (chosen === null) {
+            form.groupCreated(group.id, group.name);
+            return add();
+        }
+        question.value = {
+            kind: 'group',
+            group: group.name,
+            current: form.groupOptions.value.find((option) => option.id === chosen)?.name ?? form.customGroupName.value,
+            switch: () => {
+                question.value = null;
+                form.groupCreated(group.id, group.name);
+                add();
+            },
+            add: () => {
+                question.value = null;
+                guests.add(group.id);
+                add();
+            },
+        };
+    }
+
+    const taken = () => new Set(form.activeVests.value);
+
+    /** Onto the given vest (dragged there), or the next free one. */
+    function put(group: SessionGroup, person: Person, target?: number): void {
+        const at = onVests.value.get(person.id);
+        if (at !== undefined) {
+            // Already on: only a drag to another vest moves them, and the two trade.
+            if (target !== undefined && target !== at) form.swap(at, target);
+            return;
+        }
+        adopt(group, () => {
+            const vest = target ?? assignVests([person], toValue(vests), taken(), respect.value).get(person.id);
+            if (vest === undefined) return announce(langText('sessionGroups.vests.none'), true);
+            const before = form.players[vest]!;
+            const replaced = isActive(before) ? before.name : null;
+            place(group, person, vest, teamOf(group, person)?.color ?? null);
+            announce(
+                replaced === null
+                    ? langText('sessionGroups.vests.put', { name: person.displayName, vest: String(vest) })
+                    : langText('sessionGroups.vests.replaced', { name: person.displayName, vest: String(vest), before: replaced }),
+            );
+        });
+    }
+
+    function take(id: number): boolean {
+        const vest = onVests.value.get(id);
+        if (vest === undefined) return false;
+        announce(langText('sessionGroups.vests.taken', { name: form.players[vest]!.name, vest: String(vest) }));
+        form.clearPlayer(vest);
+        return true;
+    }
+
+    /** A click on a person: onto a vest, and off it. */
+    function toggle(group: SessionGroup, person: Person): void {
+        if (!take(person.id)) put(group, person);
+    }
+
+    /** Who "the whole team" is: everybody not paused themselves. */
+    const members = (group: SessionGroup, team: SessionTeam) =>
+        team.people.flatMap((id) => group.persons.find((person) => person.id === id && !person.paused) ?? []);
+
+    function teamOnVests(group: SessionGroup, team: SessionTeam): boolean {
+        const people = members(group, team);
+        return people.length > 0 && people.every((person) => onVests.value.has(person.id));
+    }
+
+    function putTeam(group: SessionGroup, team: SessionTeam, colour?: TeamKey | null, anyway = false): void {
+        const people = members(group, team).filter((person) => !onVests.value.has(person.id));
+        const mine = new Set(team.people);
+        if (colour === undefined) {
+            colour = team.color;
+            if (!form.showTeams.value) colour = null;
+            else {
+                const used = new Set(
+                    form.activeVests.value.flatMap((vest) => {
+                        const player = form.players[vest]!;
+                        return player.team === null || (player.personId !== undefined && mine.has(player.personId)) ? [] : [player.team];
+                    }),
+                );
+                const allowed = form.allowedTeams.value;
+                if (used.has(colour) || !allowed.includes(colour)) {
+                    const free = allowed.filter((key) => !used.has(key));
+                    question.value = {
+                        kind: 'colour',
+                        team,
+                        // The team's own colour stays a choice, also when somebody else wears it.
+                        colours: allowed.includes(colour) ? [...free.filter((key) => key !== team.color), team.color] : free,
+                        pick: (picked) => {
+                            question.value = null;
+                            putTeam(group, team, picked, anyway);
+                        },
+                    };
+                    return;
+                }
+            }
+        }
+        const free = toValue(vests).filter((vest) => vest.status !== 'broken' && !taken().has(vest.num)).length;
+        if (people.length > free && !anyway) {
+            const chosen = colour;
+            question.value = {
+                kind: 'vests',
+                team,
+                free,
+                waiting: people.length,
+                put: () => {
+                    question.value = null;
+                    putTeam(group, team, chosen, true);
+                },
+            };
+            return;
+        }
+        const given = assignVests(people, toValue(vests), taken(), respect.value);
+        for (const person of people) {
+            const vest = given.get(person.id);
+            if (vest !== undefined) place(group, person, vest, colour);
+        }
+        // Those of the team who were on a vest before play in the same colour.
+        for (const id of team.people) {
+            const vest = onVests.value.get(id);
+            if (vest !== undefined && colour !== null) form.setTeam(vest, colour);
+        }
+        if (colour !== null) form.setTeamName(colour, team.name);
+        announce(langText('sessionGroups.vests.team', { team: team.name, vests: [...given.values()].sort((a, b) => a - b).join(', ') }));
+    }
+
+    function toggleTeam(group: SessionGroup, team: SessionTeam): void {
+        if (!teamOnVests(group, team)) return adopt(group, () => putTeam(group, team));
+        for (const id of team.people) take(id);
+    }
+
+    /** Who of the game's group is not on a vest, those whose turn it is first. */
+    const offer = computed(() => {
+        const group = formGroup.value;
+        if (!group) return [];
+        return group.persons
+            .filter((person) => !person.paused && !onVests.value.has(person.id))
+            .sort(
+                (a, b) =>
+                    Number(b.onTurn) - Number(a.onTurn) || a.played + a.queued - b.played - b.queued || a.displayName.localeCompare(b.displayName),
+            );
+    });
+
+    /** Another person of a name the group already has: its own distinction, given by LAC. */
+    async function other(group: SessionGroup, vest: number): Promise<void> {
+        const name = form.players[vest]!.name.trim();
+        const before = new Set(group.persons.map((person) => person.id));
+        const answer = await store.write(group.id, (api) => api.addPeople(group.id, [{ name }], 'new'));
+        const added = answer?.persons.find((person) => !before.has(person.id));
+        // The row may hold somebody else by now.
+        if (added && form.players[vest]!.name.trim() === name) form.setPerson(vest, added.id, added.displayName);
+    }
+
+    const notes = computed(() => {
+        const result: Record<number, VestNote> = {};
+        const group = formGroup.value;
+        const seen = new Map<string, number>();
+        for (const vest of form.activeVests.value) {
+            const player = form.players[vest]!;
+            const key = nameKey(player.name);
+            const twin = seen.get(key);
+            seen.set(key, twin ?? vest);
+            if (player.personId !== undefined) {
+                if (!group) continue;
+                const person = group.persons.find((item) => item.id === player.personId);
+                if (!person) {
+                    result[vest] = { text: langText('sessionGroups.vests.guest') };
+                } else if (respect.value && person.preferredVest !== null && person.preferredVest !== vest && !taken().has(person.preferredVest)) {
+                    const wished = person.preferredVest;
+                    result[vest] = {
+                        text: langText('sessionGroups.vests.wishes', { vest: String(wished) }),
+                        action: { label: langText('sessionGroups.vests.move', { vest: String(wished) }), run: () => form.swap(vest, wished) },
+                    };
+                }
+                continue;
+            }
+            if (!group) continue;
+            const person = group.persons.find((item) => nameKey(item.displayName) === key);
+            const different = { label: langText('sessionGroups.vests.other'), run: () => void other(group, vest) };
+            if (twin !== undefined) {
+                result[vest] = { text: langText('sessionGroups.vests.twice', { vest: String(twin) }), action: different };
+            } else if (person && person.played > 0) {
+                result[vest] = {
+                    text: langText('sessionGroups.vests.known', { name: person.displayName, games: String(person.played) }),
+                    action: different,
+                };
+            }
+        }
+        return result;
+    });
+
+    const dismiss = () => (question.value = null);
+
+    /** A side is a team when every player of its colour is one of that team's people. */
+    const sideTeams = computed(() => {
+        const group = formGroup.value;
+        const sides = new Map<number, number | null>();
+        if (group) {
+            for (const vest of form.activeVests.value) {
+                const player = form.players[vest]!;
+                if (player.team === null) continue;
+                const team = group.persons.find((person) => person.id === player.personId)?.teamId ?? null;
+                sides.set(player.team, sides.has(player.team) && sides.get(player.team) !== team ? null : team);
+            }
+        }
+        return Object.fromEntries([...sides].flatMap(([colour, team]) => (team === null ? [] : [[colour, team]])));
+    });
+    watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
+
+    const dropTarget = shallowRef<number | null>(null);
+    const aim = (vest: number | null) => (dropTarget.value = vest);
+
+    return { respect, question, dismiss, onVests, formGroup, offer, notes, put, toggle, toggleTeam, teamOnVests, dropTarget, aim };
+}

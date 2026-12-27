@@ -91,6 +91,12 @@ export interface GameForm {
     stepSkill(vest: number, step: 1 | -1): void;
     pickPlayer(vest: number, record: PlayerRecord): void;
     clearPlayer(vest: number): void;
+    /** A person of a session group takes the vest, in their team's colour when the mode has it. */
+    putPerson(vest: number, person: FormPerson, team: TeamKey | null): void;
+    /** The named player on the vest is this person; the rest of the row stays. */
+    setPerson(vest: number, id: number, name: string): void;
+    /** By colour: the session group's team whose people are the whole side; it goes with the load. */
+    setSideTeams(teams: Readonly<Record<number, number>>): void;
     /** A row dragged onto another: the players trade their vests. */
     swap(a: number, b: number): void;
     clearAll(): void;
@@ -113,6 +119,13 @@ export interface GameForm {
     toLoadBody(action: LoadBody['action']): LoadBody;
     /** Everything the export consists of, for a deep watch. */
     watched(): unknown[];
+}
+
+export interface FormPerson {
+    id: number;
+    name: string;
+    code: string | null;
+    skill: SkillLevel;
 }
 
 const noProblems = (): FormProblems => ({ rows: null, missingTeam: [], colours: false, table: null });
@@ -140,6 +153,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         tableId: null as number | null,
     });
     const { players } = state;
+    /** Not a part of the form's look or of what is saved: derived from the people on the vests. */
+    let sideTeams: Readonly<Record<number, number>> = {};
     const problems = shallowRef<FormProblems>(noProblems());
     const changed = () => (problems.value = noProblems());
     // One object per row, new only when that row changes: a key typed in one row redraws no other.
@@ -199,6 +214,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         const another = isAnotherName(player.name, name);
         player.name = name;
         player.code = '';
+        player.personId = undefined;
         // A mark set by hand stays while the same name is typed on.
         if (player.birthdayOfRecord || another) {
             player.birthday = false;
@@ -222,6 +238,28 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             player.skill = player.realSkill = skill;
             player.handSkill = true;
         }
+        changed();
+    }
+
+    function putPerson(vest: number, person: FormPerson, team: TeamKey | null): void {
+        Object.assign(players[vest]!, {
+            ...blankPlayer(),
+            personId: person.id,
+            name: person.name,
+            code: person.code ?? '',
+            skill: person.skill,
+            realSkill: person.skill,
+            handSkill: true,
+        });
+        // Stars over three need the longer scale.
+        if (person.skill > 3) state.maxSkill = 6;
+        if (team !== null && allowedTeams.value.includes(team)) players[vest]!.team = team;
+        normalize(vest);
+        changed();
+    }
+
+    function setPerson(vest: number, id: number, name: string): void {
+        Object.assign(players[vest]!, { personId: id, name });
         changed();
     }
 
@@ -266,6 +304,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         const replaced = player.code !== '' && player.code !== record.code;
         player.name = record.nickname;
         player.code = record.code;
+        player.personId = undefined;
         player.realSkill = record.rank;
         player.handSkill = false;
         if (record.birthday) {
@@ -355,6 +394,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             const player = players[vest];
             if (!player) continue;
             player.name = entry.name;
+            player.personId = entry.personId;
             if (typeof entry.color === 'number' && allowedTeams.value.includes(entry.color as TeamKey)) player.team = entry.color as TeamKey;
             normalize(vest);
             if (skills === 'rating') {
@@ -578,6 +618,9 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         report(reported) {
             problems.value = { ...noProblems(), ...reported };
         },
+        putPerson,
+        setPerson,
+        setSideTeams: (teams) => void (sideTeams = teams),
         groupCreated(id, name) {
             addGroup(id, name);
             state.group = id;
@@ -603,6 +646,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
                 groupSelect: offer().groups ? state.group : undefined,
                 tableSelect: offer().tables ? state.tableId : undefined,
                 maxSkill: state.maxSkill,
+                sideTeams,
             }),
         watched: () => [state, music.state, memory.memory],
     };

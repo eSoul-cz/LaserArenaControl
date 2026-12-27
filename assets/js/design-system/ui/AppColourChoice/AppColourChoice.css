@@ -1,0 +1,24 @@
+/* AppColourChoice: large buttons in the teams' colours. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-colour-choice {
+        --team-color: transparent;
+        --team-text: var(--text);
+
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+    }
+
+    .app-colour-choice__colour {
+        min-block-size: var(--control-large-block-size);
+        padding-inline: var(--space-m);
+        border: thin solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--team-color);
+        color: var(--team-text);
+        font-weight: 700;
+        cursor: pointer;
+    }
+}

@@ -15,6 +15,7 @@ export { default as AppTextField } from './ui/AppTextField/AppTextField.vue';
 // LAC's own components.
 export { AppGroupDetail, AppHelpDrawer, AppMusicModes, AppTablePlan, AppUserSearch, failedPart, prefetchParts } from './lazy';
 export type { LazyPart } from './lazy';
+export { announce } from './ui/announce';
 export { default as AppActionMenu } from './ui/AppActionMenu/AppActionMenu.vue';
 export { default as AppBadge } from './ui/AppBadge/AppBadge.vue';
 export { default as AppBattery } from './ui/AppBattery/AppBattery.vue';
@@ -23,6 +24,7 @@ export { default as AppBusy } from './ui/AppBusy/AppBusy.vue';
 export { default as AppClearAll } from './ui/AppClearAll/AppClearAll.vue';
 export { default as AppCollapse } from './ui/AppCollapse/AppCollapse.vue';
 export { default as AppColorButton } from './ui/AppColorButton/AppColorButton.vue';
+export { default as AppColourChoice } from './ui/AppColourChoice/AppColourChoice.vue';
 export { default as AppDownloadDialog } from './ui/AppDownloadDialog/AppDownloadDialog.vue';
 export { default as AppDrawer } from './ui/AppDrawer/AppDrawer.vue';
 export { default as AppDrawerTab } from './ui/AppDrawerTab/AppDrawerTab.vue';
@@ -33,6 +35,12 @@ export { default as AppGameTimer } from './ui/AppGameTimer/AppGameTimer.vue';
 export { default as AppGatesButtons } from './ui/AppGatesButtons/AppGatesButtons.vue';
 export { cancelPaid, formatCzk, markPaid, paymentRows, setPriceGroup, storedPayments, summarize } from './ui/AppGroupDetail/payments';
 export type { PaymentRow, PriceGroup, StoredPayment } from './ui/AppGroupDetail/payments';
+export { default as AppGroupIndex } from './ui/AppGroupIndex/AppGroupIndex.vue';
+export { default as AppGroupOffer } from './ui/AppGroupOffer/AppGroupOffer.vue';
+export { default as AppDragGhost } from './ui/AppGroupPeople/AppDragGhost.vue';
+export { default as AppPersonAdd, type PersonDraft } from './ui/AppGroupPeople/AppPersonAdd.vue';
+export { default as AppPersonRow } from './ui/AppGroupPeople/AppPersonRow.vue';
+export { default as AppTeamCard } from './ui/AppGroupPeople/AppTeamCard.vue';
 export { default as AppGroups } from './ui/AppGroups/AppGroups.vue';
 export { default as AppGroupSelect } from './ui/AppGroupSelect/AppGroupSelect.vue';
 export { default as AppHelpButton } from './ui/AppHelpButton/AppHelpButton.vue';
@@ -58,6 +66,7 @@ export { default as AppPlayerRow } from './ui/AppPlayerRow/AppPlayerRow.vue';
 export { default as AppPopover } from './ui/AppPopover/AppPopover.vue';
 export { default as AppPreparedGames } from './ui/AppPreparedGames/AppPreparedGames.vue';
 export { default as AppPrintControls } from './ui/AppPrintControls/AppPrintControls.vue';
+export { default as AppRadioChips } from './ui/AppRadioChips/AppRadioChips.vue';
 export { default as AppRandomTeams } from './ui/AppRandomTeams/AppRandomTeams.vue';
 export { default as AppRepairDialog } from './ui/AppRepairDialog/AppRepairDialog.vue';
 export { default as AppRepairForm } from './ui/AppRepairForm/AppRepairForm.vue';
@@ -102,3 +111,4 @@ export type {
     TeamKey,
     Vest,
 } from './ui/gameTypes';
+export * from './ui/sessionTypes';

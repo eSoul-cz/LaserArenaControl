@@ -1,0 +1,20 @@
+/* "Rozdělit do týmů": the choices under the collapse. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-divide {
+        display: grid;
+        gap: var(--space-xs);
+        justify-items: start;
+    }
+
+    .app-divide__size {
+        max-inline-size: 12rem;
+    }
+
+    .app-divide__go {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+    }
+}

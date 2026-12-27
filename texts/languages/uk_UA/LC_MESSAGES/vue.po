@@ -12,6 +12,30 @@ msgstr[0] "Знайдено %{count} гравця"
 msgstr[1] "Знайдено %{count} гравців"
 msgstr[2] "Знайдено %{count} гравців"
 
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.games"
+msgid "%{count} hra"
+msgid_plural "%{count} her"
+msgstr[0] "%{count} гра"
+msgstr[1] "%{count} гри"
+msgstr[2] "%{count} ігор"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.people"
+msgid "%{count} člověk"
+msgid_plural "%{count} lidí"
+msgstr[0] "%{count} людина"
+msgstr[1] "%{count} людини"
+msgstr[2] "%{count} людей"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.unpaid"
+msgid "%{count} nezaplatil"
+msgid_plural "%{count} nezaplatilo"
+msgstr[0] "%{count} не заплатив"
+msgstr[1] "%{count} не заплатили"
+msgstr[2] "%{count} не заплатили"
+
 #: texts/catalog/setup.neon
 msgctxt "setup.hiding.games"
 msgid "Na následující %{count} hru"
@@ -1071,6 +1095,646 @@ msgstr "Разом:"
 msgctxt "payments.unpaid"
 msgid "Nezaplaceno:"
 msgstr "Не оплачено:"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.intoTeam"
+msgid "Přidat hráče do týmu"
+msgstr "Додати гравця до команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.label"
+msgid "Přidat hráče"
+msgstr "Додати гравця"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.name"
+msgid "Jméno"
+msgstr "Ім’я"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.stars"
+msgid "Úroveň"
+msgstr "Рівень"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.submit"
+msgid "Přidat"
+msgstr "Додати"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.team"
+msgid "Tým (nepovinné)"
+msgstr "Команда (необов’язково)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.vest"
+msgid "Vesta"
+msgstr "Жилет"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archive"
+msgid "Do archivu"
+msgstr "В архів"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archived"
+msgid "v archivu"
+msgstr "в архіві"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.colour.text"
+msgid "Stejnou barvu už na vestách má jiný tým, nebo ji režim nemá. Kterou barvu dostane %{team}?"
+msgstr "Цей колір на жилетах уже має інша команда або режим його не має. Який колір отримає %{team}?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.colour.title"
+msgid "%{team}: barva je obsazená"
+msgstr "%{team}: колір зайнятий"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.add"
+msgid "Jen přidat hráče"
+msgstr "Лише додати гравця"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.switch"
+msgid "Přepnout na %{group}"
+msgstr "Перемкнути на %{group}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.text"
+msgid "Přidáváte hráče ze skupiny %{group}. Přepnout: hra bude pro skupinu %{group}. Jen přidat: hra zůstane skupině %{current}, uvidí ji obě a každá platí za své."
+msgstr "Ви додаєте гравця з групи %{group}. Перемкнути: гра буде для %{group}. Лише додати: гра лишиться за %{current}, її бачать обидві, кожна платить за своїх."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.group.title"
+msgid "Hra je pro skupinu %{group}"
+msgstr "Гра для групи %{group}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.vests.put"
+msgid "Dát na vesty %{free}"
+msgstr "Поставити на жилети: %{free}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.vests.text"
+msgid "Volných vest je %{free}, z týmu %{team} čeká na vestu %{waiting}."
+msgstr "Вільних жилетів: %{free}; з команди %{team} чекають на жилет: %{waiting}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.ask.vests.title"
+msgid "Nestačí vesty"
+msgstr "Не вистачає жилетів"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.back"
+msgid "Skupiny"
+msgstr "Групи"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.backLabel"
+msgid "Skupiny: zpět na seznam"
+msgstr "Групи: назад до списку"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.balance.even"
+msgid "vyrovnaný"
+msgstr "рівна"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.balance.stronger"
+msgid "silnější"
+msgstr "сильніша"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.balance.weaker"
+msgid "slabší"
+msgstr "слабша"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.cancel"
+msgid "Zrušit"
+msgstr "Скасувати"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.code"
+msgid "Kód hráče na LaserLize"
+msgstr "Код гравця LaserLiga"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.free"
+msgid "Hraje zdarma (nikdy není mezi nezaplacenými)"
+msgstr "Грає безкоштовно (ніколи не серед боржників)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.hasGames"
+msgid "Kdo už hrál, ze skupiny nejde odebrat."
+msgstr "Того, хто вже грав, не можна вилучити з групи."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.label"
+msgid "Rozlišení"
+msgstr "Розрізнення"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.labelHint"
+msgid "Když jsou dva stejného jména, třeba „2“ nebo „velký“."
+msgstr "Для двох з одним ім’ям, наприклад «2» чи «високий»."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.merge"
+msgid "Sloučit"
+msgstr "Об’єднати"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.mergeInto"
+msgid "Sloučit s"
+msgstr "Об’єднати з"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.remove"
+msgid "Odebrat ze skupiny"
+msgstr "Вилучити з групи"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.dialog.save"
+msgid "Uložit"
+msgstr "Зберегти"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.all"
+msgid "Všechny znovu"
+msgstr "Усіх заново"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.both"
+msgid "Obojí"
+msgstr "Обидва"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.fair"
+msgid "Náhodně fér"
+msgstr "Випадково чесно"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.fill"
+msgid "Doplnit volná místa"
+msgstr "Заповнити вільні місця"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.free"
+msgid "Jen lidi bez týmu"
+msgstr "Лише без команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.new"
+msgid "Nové týmy"
+msgstr "Нові команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.random"
+msgid "Náhodně"
+msgstr "Випадково"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.size"
+msgid "Lidí v týmu nejvýš"
+msgstr "Людей у команді щонайбільше"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.title"
+msgid "Rozdělit do týmů"
+msgstr "Поділити на команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.where"
+msgid "Kam"
+msgstr "Куди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.who"
+msgid "Koho"
+msgstr "Кого"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.archive"
+msgid "Archiv"
+msgstr "Архів"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.create"
+msgid "Vytvořit"
+msgstr "Створити"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.empty"
+msgid "Žádné aktivní skupiny."
+msgstr "Немає активних груп."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.fromForm"
+msgid "Skupina z této hry"
+msgstr "Група з цієї гри"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.fromRunning"
+msgid "Skupina z běžící hry"
+msgstr "Група з поточної гри"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.more"
+msgid "Další"
+msgstr "Ще"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.name"
+msgid "Název skupiny"
+msgstr "Назва групи"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.nameRequired"
+msgid "Vyplňte název"
+msgstr "Введіть назву"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.newName"
+msgid "Nová skupina"
+msgstr "Нова група"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.nothing"
+msgid "Nic nenalezeno."
+msgstr "Нічого не знайдено."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.restoreNamed"
+msgid "Vrátit skupinu %{name} z archivu"
+msgstr "Повернути групу %{name} з архіву"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.index.search"
+msgid "Hledat skupinu nebo člověka"
+msgstr "Шукати групу або людину"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.merge.text"
+msgid "%{name} a %{into} bude jeden člověk jménem %{into}: hry, platby i tým přejdou k němu. Vrátit to nejde."
+msgstr "%{name} і %{into} стануть однією людиною з іменем %{into}: ігри, оплати й команда перейдуть до неї. Скасувати це не можна."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.merge.title"
+msgid "Sloučit dva lidi?"
+msgstr "Об’єднати двох людей?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.all"
+msgid "Všichni (%{count})"
+msgstr "Усі (%{count})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.empty"
+msgid "Všichni jsou na vestách, nebo mají pauzu."
+msgstr "Усі на жилетах або на паузі."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.less"
+msgid "Méně"
+msgstr "Менше"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.respect"
+msgid "Respektovat preferenci vesty"
+msgstr "Враховувати бажаний жилет"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.offer.title"
+msgid "Ze skupiny na vesty"
+msgstr "Із групи на жилети"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.onVests"
+msgid "Na vestách z této skupiny: %{count}"
+msgstr "На жилетах з цієї групи: %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pause.hint"
+msgid "Pauza: nenavrhovat do další hry"
+msgstr "Пауза: не пропонувати в наступну гру"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pause.resumeHint"
+msgid "Pokračovat: zase nabízet do her"
+msgstr "Продовжити: знову пропонувати в ігри"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.edit"
+msgid "Upravit…"
+msgstr "Змінити…"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.free"
+msgid "zdarma"
+msgstr "безкоштовно"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.handle"
+msgid "%{name}: přesunout nebo upravit"
+msgstr "%{name}: перемістити або змінити"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.handleHint"
+msgid "Přetáhněte, nebo klikněte"
+msgstr "Перетягніть або натисніть"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.merge"
+msgid "Sloučit: %{name} je %{into}"
+msgstr "Об’єднати: %{name} — це %{into}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.moveTo"
+msgid "Přesunout do"
+msgstr "Перемістити до"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.noWish"
+msgid "bez přání"
+msgstr "без побажань"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.offVest"
+msgid "Sundat z vesty %{vest}"
+msgstr "Зняти з жилета %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.onVest"
+msgid "vesta %{vest}"
+msgstr "жилет %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.pause"
+msgid "Pauza: %{name}"
+msgstr "Пауза: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.paused"
+msgid "pauza"
+msgstr "пауза"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.playing"
+msgid "právě hraje"
+msgstr "зараз грає"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.resume"
+msgid "Pokračovat: %{name}"
+msgstr "Продовжити: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.similar"
+msgid "Podobné jméno: %{name}."
+msgstr "Схоже ім’я: %{name}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.stars"
+msgid "Úroveň hráče %{name}: %{level}"
+msgstr "Рівень гравця %{name}: %{level}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.starsUnset"
+msgid "nezadána"
+msgstr "не задано"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.toVest"
+msgid "Na vestu"
+msgstr "На жилет"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.two"
+msgid "Jsou to dva lidé"
+msgstr "Це дві різні людини"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.wish"
+msgid "Preferovaná vesta: %{name}"
+msgstr "Бажаний жилет: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.wishHint"
+msgid "Preferovaná vesta"
+msgstr "Бажаний жилет"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.playing"
+msgid "Právě hraje"
+msgstr "Зараз грає"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rename"
+msgid "Přejmenovat skupinu"
+msgstr "Перейменувати групу"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.restore"
+msgid "Vrátit"
+msgstr "Повернути"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.label"
+msgid "Rozlišení druhého"
+msgstr "Ім’я другої людини"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.same"
+msgid "Tentýž: nepřidávat"
+msgstr "Та сама: не додавати"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.second"
+msgid "Přidat jako druhého"
+msgstr "Додати як другу"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.taken"
+msgid "Zadejte jméno, které ve skupině ještě není."
+msgstr "Введіть ім’я, якого ще немає в групі."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.text"
+msgid "Je to tentýž člověk, nebo druhý stejného jména?"
+msgstr "Це та сама людина чи інша з таким іменем?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.title"
+msgid "%{name} už ve skupině je"
+msgstr "%{name} вже є в групі"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.show"
+msgid "Zobrazit skupinu"
+msgstr "Показати групу"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.showVests"
+msgid "Zobrazit vesty"
+msgstr "Показати жилети"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.add"
+msgid "Přidat hráče"
+msgstr "Додати гравця"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.allIn"
+msgid "Všichni jsou v týmech."
+msgstr "Усі в командах."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.colour"
+msgid "%{name}: počet hráčů %{count}, změnit barvu"
+msgstr "%{name}: гравців %{count}, змінити колір"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.colourHint"
+msgid "Změnit barvu týmu"
+msgstr "Змінити колір команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.colourOf"
+msgid "Barva týmu %{name}"
+msgstr "Колір команди %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.dropHere"
+msgid "Sem přetáhněte hráče: nový tým"
+msgstr "Перетягніть гравця сюди: нова команда"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.empty"
+msgid "Prázdný tým: přidejte hráče, nebo je sem přetáhněte."
+msgstr "Порожня команда: додайте гравців або перетягніть їх сюди."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.name"
+msgid "Název týmu %{name}"
+msgstr "Назва команди %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.new"
+msgid "Nový tým"
+msgstr "Нова команда"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.newNamed"
+msgid "Nový tým „%{name}“"
+msgstr "Нова команда «%{name}»"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.noPeople"
+msgid "Skupina zatím nemá hráče."
+msgstr "У групі ще немає гравців."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.none"
+msgid "Bez týmu"
+msgstr "Без команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.notPlayed"
+msgid "ještě nehráli"
+msgstr "ще не грали"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.offVests"
+msgid "Sundat z vest"
+msgstr "Зняти з жилетів"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.pause"
+msgid "Pauza: tým %{name}"
+msgstr "Пауза: команда %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.paused"
+msgid "Pauza"
+msgstr "Пауза"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.remove"
+msgid "Smazat tým %{name}"
+msgstr "Видалити команду %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.resume"
+msgid "Pokračovat: tým %{name}"
+msgstr "Продовжити: команда %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.retired"
+msgid "Opuštěné týmy"
+msgstr "Колишні команди"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.team.toVests"
+msgid "Celý tým na vesty"
+msgstr "Уся команда на жилети"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.guest"
+msgid "Host z jiné skupiny"
+msgstr "Гість з іншої групи"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.known"
+msgid "%{name} ze skupiny (odehráno her: %{games})"
+msgstr "%{name} з групи (зіграно ігор: %{games})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.move"
+msgid "Přesunout na %{vest}"
+msgstr "Перемістити на %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.none"
+msgid "Žádná volná vesta."
+msgstr "Немає вільних жилетів."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.other"
+msgid "Je to někdo jiný"
+msgstr "Це хтось інший"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.put"
+msgid "%{name}: vesta %{vest}"
+msgstr "%{name}: жилет %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.replaced"
+msgid "Na vestě %{vest} je teď %{name} místo: %{before}"
+msgstr "На жилеті %{vest} тепер %{name} замість: %{before}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.taken"
+msgid "%{name}: sundáno z vesty %{vest}"
+msgstr "%{name}: знято з жилета %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.team"
+msgid "%{team}: na vestách %{vests}"
+msgstr "%{team}: на жилетах %{vests}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.twice"
+msgid "Stejné jméno je už na vestě %{vest}"
+msgstr "Це ім’я вже є на жилеті %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.wishes"
+msgid "Chce vestu %{vest}"
+msgstr "Бажає жилет %{vest}"
 
 #: texts/catalog/setup.neon
 msgctxt "setup.clearAll"

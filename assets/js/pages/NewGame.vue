@@ -5,9 +5,11 @@ import { useNotifications } from '@/composables/useNotifications';
 import { langText } from '@/copy';
 import {
     AppBusy,
+    AppColorButton,
     AppDownloadDialog,
     AppGameDrawers,
     AppGroupDetail,
+    AppGroupOffer,
     AppGroups,
     AppHelpButton,
     AppHelpDrawer,
@@ -30,6 +32,8 @@ import { useGameLoad } from '@/game-form/useGameLoad';
 import { useRandomTeams } from '@/game-form/useRandomTeams';
 import { useSavedForm } from '@/game-form/useSavedForm';
 import StaffLayout from '@/layouts/StaffLayout.vue';
+import { useSessionGroups } from '@/new-game/groups-v2/useSessionGroups';
+import VestQuestions from '@/new-game/groups-v2/VestQuestions.vue';
 import { useGameGroups } from '@/new-game/groups/useGameGroups';
 import { useGroupDetail } from '@/new-game/groups/useGroupDetail';
 import { useTables } from '@/new-game/groups/useTables';
@@ -46,7 +50,7 @@ import { useResultsHiding } from '@/new-game/useResultsHiding';
 import { useVestStatus } from '@/new-game/useVestStatus';
 import type { ShellProps } from '@/payload/types';
 import { Head, usePage } from '@inertiajs/vue3';
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch, type Ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch, type Ref } from 'vue';
 
 /** "New game" (/): the arena's staff put the players on the vests and run the console. */
 const props = defineProps<NewGameProps>();
@@ -212,9 +216,13 @@ async function loadTable(id: number): Promise<void> {
     if (groupId === null || !(await groups.ensure(groupId))) return;
     // The card of a group just read is drawn now.
     await nextTick();
-    const selection = groupCards.value?.selection(groupId);
+    const listed = groups.groups.value.find((group) => group.id === groupId);
+    // Without the cards (session groups) as many of the table's players as there are vests, as a card would tick them.
+    const selection = sessions
+        ? listed && { id: listed.id, name: listed.name, players: listed.players.slice(0, vestStatus.vests.value.length) }
+        : groupCards.value?.selection(groupId);
     if (selection?.players.length) loadPlayers(selection);
-    else if (groups.groups.value.find((group) => group.id === groupId)?.players.length) {
+    else if (listed?.players.length) {
         notifications.notify({ type: 'warning', content: langText('drawers.group.pickPlayers') });
     }
     form.tableId.value = id;
@@ -252,6 +260,15 @@ if (savedHid) void hiding.hideNextGame();
 const detail = useGroupDetail(() => props.priceGroups, board.print, shell.eventsUrl);
 
 const vestStatus = useVestStatus(() => props.vests);
+
+/** Session groups take the drawer "Skupiny" over; their code comes only where they are on. */
+const sessions =
+    props.sessionGroups && props.groups ? useSessionGroups({ form, eventsUrl: shell.eventsUrl, vests: () => vestStatus.vests.value }) : null;
+const SessionGroups = defineAsyncComponent(() => import('@/new-game/groups-v2/SessionGroups.vue'));
+function showGroup(id: number): void {
+    sessions!.shown.value = id;
+    drawer.value = 'groups';
+}
 const packs = props.features.packs ? usePackSigns(props.system, shell.eventsUrl) : null;
 const packsUrl = `/settings/packs?system=${props.system}`;
 function charged(num: number): void {
@@ -377,8 +394,27 @@ function busyState(kind: BusyKind) {
             @pick-player="form.pickPlayer"
             @vest-status="vestStatus.save"
             @charged="charged"
+            :vest-extras="sessions?.vestExtras.value"
             @choose-table="chooseTable"
-        />
+        >
+            <template v-if="sessions && typeof form.group.value === 'number'" #groupAfter>
+                <AppColorButton
+                    outline
+                    icon="eye"
+                    class="new-game-show-group"
+                    :label="langText('sessionGroups.show')"
+                    @click="showGroup(form.group.value as number)"
+                />
+            </template>
+            <template v-if="sessions?.people.formGroup.value" #vestsTop>
+                <AppGroupOffer
+                    v-model:respect="sessions.people.respect.value"
+                    :people="sessions.people.offer.value"
+                    @put="(person) => sessions!.people.put(sessions!.people.formGroup.value!, person)"
+                />
+            </template>
+        </NewGameBoard>
+        <VestQuestions v-if="sessions" :people="sessions.people" :teams="props.teams" />
 
         <AppLivePanel
             v-model:folded="liveFolded"
@@ -398,7 +434,12 @@ function busyState(kind: BusyKind) {
         />
         <AppMusicModes v-if="musicSeen" v-model:open="overview" :cards="musicCards" @pick-group="pickCard" @pick-mode="form.music.pickMode" />
 
-        <AppGameDrawers v-model:open="drawer" :drawers="drawers" :eager="['groups']">
+        <AppGameDrawers
+            v-model:open="drawer"
+            :drawers="drawers"
+            :eager="['groups']"
+            :sizes="sessions && sessions.shown.value !== null ? { groups: 'l' } : undefined"
+        >
             <template #prepared>
                 <AppPreparedGames
                     :games="prepared.games.value"
@@ -409,7 +450,21 @@ function busyState(kind: BusyKind) {
                 />
             </template>
             <template #groups>
+                <SessionGroups
+                    v-if="sessions"
+                    v-model:group="sessions.shown.value"
+                    :open="drawer === 'groups'"
+                    :system="props.system"
+                    :store="sessions.store"
+                    :people="sessions.people"
+                    :form="form"
+                    :teams="props.teams"
+                    :vests="vestStatus.vests.value"
+                    @changed="groups.refresh()"
+                    @close="drawer = null"
+                />
                 <AppGroups
+                    v-else
                     ref="groupCards"
                     v-model:new-name="newGroupName"
                     :groups="groups.groups.value"

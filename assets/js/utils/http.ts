@@ -14,7 +14,7 @@ export class HttpError extends Error {
 }
 
 export type RequestOptions = {
-    method?: 'GET' | 'POST' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     body?: Record<string, unknown>;
     signal?: AbortSignal;
     /** The request goes on when the page is left (a save made while leaving). */

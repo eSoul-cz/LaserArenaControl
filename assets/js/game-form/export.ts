@@ -53,6 +53,7 @@ export function buildExport(
         const link = extra.links[vest];
         if (link) data.players[vest].linkHash = link.hash;
         if (!player.handSkill && player.realSkill !== player.skill) data.players[vest].rating = player.realSkill;
+        if (player.personId !== undefined) data.players[vest].personId = player.personId;
     }
     if (mode.type === 'TEAM') {
         for (const key of form.teamKeys) {
@@ -82,6 +83,9 @@ export function buildLoadBody(
         groupSelect: GroupChoice | undefined;
         tableSelect: number | null | undefined;
         maxSkill: MaxSkill;
+        /** By colour: the session group's team that is the side. */
+        sideTeams?: Readonly<Record<number, number>>;
+        groupQueue?: number;
     },
 ): LoadBody {
     const { mode } = form;
@@ -95,12 +99,16 @@ export function buildLoadBody(
             vip: player.vip ? '1' : '0',
             skill: String(player.skill),
         };
+        if (player.personId !== undefined && isActive(player)) row.person = String(player.personId);
         if (player.team !== null) row.team = String(player.team);
         // The server leaves out a player without a team before it shuffles the hidden teams: any team will do.
         else if (extra.hiddenTeams && mode.type === 'TEAM' && isActive(player)) row.team = String(mode.teams[0]);
         body.player[vest] = row;
     }
-    for (const key of form.teamKeys) body.team[key] = { name: form.teamNames[key]! };
+    for (const key of form.teamKeys) {
+        const team = extra.sideTeams?.[key];
+        body.team[key] = { name: form.teamNames[key]!, ...(team !== undefined && { team: String(team) }) };
+    }
     if (mode.variations.length > 0) body.variation = extra.variations;
     if (mode.script === 'barvicky') body.hiddenTeams = extra.hiddenTeams ? '1' : '0';
     if (extra.usePlaylist) body['use-playlist'] = '1';
@@ -112,5 +120,6 @@ export function buildLoadBody(
         body.groupName = form.group && form.group.choice !== 'new' ? form.group.name : '';
     }
     if (extra.tableSelect !== undefined) body.tableSelect = extra.tableSelect === null ? '' : String(extra.tableSelect);
+    if (extra.groupQueue !== undefined) body.groupQueue = extra.groupQueue;
     return body;
 }

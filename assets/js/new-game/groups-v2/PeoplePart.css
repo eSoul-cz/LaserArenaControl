@@ -1,0 +1,74 @@
+/* The part "Hráči a týmy": the line, the teams in a grid, the people without a team. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-group-people {
+        display: grid;
+        gap: var(--space-s);
+        container: app-group-people / inline-size;
+    }
+
+    .app-group-people[data-dragging] {
+        cursor: grabbing;
+        user-select: none;
+    }
+
+    .app-group-people__teams {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+        align-items: start;
+        gap: var(--space-s);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-group-people__new {
+        display: grid;
+        gap: var(--space-2xs);
+        justify-items: center;
+        padding: var(--space-m) var(--space-xs);
+        border: 0.125rem dashed var(--border);
+        border-radius: var(--radius-surface);
+        color: var(--text-muted);
+        font-size: var(--step--1);
+        text-align: center;
+    }
+
+    .app-group-people__new p {
+        margin: 0;
+    }
+
+    .app-group-people__new[data-over],
+    .app-group-people__pool[data-over] {
+        outline: 0.125rem solid var(--accent);
+    }
+
+    .app-group-people__pool h3 {
+        display: flex;
+        gap: var(--space-xs);
+        align-items: baseline;
+        margin: 0 0 var(--space-2xs);
+        font-size: var(--step-0);
+    }
+
+    .app-group-people__pool ul,
+    .app-group-people__retired ul {
+        display: grid;
+        gap: var(--space-3xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-group-people__count {
+        color: var(--text-muted);
+        font-size: var(--step--1);
+        font-weight: 400;
+    }
+
+    .app-group-people__retired summary {
+        min-block-size: var(--control-min-block-size);
+        cursor: pointer;
+    }
+}

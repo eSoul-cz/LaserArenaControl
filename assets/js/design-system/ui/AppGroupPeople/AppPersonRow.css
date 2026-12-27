@@ -1,0 +1,170 @@
+/* AppPersonRow: one joined line of a person (handle, name, wished vest, stars, pause). */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-person-row__line {
+        display: flex;
+        min-block-size: var(--vest-row-block-size);
+        border: thin solid var(--border);
+        border-radius: var(--radius-control);
+        overflow: hidden;
+    }
+
+    .app-person-row__line button:not(.app-person-stars) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+    }
+
+    .app-person-row__line button:focus-visible,
+    .app-person-row__wish:focus-within {
+        outline: 0.125rem solid var(--accent);
+        outline-offset: -0.125rem;
+    }
+
+    .app-person-row__line button.app-person-row__handle {
+        flex: none;
+        inline-size: var(--control-min-block-size);
+        border-inline-end: thin solid var(--border);
+        cursor: grab;
+        touch-action: none;
+    }
+
+    .app-person-row__line button.app-person-row__name {
+        flex: 1;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        column-gap: var(--space-2xs);
+        min-inline-size: 0;
+        padding: var(--space-3xs) var(--space-xs);
+        text-align: start;
+    }
+
+    .app-person-row__who {
+        overflow-wrap: anywhere;
+    }
+
+    .app-person-row__who[data-registered] {
+        font-weight: 700;
+    }
+
+    .app-person-row__meta {
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-person-row__vest {
+        padding-inline: var(--space-2xs);
+        border-radius: var(--radius-small);
+        background: var(--accent);
+        color: var(--accent-contrast);
+        font-size: var(--step--1);
+        font-weight: 700;
+    }
+
+    .app-person-row[data-on] .app-person-row__name {
+        background: var(--surface-raised);
+    }
+
+    .app-person-row__wish {
+        position: relative;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        inline-size: 3.5rem;
+        border-inline: thin solid var(--border);
+        color: var(--text-muted);
+    }
+
+    .app-person-row__wish[data-set] {
+        color: var(--text);
+        font-weight: 700;
+    }
+
+    .app-person-row__wish-value {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3xs);
+        font-size: var(--step--1);
+    }
+
+    .app-person-row__vest-icon {
+        display: inline-block;
+        inline-size: 1rem;
+        block-size: 1rem;
+        background: currentcolor;
+        mask: url('../../../../icons/Vesta.svg') center / contain no-repeat;
+    }
+
+    .app-person-row__wish-select {
+        position: absolute;
+        inset: 0;
+        inline-size: 100%;
+        opacity: 0;
+        cursor: pointer;
+    }
+
+    .app-person-row__line button.app-person-row__pause {
+        flex: none;
+        inline-size: var(--control-min-block-size);
+        border-inline-start: thin solid var(--border);
+    }
+
+    /* A paused person is set back by the ground and a muted name: see-through text would lose its contrast. */
+    .app-person-row[data-paused] .app-person-row__line button.app-person-row__name {
+        background: var(--surface-raised);
+        color: var(--text-muted);
+    }
+
+    .app-person-row__similar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2xs);
+        margin: var(--space-3xs) 0 0;
+        font-size: var(--step--1);
+    }
+
+    .app-person-row__link {
+        min-block-size: var(--control-min-block-size);
+        padding: 0 var(--space-2xs);
+        border: 0;
+        background: none;
+        color: var(--accent-text);
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    .app-person-row__menu-label {
+        padding: var(--space-2xs) var(--space-xs);
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-person-row__swatch {
+        --team-color: transparent;
+
+        display: inline-block;
+        inline-size: 0.75rem;
+        block-size: 0.75rem;
+        margin-inline-end: var(--space-2xs);
+        border-radius: var(--radius-small);
+        background: var(--team-color);
+    }
+
+    @media (forced-colors: active) {
+        .app-person-row__vest-icon,
+        .app-person-row__swatch {
+            forced-color-adjust: none;
+        }
+
+        .app-person-row__vest-icon {
+            background-color: var(--system-text);
+        }
+    }
+}

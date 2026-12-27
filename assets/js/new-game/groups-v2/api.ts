@@ -1,0 +1,173 @@
+/** LAC's `/groups` endpoints (routes/sessionGroups.php). Every write of one group answers with the whole group. */
+import type { QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
+import { HttpError, request, type RequestOptions } from '@/utils/http';
+
+export type Send = <T>(url: string, options?: RequestOptions) => Promise<T>;
+
+export interface NewPerson {
+    name: string;
+    code?: string;
+    stars?: number;
+    preferredVest?: number;
+    teamId?: number;
+    label?: string;
+}
+
+export type SameName = 'ask' | 'same' | 'new';
+
+export interface PersonPatch {
+    name?: string;
+    label?: string | null;
+    code?: string | null;
+    stars?: number | null;
+    preferredVest?: number | null;
+    paused?: boolean;
+    free?: boolean;
+    teamId?: number | null;
+}
+
+export interface TeamPatch {
+    name?: string;
+    color?: TeamKey;
+    paused?: boolean;
+    people?: number[];
+}
+
+export type NewGroup =
+    | { name: string }
+    | { name?: string; fromGame: string }
+    | { name?: string; fromPlayers: { name: string; code?: string; vest?: number; color?: number }[] };
+
+export interface Divide {
+    who: 'all' | 'free';
+    size: number;
+    fill: boolean;
+    create: boolean;
+    fair: boolean;
+}
+
+export type PaymentRequest =
+    { cells: { personId: number; code: string; paid: boolean }[] } | { person: number } | { game: string } | { everybody: number };
+
+export interface GroupsPage {
+    groups: SessionGroupSummary[];
+    more: boolean;
+}
+
+/** An equal name is in the group already: who has it, and the name a second one would get. */
+export interface SameNameConflict {
+    existing: number[];
+    suggestion: string;
+}
+
+export function sameNameConflict(error: unknown): SameNameConflict | null {
+    if (!(error instanceof HttpError) || error.status !== 409) return null;
+    const body = (error.body ?? {}) as { values?: Record<string, unknown> } & Record<string, unknown>;
+    const data = body.values ?? body;
+    if (data.reason !== 'same-name') return null;
+    return { existing: (data.existing as number[]) ?? [], suggestion: String(data.suggestion ?? '') };
+}
+
+export class GroupsApi {
+    constructor(private readonly send: Send = request) {}
+
+    private post(url: string, body: object = {}) {
+        return this.send<SessionGroup>(url, { method: 'POST', body: body as Record<string, unknown> });
+    }
+
+    private patch(url: string, body: object) {
+        return this.send<SessionGroup>(url, { method: 'PATCH', body: body as Record<string, unknown> });
+    }
+
+    private remove(url: string) {
+        return this.send<SessionGroup>(url, { method: 'DELETE' });
+    }
+
+    list(state: 'active' | 'archived', search: string, page: number) {
+        return this.send<GroupsPage>(`/groups?${new URLSearchParams({ state, search, page: String(page) })}`);
+    }
+
+    get(id: number) {
+        return this.send<SessionGroup>(`/groups/${id}`);
+    }
+
+    create(data: NewGroup) {
+        return this.post('/groups', data);
+    }
+
+    rename(id: number, name: string) {
+        return this.patch(`/groups/${id}`, { name });
+    }
+
+    archive(id: number) {
+        return this.post(`/groups/${id}/archive`);
+    }
+
+    restore(id: number) {
+        return this.post(`/groups/${id}/restore`);
+    }
+
+    addPeople(id: number, people: NewPerson[], sameName: SameName = 'ask') {
+        return this.post(`/groups/${id}/people`, { people, sameName });
+    }
+
+    updatePerson(id: number, person: number, data: PersonPatch) {
+        return this.patch(`/groups/${id}/people/${person}`, data);
+    }
+
+    removePerson(id: number, person: number) {
+        return this.remove(`/groups/${id}/people/${person}`);
+    }
+
+    merge(id: number, person: number, into: number) {
+        return this.post(`/groups/${id}/people/${person}/merge`, { into });
+    }
+
+    distinct(id: number, person: number, from: number) {
+        return this.post(`/groups/${id}/people/${person}/distinct`, { from });
+    }
+
+    addTeam(id: number, data: { name?: string; color?: TeamKey; people?: number[] } = {}) {
+        return this.post(`/groups/${id}/teams`, data);
+    }
+
+    updateTeam(id: number, team: number, data: TeamPatch) {
+        return this.patch(`/groups/${id}/teams/${team}`, data);
+    }
+
+    removeTeam(id: number, team: number) {
+        return this.remove(`/groups/${id}/teams/${team}`);
+    }
+
+    async divide(id: number, data: Divide) {
+        return (await this.send<{ group?: SessionGroup }>(`/groups/${id}/teams/divide`, { method: 'POST', body: { ...data } })).group;
+    }
+
+    queue(id: number, data: { origin: QueueOrigin; solo: boolean; sides: QueuedSide[] }) {
+        return this.post(`/groups/${id}/queue`, data);
+    }
+
+    generate(id: number, data: { size: number; games: number; solo: boolean; fair: boolean }) {
+        return this.post(`/groups/${id}/queue/generate`, data);
+    }
+
+    reorder(id: number, order: number[]) {
+        return this.patch(`/groups/${id}/queue`, { order });
+    }
+
+    unqueue(id: number, item: number) {
+        return this.remove(`/groups/${id}/queue/${item}`);
+    }
+
+    pay(id: number, data: PaymentRequest) {
+        return this.send<SessionGroup & { undo: string }>(`/groups/${id}/payments`, { method: 'POST', body: { ...data } });
+    }
+
+    undoPayment(id: number, undo: string) {
+        return this.post(`/groups/${id}/payments/undo`, { undo });
+    }
+
+    setPersons(id: number, code: string, assignments: { vest: number; personId: number | null }[]) {
+        return this.post(`/groups/${id}/games/${encodeURIComponent(code)}/persons`, { assignments });
+    }
+}

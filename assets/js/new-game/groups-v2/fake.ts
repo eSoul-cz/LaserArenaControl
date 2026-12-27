@@ -1,0 +1,278 @@
+/**
+ * The `/groups` endpoints in memory, for tests and Storybook: the routes and answers of LAC's server, with its rules only as
+ * far as the drawer can see them.
+ */
+import type { Person, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
+import { nameKey } from '@/design-system';
+import { HttpError, type RequestOptions } from '@/utils/http';
+import type { NewGroup, NewPerson, PersonPatch, SameName, Send, TeamPatch } from './api';
+
+export function fakePerson(id: number, name: string, extra: Partial<Person> = {}): Person {
+    return {
+        id,
+        name,
+        label: null,
+        displayName: name,
+        code: null,
+        stars: null,
+        preferredVest: null,
+        paused: false,
+        free: false,
+        teamId: null,
+        addedBy: 'staff',
+        played: 0,
+        queued: 0,
+        playing: false,
+        averageSkill: null,
+        strength: 100,
+        onTurn: false,
+        round: null,
+        owed: 0,
+        prepaid: 0,
+        similarTo: [],
+        ...extra,
+    };
+}
+
+export function fakeTeam(id: number, name: string, color: TeamKey, extra: Partial<SessionTeam> = {}): SessionTeam {
+    return { id, name, color, people: [], paused: false, fixed: false, retired: false, continues: null, games: 0, strength: 0, sort: id, ...extra };
+}
+
+export function fakeGroup(id: number, name: string, extra: Partial<SessionGroup> = {}): SessionGroup {
+    return {
+        id,
+        name,
+        state: 'active',
+        people: 0,
+        games: 0,
+        unpaidPeople: 0,
+        playing: false,
+        lastActivity: '2026-12-27T10:00:00+01:00',
+        resultsHidden: false,
+        revision: 1,
+        persons: [],
+        teams: [],
+        gamesPlayed: [],
+        queue: [],
+        payments: [],
+        suggestion: null,
+        rotation: { round: 0 },
+        ...extra,
+    };
+}
+
+/** One letter apart from four letters on, or one the beginning of the other from three. */
+function similar(a: string, b: string): boolean {
+    const [short, long] = [nameKey(a), nameKey(b)].sort((x, y) => x.length - y.length) as [string, string];
+    if (short === long) return false;
+    if (short.length >= 3 && long.startsWith(short)) return true;
+    if (short.length < 4 || long.length - short.length > 1) return false;
+    let i = 0;
+    while (i < short.length && short[i] === long[i]) i++;
+    return short.slice(i + (short.length === long.length ? 1 : 0)) === long.slice(i + 1);
+}
+
+/** What the server derives from the people and teams. */
+export function derive(group: SessionGroup): SessionGroup {
+    for (const person of group.persons) {
+        person.displayName = person.label ? `${person.name} ${person.label}` : person.name;
+    }
+    for (const team of group.teams) {
+        if (!team.retired) {
+            team.people = group.persons.filter((person) => person.teamId === team.id).map((person) => person.id);
+            team.strength = team.people.reduce((sum, id) => sum + group.persons.find((person) => person.id === id)!.strength, 0);
+        }
+    }
+    group.people = group.persons.length;
+    group.unpaidPeople = group.persons.filter((person) => person.owed > 0 && !person.free).length;
+    return group;
+}
+
+const error = (status: number, body: Record<string, unknown> = {}) => new HttpError(status, `Error ${status}`, '', body);
+
+export class FakeGroups {
+    readonly groups = new Map<number, SessionGroup>();
+    /** Every request: method, URL and body. */
+    readonly log: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+    private next = 1000;
+
+    constructor(groups: SessionGroup[] = []) {
+        for (const group of groups) this.groups.set(group.id, derive(structuredClone(group)));
+    }
+
+    send: Send = <T>(url: string, options: RequestOptions = {}) => {
+        const method = options.method ?? 'GET';
+        this.log.push({ method, url, body: options.body });
+        try {
+            return Promise.resolve(structuredClone(this.handle(method, url, options.body ?? {})) as T);
+        } catch (failure) {
+            return Promise.reject(failure);
+        }
+    };
+
+    /** A write of another window: the group changes and its revision rises. */
+    change(id: number, edit: (group: SessionGroup) => void): SessionGroup {
+        const group = this.group(id);
+        edit(group);
+        group.revision++;
+        return derive(group);
+    }
+
+    group(id: number): SessionGroup {
+        const group = this.groups.get(id);
+        if (!group) throw error(404);
+        return group;
+    }
+
+    private summary(group: SessionGroup): SessionGroupSummary {
+        const { id, name, state, people, games, unpaidPeople, playing, lastActivity, resultsHidden } = group;
+        return { id, name, state, people, games, unpaidPeople, playing, lastActivity, resultsHidden };
+    }
+
+    private handle(method: string, url: string, body: Record<string, unknown>): unknown {
+        const [path, query] = url.split('?') as [string, string?];
+        if (path === '/players/find') return [];
+        if (path === '/api/game/loaded') throw error(404);
+        const parts = path.split('/').slice(2);
+        if (!parts.length) {
+            if (method === 'POST') return this.create(body as NewGroup);
+            const params = new URLSearchParams(query);
+            const search = nameKey(params.get('search') ?? '');
+            const all = [...this.groups.values()].filter(
+                (group) =>
+                    group.state === params.get('state') &&
+                    (!search || nameKey(group.name).includes(search) || group.persons.some((person) => nameKey(person.displayName).includes(search))),
+            );
+            const from = Number(params.get('page')) * 30;
+            return { groups: all.slice(from, from + 30).map((group) => this.summary(group)), more: all.length > from + 30 };
+        }
+        const id = Number(parts[0]);
+        const group = this.group(id);
+        if (method === 'GET') return group;
+        const [, resource, item, action] = parts;
+        if (!resource) return this.change(id, (g) => Object.assign(g, body));
+        if (resource === 'archive') return this.change(id, (g) => (g.state = 'archived'));
+        if (resource === 'restore') return this.change(id, (g) => (g.state = 'active'));
+        if (resource === 'people') {
+            if (!item) return this.addPeople(group, body.people as NewPerson[], body.sameName as SameName);
+            const person = Number(item);
+            if (method === 'DELETE') {
+                if (group.persons.find((p) => p.id === person)?.played) throw error(409, { reason: 'has-games' });
+                return this.change(id, (g) => (g.persons = g.persons.filter((p) => p.id !== person)));
+            }
+            if (action === 'merge') {
+                return this.change(id, (g) => {
+                    g.persons = g.persons.filter((p) => p.id !== person);
+                    for (const p of g.persons) p.similarTo = p.similarTo.filter((other) => other !== person);
+                });
+            }
+            if (action === 'distinct') {
+                return this.change(id, (g) => {
+                    for (const p of g.persons) {
+                        if (p.id === person) p.similarTo = p.similarTo.filter((other) => other !== body.from);
+                        if (p.id === body.from) p.similarTo = p.similarTo.filter((other) => other !== person);
+                    }
+                });
+            }
+            return this.change(id, (g) => {
+                const target = g.persons.find((p) => p.id === person)!;
+                const patch = body as PersonPatch;
+                if (patch.teamId !== undefined && patch.teamId !== null) patch.teamId = this.successor(g, patch.teamId);
+                Object.assign(target, patch);
+            });
+        }
+        if (resource === 'teams') {
+            if (item === 'divide') return { plan: { teams: [], left: [] }, group: this.divide(group, body) };
+            if (!item) {
+                return this.change(id, (g) => {
+                    const used = new Set(g.teams.filter((team) => !team.retired).map((team) => team.color));
+                    const color = (body.color ?? [0, 1, 2, 3, 4, 5].find((key) => !used.has(key as TeamKey)) ?? 0) as TeamKey;
+                    const team = fakeTeam(this.next++, (body.name as string) ?? `Tým ${g.teams.length + 1}`, color);
+                    g.teams.push(team);
+                    for (const person of g.persons) if ((body.people as number[] | undefined)?.includes(person.id)) person.teamId = team.id;
+                });
+            }
+            const team = Number(item);
+            return this.change(id, (g) => {
+                if (method === 'DELETE') g.teams = g.teams.filter((t) => t.id !== team);
+                else
+                    Object.assign(
+                        g.teams.find((t) => t.id === team)!,
+                        body as TeamPatch,
+                    );
+            });
+        }
+        throw error(404);
+    }
+
+    /** A team that has played is not changed: another takes its place. */
+    private successor(group: SessionGroup, id: number): number {
+        const team = group.teams.find((item) => item.id === id)!;
+        if (!team.fixed) return id;
+        team.retired = true;
+        const next = { ...team, id: this.next++, fixed: false, retired: false, continues: team.id, games: 0 };
+        group.teams.push(next);
+        for (const person of group.persons) if (person.teamId === id) person.teamId = next.id;
+        return next.id;
+    }
+
+    private create(data: NewGroup): SessionGroup {
+        const id = this.next++;
+        const players = 'fromPlayers' in data ? data.fromPlayers : [];
+        const group = fakeGroup(id, data.name || `Skupina ${id}`, {
+            persons: players.map((player) => fakePerson(this.next++, player.name, { code: player.code ?? null })),
+        });
+        this.groups.set(id, derive(group));
+        return group;
+    }
+
+    private addPeople(group: SessionGroup, people: NewPerson[], sameName: SameName = 'ask'): SessionGroup {
+        if (sameName === 'ask') {
+            for (const person of people) {
+                const existing = group.persons.filter((p) => nameKey(p.displayName) === nameKey(person.name));
+                if (existing.length) {
+                    throw error(409, {
+                        values: { reason: 'same-name', existing: existing.map((p) => p.id), suggestion: `${person.name} 2` },
+                    });
+                }
+            }
+        }
+        return this.change(group.id, (g) => {
+            for (const { teamId, ...data } of people) {
+                const team = teamId === undefined ? null : this.successor(g, teamId);
+                const same = g.persons.find((p) => nameKey(p.displayName) === nameKey(data.name));
+                if (sameName === 'same' && same) {
+                    same.teamId = team ?? same.teamId;
+                    continue;
+                }
+                const person = fakePerson(this.next++, data.name, { ...data, teamId: team });
+                if (sameName === 'new' && same) person.label = '2';
+                person.similarTo = g.persons.filter((p) => similar(p.name, person.name)).map((p) => p.id);
+                for (const other of person.similarTo) g.persons.find((p) => p.id === other)!.similarTo.push(person.id);
+                g.persons.push(person);
+            }
+        });
+    }
+
+    private divide(group: SessionGroup, body: Record<string, unknown>): SessionGroup {
+        return this.change(group.id, (g) => {
+            const pool = g.persons.filter((person) => body.who === 'all' || person.teamId === null);
+            for (const person of pool) person.teamId = null;
+            const size = Number(body.size);
+            const count = Math.ceil(g.persons.length / size);
+            const teams = g.teams.filter((team) => !team.retired);
+            while (body.create && teams.length < count) {
+                const team = fakeTeam(this.next++, `Tým ${g.teams.length + 1}`, (teams.length % 6) as TeamKey);
+                teams.push(team);
+                g.teams.push(team);
+            }
+            for (const person of pool) {
+                const free = teams
+                    .map((team) => ({ team, size: g.persons.filter((p) => p.teamId === team.id).length }))
+                    .filter((item) => item.size < size)
+                    .sort((a, b) => a.size - b.size);
+                if (free.length) person.teamId = free[0]!.team.id;
+            }
+        });
+    }
+}

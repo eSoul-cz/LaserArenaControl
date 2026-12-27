@@ -25,6 +25,8 @@ export interface NewGameProps {
     playlists: PlaylistOption[];
     /** Null without the feature `groups`. */
     groups: GroupOption[] | null;
+    /** The groups' rework (`LAC_SESSION_GROUPS`): the drawer "Skupiny" shows session groups. */
+    sessionGroups?: boolean;
     /** Null without the feature `tables`. */
     tables: PlanTable[] | null;
     /** The arena's price categories for the payments of a group; empty: games are only counted. */

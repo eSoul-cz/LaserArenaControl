@@ -1,0 +1,58 @@
+/* AppGroupOffer: the group's people as buttons under the group select. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-group-offer {
+        display: grid;
+        gap: var(--space-2xs);
+        margin-block-end: var(--space-xs);
+    }
+
+    .app-group-offer__title {
+        margin: 0;
+        font-size: var(--step--1);
+        font-weight: 700;
+    }
+
+    .app-group-offer__people {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-group-offer__person {
+        min-block-size: var(--control-min-block-size);
+        padding: var(--space-3xs) var(--space-xs);
+        border: thin solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+        overflow-wrap: anywhere;
+    }
+
+    .app-group-offer__person[data-turn] {
+        border-color: var(--accent);
+        font-weight: 700;
+    }
+
+    @media (hover: hover) {
+        .app-group-offer__person:hover {
+            background: var(--surface-raised);
+        }
+    }
+
+    .app-group-offer__meta,
+    .app-group-offer__empty {
+        color: var(--text-muted);
+        font-size: var(--step--1);
+        font-weight: 400;
+    }
+
+    .app-group-offer__empty {
+        margin: 0;
+    }
+}

@@ -11,21 +11,21 @@ use App\CQRS\CommandResponses\GameEditResponse;
 use App\CQRS\Commands\PairStoredMatchCommand;
 use App\Game\Application\Edit\EditedGame;
 use App\Game\Application\Edit\EditRefused;
+use App\Game\Application\Edit\GameScores;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\StoredGame;
 use App\Game\Application\View\GameViews;
 use Lsr\CQRS\CommandHandlerInterface;
 use Lsr\CQRS\CommandInterface;
 use Lsr\Db\DB;
-use Lsr\LgDomain\Game\Player;
 use RuntimeException;
 
 /**
  * {@see TournamentProvider::pairImportedGame()} for a game of the unified tables. The match is read and checked once no
  * other write of games runs, so that a match paired meanwhile is not taken over.
  *
- * A team scores the sum of its players. A score typed other than the one shown is the team's result: the difference to
- * that sum is kept as bonus points of the team.
+ * A team keeps its score, and gets the survival bonus it lacked ({@see GameScores::repairTeam()}). A score typed other
+ * than the one shown is the team's result: the difference to the team score is kept as bonus points of the team.
  */
 final readonly class PairStoredMatchCommandHandler implements CommandHandlerInterface
 {
@@ -34,6 +34,7 @@ final readonly class PairStoredMatchCommandHandler implements CommandHandlerInte
         private GameViews          $games,
         private TournamentProvider $provider,
         private StoredMatchResults $matches,
+        private GameScores         $scores,
     ) {
     }
 
@@ -49,7 +50,7 @@ final readonly class PairStoredMatchCommandHandler implements CommandHandlerInte
 
         $paired = ['teams' => 0, 'players' => 0, 'game' => $command->match];
         try {
-            $this->edits->edit($command->code, function (StoredGame $stored) use ($command, &$paired): EditedGame {
+            $stored = $this->edits->edit($command->code, function (StoredGame $stored) use ($command, &$paired): EditedGame {
                 $match = $this->matches->read($command->match);
                 $tournament = $match->tournament;
                 if ($tournament->id !== $command->tournament) {
@@ -73,9 +74,7 @@ final readonly class PairStoredMatchCommandHandler implements CommandHandlerInte
                         $team->tournamentTeamId = $slot->team?->id;
                         $score = $command->scores[$sourceId] ?? null;
                         $changed = is_numeric($score) && (int) $score !== $team->score;
-                        if ($team->playerCount() > 0) {
-                            $team->score = array_sum(array_map(static fn (Player $player): int => $player->score, $team->players()));
-                        }
+                        $this->scores->repairTeam($team);
                         if ($changed) {
                             $team->bonus = (int) $score - $team->score ?: null;
                         }
@@ -106,6 +105,6 @@ final readonly class PairStoredMatchCommandHandler implements CommandHandlerInte
             return GameEditResponse::refused($e);
         }
 
-        return new GameEditResponse(values: $paired);
+        return new GameEditResponse(message: $stored === null ? '' : ltrim(GameScores::keptNote($stored->game), '. '), values: $paired);
     }
 }

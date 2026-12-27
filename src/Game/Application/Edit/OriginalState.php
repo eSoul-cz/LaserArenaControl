@@ -140,15 +140,19 @@ final class OriginalState
         return array_any($game->teams(), fn (Team $team): bool => ($this->state($team)['score'] ?? null) !== $team->score);
     }
 
-    /** A recalculation repaired the team scores: the remembered game takes the sum of its players too */
+    /**
+     * A recalculation gave teams the survival bonus their score lacked ({@see GameScores::repairTeam()}): the remembered
+     * teams get it too.
+     */
     public function repairTeams(Game $game): void {
         foreach ($this->teams as &$state) {
             $members = array_filter(
                 $this->players,
                 static fn (array $player): bool => $player['team'] !== null && $player['team']['id'] === $state['id'] && $player['team']['color'] === $state['color'],
             );
-            if ($members !== []) {
-                $state['score'] = array_sum(array_column($members, 'score'));
+            $bonus = count(array_filter($members, static fn (array $player): bool => $player['bonus'] === GameScores::SURVIVAL_BONUS)) * GameScores::SURVIVAL_BONUS;
+            if ($bonus > 0 && $state['score'] === array_sum(array_column($members, 'score')) - $bonus) {
+                $state['score'] += $bonus;
             }
         }
         unset($state);

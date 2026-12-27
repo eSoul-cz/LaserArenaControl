@@ -41,7 +41,7 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
      */
     public function handle(CommandInterface $command): GameEditResponse {
         try {
-            $this->edits->edit(
+            $stored = $this->edits->edit(
                 $command->code,
                 fn (StoredGame $stored): EditedGame => $this->change($stored, $command),
                 send: ! $command->nameOnly,
@@ -50,7 +50,7 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
             return GameEditResponse::refused($e);
         }
 
-        return new GameEditResponse(message: 'Game mode changed');
+        return new GameEditResponse(message: 'Game mode changed' . ($stored === null ? '' : GameScores::keptNote($stored->game)));
     }
 
     private function change(StoredGame $stored, ChangeStoredGameModeCommand $command): EditedGame {

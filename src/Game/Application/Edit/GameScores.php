@@ -21,8 +21,12 @@ use SplObjectStorage;
  *
  * The scores are the console's. Only two things of a mode change them: whether the game is played in teams (what a hit
  * and a death are worth then), and the survival bonus. Everything else a score is made of (shots, mines, power-ups,
- * penalties and the other parts of the console) stays as the console counted it. A team scores the sum of its players;
- * bonus points of a tournament come on top of that.
+ * penalties and the other parts of the console) stays as the console counted it.
+ *
+ * A team scores the sum of its players, and bonus points of a tournament come on top of that. A stored team score that is
+ * not that sum is the console's: a row of a player may be missing, or left from an earlier import. A change keeps the
+ * difference on top of the new sum. The one difference explained is the survival bonus older versions gave the players
+ * and not their team; such a team gets it.
  *
  * The first change of the mode remembers the game as it was (`meta.legacy.staff`, {@see OriginalState}). Every later
  * change is counted from that, so changes there and back give the same game, and the mode the game had gives it back
@@ -30,7 +34,7 @@ use SplObjectStorage;
  */
 final readonly class GameScores
 {
-    private const int SURVIVAL_BONUS = 1000;
+    public const int SURVIVAL_BONUS = 1000;
 
     public function __construct(private LoggerInterface $logger) {
     }
@@ -73,13 +77,15 @@ final readonly class GameScores
             $this->takeBonus($game);
         }
         $turned = $to->type !== $game->type;
+        // A game that changes its kind has other teams
+        $kept = $turned ? null : $this->keptDifferences($game);
         if ($turned) {
             $game = $to->type->isSolo() ? $this->toSolo($game, $colors) : $this->toTeam($game, $colors);
         }
         if ($to->bonusNeedsAmmo !== null) {
             $this->awardBonus($game, $to->bonusNeedsAmmo);
         }
-        $this->sumTeams($game, $turned);
+        $this->sumTeams($game, $kept);
         $game->modeCode = HandModes::catalogueCode($game, $to);
         // The places the game had stay where nothing they are made of changed
         if ($turned || $original->differs($game)) {
@@ -99,14 +105,15 @@ final readonly class GameScores
      * @throws EditRefused
      */
     public function award(Game $game, bool $needsAmmo): void {
+        $kept = $this->keptDifferences($game);
         $this->awardBonus($game, $needsAmmo);
-        $this->sumTeams($game, false);
+        $this->sumTeams($game, $kept);
         $this->rank($game);
     }
 
     /**
      * Count the scores again from what the game holds. Its mode is the one its scores are of, so the players' scores
-     * stay; a team gets the sum of its players, and places that do not follow the scores are set anew.
+     * stay; a team that lacks their survival bonus gets it, and places that do not follow the scores are set anew.
      *
      * @throws EditRefused When the game does not hold what its scores are made of
      */
@@ -122,8 +129,9 @@ final readonly class GameScores
                 sprintf('The scores cannot be recalculated: the data of the game give other scores than it has for %d players.', $different),
             );
         }
-        // Older versions left the survival bonus out of the team scores
-        $this->sumTeams($game, false);
+        foreach ($game->teams() as $team) {
+            $this->repairTeam($team);
+        }
         OriginalState::of($game)?->repairTeams($game);
         if ( ! self::playersFollowScores($game)) {
             $this->rankPlayers($game);
@@ -162,15 +170,75 @@ final readonly class GameScores
     }
 
     /**
-     * A team scores the sum of its players. A team without players keeps its score, but for a game that changed its
-     * kind: the team it left empty scores nothing.
+     * Give a team the survival bonus of its players where its score lacks just that.
      */
-    private function sumTeams(Game $game, bool $turned): void {
-        foreach ($game->teams() as $team) {
-            if ($turned || $team->playerCount() > 0) {
-                $team->score = array_sum(array_map(static fn (Player $player): int => $player->score, $team->players()));
+    public function repairTeam(Team $team): void {
+        $bonus = 0;
+        foreach ($team->players() as $player) {
+            $stats = $player->stats;
+            if ($stats instanceof LaserMaxxPlayerStats && $stats->scoreBonus === self::SURVIVAL_BONUS) {
+                $bonus += self::SURVIVAL_BONUS;
             }
         }
+        if ($bonus > 0 && $team->score === self::total($team) - $bonus) {
+            $team->score += $bonus;
+        }
+    }
+
+    /**
+     * What a change says about the teams of a game whose score stays other than the sum of their players; empty when
+     * there is none.
+     */
+    public static function keptNote(Game $game): string {
+        $differences = [];
+        foreach ($game->type->isSolo() ? [] : $game->teams() as $team) {
+            $difference = $team->score - self::total($team);
+            if ($team->playerCount() > 0 && $difference !== 0) {
+                $differences[] = sprintf('%+d', $difference);
+            }
+        }
+
+        return $differences === [] ? '' : sprintf(
+            '. %d team score(s) keep their difference to the sum of the players: %s',
+            count($differences),
+            implode(', ', $differences),
+        );
+    }
+
+    /**
+     * What each team has besides the sum of its players and keeps, after {@see repairTeam()}.
+     *
+     * @return SplObjectStorage<Team,int>
+     */
+    private function keptDifferences(Game $game): SplObjectStorage {
+        /** @var SplObjectStorage<Team,int> $kept */
+        $kept = new SplObjectStorage();
+        foreach ($game->teams() as $team) {
+            $this->repairTeam($team);
+            $kept[$team] = $team->score - self::total($team);
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The scores of the teams from the sums of their players and what they keep besides. A team without players keeps its
+     * score, but for a game that changed its kind: there it scores what its players do.
+     *
+     * @param SplObjectStorage<Team,int>|null $kept Null for a game that changed its kind
+     */
+    private function sumTeams(Game $game, ?SplObjectStorage $kept): void {
+        foreach ($game->teams() as $team) {
+            if ($kept === null) {
+                $team->score = self::total($team);
+            } elseif ($team->playerCount() > 0) {
+                $team->score = self::total($team) + $kept[$team];
+            }
+        }
+    }
+
+    private static function total(Team $team): int {
+        return array_sum(array_map(static fn (Player $player): int => $player->score, $team->players()));
     }
 
     /** Whether no player with a place is behind one with a lower score; a player without a place is not ranked */

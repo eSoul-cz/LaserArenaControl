@@ -147,8 +147,11 @@ An account LaserLiga gives a player is written under the same lock.
   (`GameScores`). A change of kind adds the difference of what hits and deaths are worth; where the kind the game has
   cannot be counted (a migrated game does not know what a death by a team mate costs), the scores are counted from the
   data of the game.
-- A team scores the sum of its players; bonus points of a tournament come on top. Older versions left the survival
-  bonus out of team scores: a change of mode and a recalculation give such teams the sum.
+- A team scores the sum of its players; bonus points of a tournament come on top. A stored team score that is not that
+  sum is the console's (a row of a player may be missing, or left from an earlier import of the file): a change of mode
+  keeps the difference on top of the new sum, a recalculation leaves the score, and the answer names the difference. The
+  one difference explained is the survival bonus older versions gave the players and not their team: such a team gets
+  it. A change of the kind of game counts the teams from their players; the way back restores them.
 - A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number. One of a survival base mode
   awards the bonus, also at the import.
 - A game becomes a team game only when it has or remembers two teams with players.
@@ -163,8 +166,8 @@ team's score and place. Every later change of the mode is counted from that, and
 restores it exactly, whatever the changes between, also where the mode's row no longer names the game's system. A
 recalculation that repairs team scores repairs the remembered ones too.
 
-A score typed on pairing other than the one shown is the team's result: the team keeps the sum of its players and the
-difference becomes its bonus points.
+A score typed on pairing other than the one shown is the team's result: the team keeps its score and the difference
+becomes its bonus points.
 
 ### A file imported again
 

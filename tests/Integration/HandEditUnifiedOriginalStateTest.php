@@ -177,6 +177,30 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
         self::assertSame(self::results($before), self::results($this->state('game')));
     }
 
+    #[Test]
+    public function a_team_score_that_is_not_the_sum_of_its_players_keeps_the_difference(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        // Points no stored player has, and a row of a player left from an earlier import
+        DB::query('UPDATE [game_teams] SET [score] = [score] + IF([color] = 1, 1200, -900) WHERE [game_id] = %i', $this->row('game')->id);
+        $before = $this->state('game');
+        self::assertSame([1 => 32550, 2 => 5350], self::teamScores($before));
+
+        [$status, $answer] = $this->post('game', 'recalcScores');
+        self::assertSame(200, $status);
+        self::assertStringContainsString('+1200, -900', json_encode($answer, JSON_THROW_ON_ERROR));
+        self::assertSame([1 => 32550, 2 => 5350], self::teamScores($this->state('game')));
+
+        [$status, $answer] = $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL]);
+        self::assertSame(200, $status);
+        self::assertStringContainsString('+1200, -900', json_encode($answer, JSON_THROW_ON_ERROR));
+        // The survival bonus of the players is added to what the teams had
+        self::assertSame([1 => 36550, 2 => 12350], self::teamScores($this->state('game')));
+
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH])[0]);
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => 1])[0]);
+        self::assertSame(self::results($before), self::results($this->state('game')));
+    }
+
     /** A team survival as older versions stored it: the bonus is in the players' scores, not in the teams' */
     private function arrangeOldSurvival(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);

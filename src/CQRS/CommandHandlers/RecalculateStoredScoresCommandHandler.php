@@ -27,7 +27,7 @@ final readonly class RecalculateStoredScoresCommandHandler implements CommandHan
      */
     public function handle(CommandInterface $command): GameEditResponse {
         try {
-            $this->edits->edit($command->code, function (StoredGame $stored): EditedGame {
+            $stored = $this->edits->edit($command->code, function (StoredGame $stored): EditedGame {
                 $this->scores->recalculate($stored->game);
 
                 return new EditedGame($stored->game, matchResults: true);
@@ -36,6 +36,6 @@ final readonly class RecalculateStoredScoresCommandHandler implements CommandHan
             return GameEditResponse::refused($e);
         }
 
-        return new GameEditResponse(message: 'Scores recalculated');
+        return new GameEditResponse(message: 'Scores recalculated' . ($stored === null ? '' : GameScores::keptNote($stored->game)));
     }
 }

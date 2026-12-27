@@ -115,6 +115,20 @@ final class HandEditUnifiedMatchTest extends TestCase
     }
 
     #[Test]
+    public function pairing_keeps_a_team_score_that_is_not_the_sum_of_its_players(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $game = $this->row('game')->id;
+        DB::query('UPDATE [game_teams] SET [score] = [score] + 1200 WHERE [game_id] = %i AND [color] = 1', $game);
+        $shown = DB::select('game_teams', '[id], [score]')->where('[game_id] = %i', $game)->fetchPairs('id', 'score', false);
+
+        $this->pair(['score' => $shown]);
+
+        self::assertSame([1 => 32550, 2 => 6250], $this->slot('score'));
+        self::assertSame([1 => 32550, 2 => 6250], self::teamScores($this->state('game')));
+    }
+
+    #[Test]
     public function the_game_of_a_match_is_refused_a_solo_mode(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->addMatch();

@@ -24,6 +24,8 @@ class NameKeyTest extends TestCase
         yield 'invisible hyphen' => ["Hon\u{00AD}za", 'Honza'];
         yield 'letters without decomposition' => ['Łukasz Đorđe', 'lukasz dorde'];
         yield 'fancy letters' => ['𝓗𝓸𝓷𝔃𝓪', 'Honza'];
+        yield 'an apostrophe that is a letter' => ["Мар\u{02BC}яна", "Мар'яна"];
+        yield 'Hebrew with and without points' => ['דָּוִד', 'דוד'];
         yield 'emoji only, with and without variation' => ['❤️', '❤'];
     }
 
@@ -37,6 +39,10 @@ class NameKeyTest extends TestCase
      */
     public static function provideTwoPeople(): iterable {
         yield 'a number' => ['Honza', 'Honza 2'];
+        yield 'two emoji with a number' => ['🔥 2', '⭐ 2'];
+        yield 'Japanese voicing' => ['かな', 'がな'];
+        yield 'Thai vowels' => ['กิน', 'กีน'];
+        yield 'Hindi vowels' => ['राम', 'रम'];
         yield 'two emoji' => ['🔥', '⭐'];
         yield 'two sign names' => ['???', '!!!'];
         yield 'an emoji and nothing' => ['🔥', ''];

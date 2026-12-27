@@ -11,7 +11,8 @@ final readonly class StrengthPerson
 {
     /**
      * @param float|null $rating       LaserLiga rating
-     * @param int|null   $stars        Set by hand, 1 to {@see Strength::MAX_STARS}
+     * @param int|null   $stars        Set by hand, 1 to {@see Strength::MAX_STARS}. Always on that scale: where the operator
+     *                                 works with three stars, they are stored as 2, 4 and 6
      * @param float|null $averageSkill Average skill over the person's finished games of the group
      * @param int        $games        The games that average is made of
      */

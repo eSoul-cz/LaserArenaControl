@@ -15,12 +15,14 @@ final readonly class DividePlan
      * @param list<list<int>>      $created The people of each new team
      * @param list<int>            $noRoom  People for whom there was no free place
      * @param list<int>            $paused  People left out because they (or their team) pause
+     * @param list<int>            $removed Teams of `changed` that never played and are left with nobody: delete them
      */
     public function __construct(
         public array $changed,
         public array $created,
         public array $noRoom = [],
         public array $paused = [],
+        public array $removed = [],
     ) {
     }
 }

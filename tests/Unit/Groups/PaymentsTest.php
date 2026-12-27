@@ -115,6 +115,18 @@ class PaymentsTest extends TestCase
         self::assertSame(0, Owed::of($after)->prepaid);
     }
 
+    public function test_unticking_one_game_leaves_the_others_as_they_were(): void {
+        // "a" has its own row, the prepaid game paid "b": without "a" it would move there and leave "b" owed.
+        $account = new PaymentAccount(1, ['a', 'b'], payments: ['a', null]);
+
+        $change = Payments::cells([1 => $account], [new PaymentCell(1, 'a', false)]);
+        $after = self::apply($account, $change);
+
+        self::assertSame(['b'], Owed::of($after)->paid);
+        self::assertSame(['a'], Owed::of($after)->owed);
+        self::assertEqualsCanonicalizing($account->payments, self::apply($after, $change->inverse())->payments);
+    }
+
     public function test_unticking_takes_the_unused_prepaid_games_too(): void {
         // Otherwise one of them would pay the game again at once and the box would stay ticked.
         $account = new PaymentAccount(1, ['a'], payments: ['a', null, null]);
@@ -187,28 +199,43 @@ class PaymentsTest extends TestCase
     public function test_any_clicks_can_be_taken_back(): void {
         for ($seed = 0; $seed < 300; $seed++) {
             $random = new Randomizer(new Mt19937($seed));
-            $games = ['a', 'b', 'c', 'd', 'e'];
-            $start = new PaymentAccount(1, array_slice($games, 0, $random->getInt(1, 4)), ['r']);
-            $account = $start;
+            $finished = array_slice(['a', 'b', 'c'], 0, $random->getInt(1, 3));
+            $running = ['r'];
+            $account = new PaymentAccount(1, $finished, $running);
             $changes = [];
-            for ($click = 0; $click < 12; $click++) {
-                $own = [...$account->finished, ...$account->running];
+            for ($click = 0; $click < 16; $click++) {
+                // Games finish and start between the clicks.
+                if ($random->getInt(0, 3) === 0) {
+                    $finished = [...$finished, ...$running];
+                    $running = ["g{$click}"];
+                    $account = new PaymentAccount(1, $finished, $running, $account->payments);
+                }
+                $own = [...$finished, ...$running];
                 $code = $own[$random->getInt(0, count($own) - 1)];
                 $paid = $random->getInt(0, 1) === 1;
-                $change = match ($random->getInt(0, 3)) {
+                $kind = $random->getInt(0, 3);
+                $change = match ($kind) {
                     0 => Payments::cells([1 => $account], [new PaymentCell(1, $code, $paid)]),
                     1 => Payments::person($account),
                     2 => Payments::game([$account], $code),
                     default => Payments::everybody([$account], $random->getInt(1, 6)),
                 };
-                $after = self::apply($account, $change);
-                if ($change->add === [] && $change->remove !== []) {
-                    self::assertNotContains($code, Owed::of($after)->paid, "seed {$seed}");
-                }
-                $standing = Owed::of($after);
-                self::assertFalse($standing->prepaid > 0 && $standing->owed !== [], "seed {$seed}");
-                $account = $after;
+                $before = Owed::of($account)->paid;
+                $account = self::apply($account, $change);
                 $changes[] = $change;
+
+                $standing = Owed::of($account);
+                self::assertFalse($standing->prepaid > 0 && $standing->owed !== [], "seed {$seed}");
+                if ($kind === 0) {
+                    // The clicked box is as asked, every other one as it was.
+                    $expected = $paid ? array_unique([...$before, $code]) : array_diff($before, [$code]);
+                    $now = $standing->paid;
+                    sort($expected);
+                    sort($now);
+                    self::assertSame($expected, $now, "seed {$seed}, {$click}");
+                } else {
+                    self::assertSame([], array_diff($before, $standing->paid), "seed {$seed}, {$click}");
+                }
             }
             foreach (array_reverse($changes) as $change) {
                 $account = self::apply($account, $change->inverse());

@@ -101,6 +101,10 @@ final readonly class DivideTeams
         }
 
         $pool = array_values($this->randomizer->shuffleArray($pool));
+        // Cut before anybody is sorted by strength: who gets no place is drawn, not the weakest.
+        $total = array_sum($places);
+        $noRoom = array_slice($pool, $total);
+        $pool = array_slice($pool, 0, $total);
         if ($fair) {
             $sums = [];
             foreach (array_keys($places) as $i) {
@@ -109,7 +113,7 @@ final readonly class DivideTeams
                     $sums[$i] += isset($pause[$person]) ? 0.0 : $strength[$person] ?? 0.0;
                 }
             }
-            [$assigned, $noRoom] = self::fair($pool, $places, $sums, $strength);
+            $assigned = self::fair($pool, $places, $sums, $strength);
         } else {
             $assigned = [];
             $from = 0;
@@ -117,38 +121,39 @@ final readonly class DivideTeams
                 $assigned[$i] = array_slice($pool, $from, $count);
                 $from += $count;
             }
-            $noRoom = array_slice($pool, $from);
         }
 
-        $changed = [];
+        $changed = $removed = [];
         foreach ($active as $i => $team) {
             $people = [...$kept[$i], ...$assigned[$i]];
             if (count($people) !== count($team->people) || array_diff($people, $team->people) !== []) {
                 $changed[$team->id] = $people;
+                if ($people === [] && ! $team->fixed) {
+                    $removed[] = $team->id;
+                }
             }
         }
         $created = [];
         for ($i = $existing; $i < count($places); $i++) {
             $created[] = $assigned[$i];
         }
-        return new DividePlan($changed, $created, $noRoom, $left);
+        return new DividePlan($changed, $created, $noRoom, $left, $removed);
     }
 
     /**
      * Strongest first, each to the weakest side with a free place (a snake draft that also counts who is there already),
      * then swaps of two people as long as one brings their sides closer.
      *
-     * @param list<int>        $pool     Shuffled: decides between equals
+     * @param list<int>        $pool     Shuffled (decides between equals), not more people than there are places
      * @param array<int,int>   $places   Free places by slot
      * @param array<int,float> $sums     Strength already in each slot
      * @param array<int,float> $strength
      *
-     * @return array{array<int,list<int>>, list<int>} People by slot, and who got no place
+     * @return array<int,list<int>> People by slot
      */
     private static function fair(array $pool, array $places, array $sums, array $strength): array {
         usort($pool, static fn (int $a, int $b): int => $strength[$b] <=> $strength[$a]);
         $assigned = array_fill_keys(array_keys($places), []);
-        $noRoom = [];
         foreach ($pool as $person) {
             $weakest = null;
             foreach ($places as $i => $free) {
@@ -157,8 +162,7 @@ final readonly class DivideTeams
                 }
             }
             if ($weakest === null) {
-                $noRoom[] = $person;
-                continue;
+                break;
             }
             $assigned[$weakest][] = $person;
             $sums[$weakest] += $strength[$person];
@@ -189,6 +193,6 @@ final readonly class DivideTeams
         } while ($swapped);
 
         // The swaps wrote into the middle of the lists; say that they still are lists.
-        return [array_map(array_values(...), $assigned), $noRoom];
+        return array_map(array_values(...), $assigned);
     }
 }

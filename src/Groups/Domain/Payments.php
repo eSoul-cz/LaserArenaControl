@@ -103,21 +103,20 @@ final class Payments
     }
 
     /**
-     * The rows with a paid game unpaid. When prepaid games would pay it again, they go: the other games they paid get
-     * rows of their own first.
+     * The rows with a paid game unpaid. When prepaid games would pay it again, they all go; every other game that was
+     * paid stays paid, by a row of its own.
      *
      * @return list<?string>
      */
     private static function unpay(PaymentAccount $account, string $code): array {
         $rows = array_values(array_filter($account->payments, static fn (?string $row): bool => $row !== $code));
-        $without = self::withPayments($account, $rows);
-        $paid = Owed::of($without)->paid;
-        if ( ! in_array($code, $paid, true)) {
+        if ( ! in_array($code, Owed::of(self::withPayments($account, $rows))->paid, true)) {
             return $rows;
         }
         $own = [...$account->finished, ...$account->running];
+        // What was paid is taken from before the untick: without the game's row the prepaid games have already moved.
         return array_values(array_filter(
-            [...$rows, ...array_diff($paid, $rows, [$code])],
+            [...$rows, ...array_diff(Owed::of($account)->paid, $rows, [$code])],
             static fn (?string $row): bool => $row !== null && in_array($row, $own, true),
         ));
     }

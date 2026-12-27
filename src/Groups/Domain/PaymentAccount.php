@@ -6,6 +6,9 @@ namespace App\Groups\Domain;
 
 /**
  * A person's games and payments.
+ *
+ * The code of a loaded or running game may be temporary (`<system>-loaded`, `<system>-playing`). A payment stored under
+ * it would be lost at the import: store such a payment under an id the import rewrites, or not at all.
  */
 final readonly class PaymentAccount
 {

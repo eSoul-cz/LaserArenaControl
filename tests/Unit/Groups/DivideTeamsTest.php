@@ -98,9 +98,45 @@ class DivideTeamsTest extends TestCase
         );
 
         self::assertSame([1 => [2], 2 => []], $plan->changed);
+        self::assertSame([2], $plan->removed);
         self::assertSame([3, 2], array_map(count(...), $plan->created));
         self::assertSame([2], $plan->paused);
         self::assertNotContains(2, array_merge(...$plan->created));
+    }
+
+    public function test_only_teams_the_division_empties_and_that_never_played_are_removed(): void {
+        $plan = self::divide()->plan(
+            self::equal(6),
+            [new TeamState(1, [1, 2], fixed: true), new TeamState(2, [3, 4]), new TeamState(3, [])],
+            DivideWho::All,
+            3,
+            fill: false,
+            create: true,
+            fair: false,
+        );
+
+        // The fixed one keeps its games and is retired; the one emptied by hand before stays.
+        self::assertSame([1 => [], 2 => []], $plan->changed);
+        self::assertSame([2], $plan->removed);
+    }
+
+    public function test_who_gets_no_place_in_fair_teams_is_drawn(): void {
+        $out = [];
+        for ($seed = 0; $seed < 100; $seed++) {
+            $plan = self::divide($seed)->plan(
+                [1 => 900.0, 2 => 500.0, 3 => 100.0],
+                [new TeamState(1, [])],
+                DivideWho::Free,
+                2,
+                fill: true,
+                create: false,
+                fair: true,
+            );
+            self::assertCount(1, $plan->noRoom);
+            $out[$plan->noRoom[0]] = true;
+        }
+
+        self::assertCount(3, $out);
     }
 
     public function test_a_paused_team_is_not_touched(): void {

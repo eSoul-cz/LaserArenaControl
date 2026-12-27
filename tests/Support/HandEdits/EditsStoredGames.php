@@ -95,6 +95,11 @@ trait EditsStoredGames
         return $other;
     }
 
+    /** The change that just answered waited for the other write: nothing holds the games any more */
+    private function assertWaitedForTheOtherWrite(): void {
+        self::assertNull(DB::getConnection()->query("SELECT IS_USED_LOCK(CONCAT(DATABASE(), ':unified-game-import'))")->fetchSingle());
+    }
+
     private function finish(mysqli $other): void {
         while ($other->more_results()) {
             $other->next_result();
@@ -118,5 +123,23 @@ trait EditsStoredGames
         rsort($sorted);
         self::assertCount(count($teams), $order, 'Two teams share a place');
         self::assertSame($sorted, array_values($order), 'Teams are not placed by their scores, emptied ones last');
+    }
+
+    /**
+     * An older survival in which the bonus the first team's score lacks changes who leads: the second team has points no
+     * player has, more than the first one without its bonus and fewer than with it, as the stored places say.
+     */
+    private function arrangeOldSurvivalOfSwappedPlaces(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL]);
+        $game = (int) $this->row('game')->id;
+        DB::query(
+            'UPDATE [game_teams] [t] SET [score] = IF([color] = 1, [score] - 1000 * (SELECT COUNT(*) FROM [game_players] [p] WHERE [p.team_id] = [t.id]), 33250), [position] = IF([color] = 1, 2, 1) WHERE [t.game_id] = %i',
+            $game,
+        );
+        DB::update('games', ['meta' => null], ['[id] = %i', $game]);
+        self::assertSame([1 => 31350, 2 => 33250], self::teamScores($this->state('game')));
+        $this->markSent('game');
+        $this->runQueuedTasks();
     }
 }

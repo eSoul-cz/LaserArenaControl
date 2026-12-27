@@ -14,6 +14,7 @@ use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
 use Nette\Caching\Storages\DevNullStorage;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -129,6 +130,94 @@ final class HandEditUnifiedMatchTest extends TestCase
     }
 
     #[Test]
+    public function a_match_of_three_teams_keeps_the_points_of_the_places_when_the_file_is_imported_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        DB::update('tournaments', ['teams_in_game' => 3], ['[id_tournament] = %i', $this->tournament]);
+        $this->pair();
+        self::assertSame([1 => 3, 2 => 2], $this->points());
+
+        $this->importAgain('game', self::TEAM_EVO5);
+
+        self::assertSame([1 => 3, 2 => 2], $this->points());
+    }
+
+    #[Test]
+    public function a_team_that_gets_its_bonus_on_pairing_takes_the_place_and_points_of_its_score(): void {
+        $this->arrangeOldSurvivalOfSwappedPlaces();
+        $this->addMatch();
+        $game = $this->row('game')->id;
+        $teams = DB::select('game_teams', '[id], [score], [position]')->where('[game_id] = %i', $game)->fetchAssoc('id', false);
+
+        // As the form shows the teams
+        $this->pair(['score' => array_column($teams, 'score', 'id'), 'position' => array_column($teams, 'position', 'id')]);
+
+        self::assertSame([1 => 1, 2 => 2], $this->slot('position'));
+        self::assertSame([1 => 3, 2 => 0], $this->points());
+    }
+
+    #[Test]
+    public function bonus_points_do_not_come_back_with_a_match_played_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        self::assertSame(200, $this->web('play/' . $this->match . '/bonus', ['bonus' => [$this->teams[2] => 30000]])[0]);
+        self::assertSame(200, $this->web('play/' . $this->match . '/reset', [])[0]);
+        $game = $this->row('game')->id;
+
+        $this->pair(['score' => DB::select('game_teams', '[id], [score]')->where('[game_id] = %i', $game)->fetchPairs('id', 'score', false)]);
+
+        self::assertSame([1 => 31350, 2 => 6250], $this->slot('score'));
+    }
+
+    #[Test]
+    public function a_score_typed_wrong_on_pairing_is_shown_and_can_be_typed_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $teams = DB::select('game_teams', '[color], [id]')->where('[game_id] = %i', $this->row('game')->id)->fetchPairs('color', 'id', false);
+        $this->pair(['score' => [$teams[1] => 31350, $teams[2] => 70000]]);
+        self::assertSame(70000, $this->slot('score')[2]);
+
+        // The form of the next pairing shows what the match has
+        $page = InProcessClient::send('GET', '/tournament/' . $this->tournament . '/ops?result=' . $this->world()->code('game') . '&tournament_game=' . $this->match);
+        self::assertMatchesRegularExpression('/name="score\[' . $teams[2] . '\]"[^>]*value="70000"/', (string) $page->getBody());
+        $this->pair(['score' => [$teams[1] => 31350, $teams[2] => 6250], 'overwrite' => '1']);
+
+        self::assertSame([1 => 31350, 2 => 6250], $this->slot('score'));
+        self::assertSame(0, (int) DB::select('game_teams', 'COUNT([bonus])')->where('[game_id] = %i', $this->row('game')->id)->fetchSingle(false));
+    }
+
+    #[Test]
+    public function places_typed_by_the_staff_stay_when_the_file_is_imported_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $teams = DB::select('game_teams', '[color], [id]')->where('[game_id] = %i', $this->row('game')->id)->fetchPairs('color', 'id', false);
+        // A team disqualified by the staff
+        $this->pair(['position' => [$teams[1] => 2, $teams[2] => 1]]);
+        self::assertSame([1 => 0, 2 => 3], $this->points());
+
+        $this->importAgain('game', self::TEAM_EVO5);
+
+        self::assertSame([1 => 2, 2 => 1], $this->slot('position'));
+        self::assertSame([1 => 0, 2 => 3], $this->points());
+    }
+
+    #[Test]
+    public function a_result_corrected_on_the_match_stays_when_the_file_is_imported_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->addMatch();
+        $this->pair();
+        self::assertSame(200, $this->web('play/' . $this->match . '/results', [
+            'teams' => [$this->slots[1] => ['score' => '100', 'points' => '0'], $this->slots[2] => ['score' => '200', 'points' => '3']],
+        ])[0]);
+
+        $this->importAgain('game', self::TEAM_EVO5);
+
+        self::assertSame([1 => 100, 2 => 200], $this->slot('score'));
+        self::assertSame([1 => 0, 2 => 3], $this->points());
+    }
+
+    #[Test]
     public function the_game_of_a_match_is_refused_a_solo_mode(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $this->addMatch();
@@ -138,8 +227,8 @@ final class HandEditUnifiedMatchTest extends TestCase
         [$status, $answer] = $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH]);
 
         self::assertSame(
-            [400, 'A tournament match is played in teams, it cannot be changed to a solo mode.'],
-            [$status, $answer['title']],
+            [400, 'tournament_not_solo'],
+            [$status, $answer['values']['reason']],
         );
         self::assertSame($before, $this->state('game'));
         self::assertSame([1 => 3, 2 => 0], $this->points());
@@ -209,7 +298,11 @@ final class HandEditUnifiedMatchTest extends TestCase
         self::assertSame([1 => 0, 2 => 0], $this->points());
     }
 
+    /**
+     * A match has one game: a pairing decides from the match as it is once no other write runs.
+     */
     #[Test]
+    #[Group('db-engine')]
     public function a_match_paired_while_a_pairing_waits_is_not_taken_over(): void {
         $this->arrange(['game' => self::TEAM_EVO5, 'other' => self::BASES_EVO5]);
         $this->addMatch();
@@ -217,12 +310,17 @@ final class HandEditUnifiedMatchTest extends TestCase
 
         $response = $this->pairByCommand();
 
+        $this->assertWaitedForTheOtherWrite();
         $this->finish($other);
         self::assertFalse($response);
         self::assertSame($this->world()->code('other'), $this->matchCode());
     }
 
+    /**
+     * A reset takes back the game the match has when it writes, never one it had before: no game keeps links of a match that is not its own.
+     */
     #[Test]
+    #[Group('db-engine')]
     public function a_reset_that_waits_for_a_new_pairing_takes_that_one_back(): void {
         $this->arrange(['game' => self::TEAM_EVO5, 'other' => self::BASES_EVO5]);
         $this->addMatch();
@@ -235,6 +333,7 @@ final class HandEditUnifiedMatchTest extends TestCase
 
         App::getServiceByType(CommandBus::class)?->dispatch(new ResetMatchCommand($this->match));
 
+        $this->assertWaitedForTheOtherWrite();
         $this->finish($other);
         self::assertNull($this->matchCode());
         self::assertSame(0, (int) DB::select('game_teams', 'COUNT([tournament_team_id])')->where('[game_id] = %i', $otherGame)->fetchSingle(false));

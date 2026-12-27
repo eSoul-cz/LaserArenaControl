@@ -119,6 +119,13 @@
                 "cqrs.commandHandler": true
             }
         },
+        "#App\\CQRS\\CommandHandlers\\SetMatchResultsCommandHandler": {
+            "type": "App\\CQRS\\CommandHandlers\\SetMatchResultsCommandHandler",
+            "tags": {
+                "cqrs": true,
+                "cqrs.commandHandler": true
+            }
+        },
         "#App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler": {
             "type": "App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler",
             "tags": {
@@ -2551,6 +2558,11 @@
                 "#App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler"
             ]
         ],
+        "App\\CQRS\\CommandHandlers\\SetMatchResultsCommandHandler": [
+            [
+                "#App\\CQRS\\CommandHandlers\\SetMatchResultsCommandHandler"
+            ]
+        ],
         "App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler": [
             [
                 "#App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler"
@@ -4095,6 +4107,7 @@
                 "#App\\CQRS\\CommandHandlers\\SendStoredGameCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\SetGameGroupCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\SetMatchBonusCommandHandler",
+                "#App\\CQRS\\CommandHandlers\\SetMatchResultsCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\SetStoredGameGroupCommandHandler",
                 "#App\\CQRS\\CommandHandlers\\SyncGameCommandHandler"
             ]

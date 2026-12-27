@@ -93,9 +93,10 @@
                                     </select>
                                 </td>
                                 <td>
+                                    {* The total the match gets, with the bonus points the team has *}
                                     <input type="number" name="score[{$sourceTeam->id}]"
                                            class="form-control form-control-sm"
-                                           value="{$sourceTeam->score}">
+                                           value="{$sourceTeam instanceof App\Game\Application\View\TeamView ? $sourceTeam->getScore() : $sourceTeam->score}">
                                 </td>
                                 <td>
                                     <input type="number" name="position[{$sourceTeam->id}]"

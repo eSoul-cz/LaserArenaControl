@@ -7,7 +7,6 @@ namespace App\Game\Application;
 use App\Services\GameSaver;
 use Closure;
 use Lsr\Db\Connection;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -38,7 +37,7 @@ final readonly class GameWriteLock
         // A lock of the database connection: a process that dies while it holds it leaves nothing behind.
         $locked = $this->db->query('SELECT GET_LOCK(CONCAT(DATABASE(), %s), %i)', self::LOCK, $this->waitSeconds)->fetchSingle();
         if ((int) $locked !== 1) {
-            throw new RuntimeException('Another write holds the games; this one was not stored.');
+            throw new GameWriteBusy('Another write holds the games; this one was not stored.');
         }
         try {
             return GameSaver::whole($write);

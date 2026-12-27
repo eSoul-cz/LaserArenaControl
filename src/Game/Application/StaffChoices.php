@@ -8,6 +8,7 @@ use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Models\Player as TournamentPlayer;
 use App\Competition\Models\Team as TournamentTeam;
 use App\Game\Application\Edit\HandModes;
+use App\Game\Application\Edit\HandResults;
 use App\Game\Application\Edit\OriginalState;
 use App\Game\Application\Query\StoredGame;
 use App\GameModels\Factory\GameModeFactory;
@@ -19,6 +20,7 @@ use App\Models\GameGroup;
 use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\Player;
 use Lsr\LgDomain\Game\System;
+use Lsr\LgDomain\Game\Team;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 
 /**
@@ -43,20 +45,23 @@ final readonly class StaffChoices
      */
     public function keep(LaserMaxxGame $parsed, StoredGame $stored): void {
         $game = $stored->game;
-        // Before the scores: bonus points count for the places
         $this->keepMatch($parsed, $game);
         $fileMode = $parsed->mode instanceof AbstractMode ? $parsed->mode : null;
         $mode = $stored->modeNumber === null
             ? $fileMode
             : GameModeFactory::getById($stored->modeNumber, ['system' => $parsed::SYSTEM]) ?? $fileMode;
+        $to = null;
+        $colors = [];
         if ($mode !== null && ($mode->id !== $fileMode?->id || $parsed->gameType->value !== $game->type->value)) {
-            $colors = [];
             foreach ($parsed->players->getAll() as $player) {
                 assert($player instanceof LaserMaxxPlayer);
                 $vest = (int) $player->vest;
                 $colors[$vest] = $game->player($vest)?->team->color ?? $player->team?->color;
             }
-            $this->scores->change($parsed, $fileMode, $this->modes->of($mode, System::from($parsed::SYSTEM))->withType($game->type), $colors);
+            $to = $this->modes->of($mode, System::from($parsed::SYSTEM))->withType($game->type);
+        }
+        if ($to !== null || array_any($game->teams(), static fn (Team $team): bool => $team->bonus !== null) || HandResults::places($game) !== []) {
+            $this->scores->keep($parsed, $game, $fileMode, $to, $colors);
         }
         $parsed->mode = $mode;
         if ($game->modeName !== null) {
@@ -79,20 +84,18 @@ final readonly class StaffChoices
         OriginalState::keepLost($stored->game, $game, $vests);
     }
 
-    /** @param LaserMaxxGame<*, *> $parsed */
+    /**
+     * The tournament match of the game with its teams and players, and what the staff typed for it.
+     *
+     * @param LaserMaxxGame<*, *> $parsed
+     */
     private function keepMatch(LaserMaxxGame $parsed, Game $stored): void {
-        $byPoints = false;
-        $teams = [];
         foreach ($parsed->teams->getAll() as $team) {
             assert($team instanceof LaserMaxxTeam);
-            $teams[] = $team;
             $kept = $stored->team((int) $team->color);
-            if ($kept === null) {
-                continue;
+            if ($kept !== null) {
+                $team->tournamentTeam = $kept->tournamentTeamId === null ? null : TournamentTeam::get($kept->tournamentTeamId);
             }
-            $team->bonus = $kept->bonus;
-            $byPoints = $byPoints || $kept->bonus !== null;
-            $team->tournamentTeam = $kept->tournamentTeamId === null ? null : TournamentTeam::get($kept->tournamentTeamId);
         }
         foreach ($parsed->players->getAll() as $player) {
             assert($player instanceof LaserMaxxPlayer);
@@ -102,11 +105,10 @@ final readonly class StaffChoices
             }
         }
         $parsed->tournamentGame = TournamentGame::query()->where('[code] = %s', $parsed->code)->first(false);
-        if ($byPoints) {
-            usort($teams, static fn (LaserMaxxTeam $a, LaserMaxxTeam $b): int => $b->getScore() <=> $a->getScore());
-            foreach ($teams as $index => $team) {
-                $team->position = $index + 1;
-            }
+        $hand = OriginalState::legacy($stored)['hand'] ?? null;
+        if (is_array($hand)) {
+            $legacy = $parsed->getMeta()['legacy'] ?? [];
+            $parsed->setMetaValue('legacy', ['hand' => $hand] + (is_array($legacy) ? $legacy : []));
         }
     }
 }

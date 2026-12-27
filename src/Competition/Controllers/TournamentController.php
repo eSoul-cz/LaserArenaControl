@@ -25,6 +25,7 @@ use App\Core\Telemetry\Telemetry;
 use App\CQRS\Commands\PairStoredMatchCommand;
 use App\CQRS\Commands\ResetMatchCommand;
 use App\CQRS\Commands\SetMatchBonusCommand;
+use App\CQRS\Commands\SetMatchResultsCommand;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\View\GameViews;
 use App\GameModels\Game\Team;
@@ -333,6 +334,7 @@ class TournamentController extends Controller
                 }
                 /** @var array{teams:int,players:int} $result */
                 $result = $edit->values;
+                $note = $edit->message;
             } else {
                 $result = $this->tournamentProvider->pairImportedGame($tournament, $code, (int) $targetGame, $teamMap, $scores, $positions, $playerMap, $overwrite);
             }
@@ -342,7 +344,7 @@ class TournamentController extends Controller
                     'Hra byla spárována. Týmů: %d, hráčů: %d',
                     domain: 'tournament',
                     format: [$result['teams'], $result['players']],
-                ),
+                ) . (isset($note) && $note !== '' ? ' ' . $note : ''),
             ];
         } catch (Throwable $e) {
             $this->logger->exception($e);
@@ -1095,8 +1097,10 @@ class TournamentController extends Controller
         $bonus = $request->getPost('bonus', []);
 
         if ($this->unified->enabled) {
-            $edit = $this->commandBus->dispatch(new SetMatchBonusCommand((int) $game->id, $bonus));
-            return $edit->success ? $this->respond(['success' => true]) : $this->respond(['error' => $edit->message], 400);
+            // Anything else than a list is no bonus points, as for a legacy game
+            $posted = $request->getPost('bonus', []);
+            $edit = $this->commandBus->dispatch(new SetMatchBonusCommand((int) $game->id, is_array($posted) ? $posted : []));
+            return $edit->success ? $this->respond(['success' => true]) : $this->respond(['error' => $edit->message] + $edit->values, 400);
         }
 
         $results = $game->game;
@@ -1130,6 +1134,22 @@ class TournamentController extends Controller
             return $this->respond(['error' => lang('Neplatná data výsledků.', domain: 'tournament')], 400);
         }
 
+        $results = [];
+        foreach ($game->teams as $gameTeam) {
+            if ( ! isset($gameTeam->id, $teams[$gameTeam->id]) || ! is_array($teams[$gameTeam->id])) {
+                continue;
+            }
+            $results[$gameTeam->id] = [
+                'score'  => $this->nullableInt($teams[$gameTeam->id]['score'] ?? null),
+                'points' => $this->nullableInt($teams[$gameTeam->id]['points'] ?? null),
+            ];
+        }
+        // With the unified tables the game of the match remembers them, so that nothing counted later replaces them
+        if ($this->unified->enabled) {
+            $edit = $this->commandBus->dispatch(new SetMatchResultsCommand((int) $game->id, $results));
+            return $edit->success ? $this->respond(['success' => true]) : $this->respond(['error' => $edit->message] + $edit->values, 400);
+        }
+
         foreach ($game->teams as $gameTeam) {
             if ( ! isset($gameTeam->id, $teams[$gameTeam->id]) || ! is_array($teams[$gameTeam->id])) {
                 continue;
@@ -1158,7 +1178,7 @@ class TournamentController extends Controller
     public function resetGame(Tournament $tournament, Game $game): ResponseInterface {
         if ($this->unified->enabled) {
             $edit = $this->commandBus->dispatch(new ResetMatchCommand((int) $game->id));
-            return $edit->success ? $this->respond($edit->values) : $this->respond(['error' => $edit->message], 400);
+            return $edit->success ? $this->respond($edit->values) : $this->respond(['error' => $edit->message] + $edit->values, 400);
         }
         $results = $game->game;
         if ( ! isset($results)) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Game\Application\Edit;
 
+use App\Game\Domain\Scoring\Scoresheet;
 use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\GameType;
 use Lsr\LgDomain\Game\Player;
@@ -21,12 +22,8 @@ use SplObjectStorage;
  *
  * The scores are the console's. Only two things of a mode change them: whether the game is played in teams (what a hit
  * and a death are worth then), and the survival bonus. Everything else a score is made of (shots, mines, power-ups,
- * penalties and the other parts of the console) stays as the console counted it.
- *
- * A team scores the sum of its players, and bonus points of a tournament come on top of that. A stored team score that is
- * not that sum is the console's: a row of a player may be missing, or left from an earlier import. A change keeps the
- * difference on top of the new sum. The one difference explained is the survival bonus older versions gave the players
- * and not their team; such a team gets it.
+ * penalties and the other parts of the console) stays as the console counted it. What teams score and where they place
+ * follows from that in {@see Scoresheet}.
  *
  * The first change of the mode remembers the game as it was (`meta.legacy.staff`, {@see OriginalState}). Every later
  * change is counted from that, so changes there and back give the same game, and the mode the game had gives it back
@@ -54,45 +51,32 @@ final readonly class GameScores
         if ($from !== null && $from->number === $to->number && $to->type === $game->type && $from->bonusNeedsAmmo === $to->bonusNeedsAmmo) {
             return $game;
         }
-        $original = OriginalState::of($game);
-        if ($original === null) {
-            $original = OriginalState::remember($game, $from);
-        } else {
-            $game = $this->restore($game, $original);
-        }
-
-        // Bonus points given by hand since then count for the places
-        $bonusChanged = static fn (Game $changed): bool => array_any($changed->teams(), static fn (Team $team): bool => $team->bonus !== $original->bonusOf($team));
+        $original = OriginalState::of($game) ?? OriginalState::remember($game, $from);
+        // Every change counts from the game as it was, with the bonus points and typed places it has now
+        $game = $this->regroup($game, $original->teams($game));
+        $sheet = Scoresheets::of($game)->restored($original->sheet($game));
+        Scoresheets::write($sheet, $game);
+        $original->apply($game);
         // The mode it had gives the game as it was, whatever changes there were between
         if ($original->mode !== null && $to->number === $original->mode) {
             $original->forget($game);
-            if ($bonusChanged($game)) {
-                $this->rankTeams($game);
-            }
 
             return $game;
         }
 
-        if ($original->takesBonus) {
+        // A mode that awards the bonus too leaves it to the players who have it
+        if ($original->takesBonus && $to->bonusNeedsAmmo === null) {
             $this->takeBonus($game);
         }
         $turned = $to->type !== $game->type;
-        // A game that changes its kind has other teams
-        $kept = $turned ? null : $this->keptDifferences($game);
         if ($turned) {
             $game = $to->type->isSolo() ? $this->toSolo($game, $colors) : $this->toTeam($game, $colors);
         }
         if ($to->bonusNeedsAmmo !== null) {
             $this->awardBonus($game, $to->bonusNeedsAmmo);
         }
-        $this->sumTeams($game, $kept);
+        Scoresheets::write($sheet->withPlayers(Scoresheets::of($game)->players, $turned), $game);
         $game->modeCode = HandModes::catalogueCode($game, $to);
-        // The places the game had stay where nothing they are made of changed
-        if ($turned || $original->differs($game)) {
-            $this->rank($game);
-        } elseif ($bonusChanged($game)) {
-            $this->rankTeams($game);
-        }
         $original->keep($game);
 
         return $game;
@@ -105,10 +89,9 @@ final readonly class GameScores
      * @throws EditRefused
      */
     public function award(Game $game, bool $needsAmmo): void {
-        $kept = $this->keptDifferences($game);
+        $sheet = Scoresheets::of($game);
         $this->awardBonus($game, $needsAmmo);
-        $this->sumTeams($game, $kept);
-        $this->rank($game);
+        Scoresheets::write($sheet->withPlayers(Scoresheets::of($game)->players, false), $game);
     }
 
     /**
@@ -125,64 +108,10 @@ final readonly class GameScores
             }
         }
         if ($different > 0) {
-            throw new EditRefused(
-                sprintf('The scores cannot be recalculated: the data of the game give other scores than it has for %d players.', $different),
-            );
+            throw new EditRefused(EditRefusal::ScoresDiffer, [$different]);
         }
-        foreach ($game->teams() as $team) {
-            $this->repairTeam($team);
-        }
-        OriginalState::of($game)?->repairTeams($game);
-        if ( ! self::playersFollowScores($game)) {
-            $this->rankPlayers($game);
-        }
-        if ( ! self::teamsFollowScores($game)) {
-            $this->rankTeams($game);
-        }
-    }
-
-    /**
-     * Places by the scores. Players and teams with the same score keep their order; a team nobody is in is last.
-     */
-    public function rank(Game $game): void {
-        $this->rankPlayers($game);
-        $this->rankTeams($game);
-    }
-
-    /**
-     * Places of the teams by their score with the bonus.
-     */
-    public function rankTeams(Game $game): void {
-        $teams = $game->teams();
-        usort($teams, static fn (Team $a, Team $b): int => [$a->playerCount() === 0, $b->totalScore(), $a->position ?: PHP_INT_MAX, $a->color] <=> [$b->playerCount() === 0, $a->totalScore(), $b->position ?: PHP_INT_MAX, $b->color]);
-        foreach ($teams as $index => $team) {
-            $team->position = $index + 1;
-        }
-    }
-
-    private function rankPlayers(Game $game): void {
-        $players = $game->players();
-        usort($players, static fn (Player $a, Player $b): int => [$b->score, $a->position ?: PHP_INT_MAX, $a->vest] <=> [$a->score, $b->position ?: PHP_INT_MAX, $b->vest]);
-        foreach ($players as $index => $player) {
-            $player->position = $index + 1;
-        }
-
-    }
-
-    /**
-     * Give a team the survival bonus of its players where its score lacks just that.
-     */
-    public function repairTeam(Team $team): void {
-        $bonus = 0;
-        foreach ($team->players() as $player) {
-            $stats = $player->stats;
-            if ($stats instanceof LaserMaxxPlayerStats && $stats->scoreBonus === self::SURVIVAL_BONUS) {
-                $bonus += self::SURVIVAL_BONUS;
-            }
-        }
-        if ($bonus > 0 && $team->score === self::total($team) - $bonus) {
-            $team->score += $bonus;
-        }
+        Scoresheets::write(Scoresheets::of($game)->recalculated(), $game);
+        OriginalState::of($game)?->recalculate($game);
     }
 
     /**
@@ -190,86 +119,12 @@ final readonly class GameScores
      * there is none.
      */
     public static function keptNote(Game $game): string {
-        $differences = [];
-        foreach ($game->type->isSolo() ? [] : $game->teams() as $team) {
-            $difference = $team->score - self::total($team);
-            if ($team->playerCount() > 0 && $difference !== 0) {
-                $differences[] = sprintf('%+d', $difference);
-            }
-        }
+        $differences = $game->type->isSolo() ? [] : Scoresheets::of($game)->differences();
 
         return $differences === [] ? '' : sprintf(
-            '. %d team score(s) keep their difference to the sum of the players: %s',
-            count($differences),
-            implode(', ', $differences),
+            lang('Skóre týmů se o %s liší od součtu jejich hráčů a zůstává tak', domain: 'results'),
+            implode(', ', array_map(static fn (int $difference): string => sprintf('%+d', $difference), $differences)),
         );
-    }
-
-    /**
-     * What each team has besides the sum of its players and keeps, after {@see repairTeam()}.
-     *
-     * @return SplObjectStorage<Team,int>
-     */
-    private function keptDifferences(Game $game): SplObjectStorage {
-        /** @var SplObjectStorage<Team,int> $kept */
-        $kept = new SplObjectStorage();
-        foreach ($game->teams() as $team) {
-            $this->repairTeam($team);
-            $kept[$team] = $team->score - self::total($team);
-        }
-
-        return $kept;
-    }
-
-    /**
-     * The scores of the teams from the sums of their players and what they keep besides. A team without players keeps its
-     * score, but for a game that changed its kind: there it scores what its players do.
-     *
-     * @param SplObjectStorage<Team,int>|null $kept Null for a game that changed its kind
-     */
-    private function sumTeams(Game $game, ?SplObjectStorage $kept): void {
-        foreach ($game->teams() as $team) {
-            if ($kept === null) {
-                $team->score = self::total($team);
-            } elseif ($team->playerCount() > 0) {
-                $team->score = self::total($team) + $kept[$team];
-            }
-        }
-    }
-
-    private static function total(Team $team): int {
-        return array_sum(array_map(static fn (Player $player): int => $player->score, $team->players()));
-    }
-
-    /** Whether no player with a place is behind one with a lower score; a player without a place is not ranked */
-    private static function playersFollowScores(Game $game): bool {
-        $players = array_filter($game->players(), static fn (Player $player): bool => $player->position > 0);
-        usort($players, static fn (Player $a, Player $b): int => $a->position <=> $b->position);
-        $previous = null;
-        foreach ($players as $player) {
-            if ($previous !== null && $player->score > $previous) {
-                return false;
-            }
-            $previous = $player->score;
-        }
-
-        return true;
-    }
-
-    /** The same for the teams, with a team nobody is in behind every other one */
-    private static function teamsFollowScores(Game $game): bool {
-        $teams = array_filter($game->teams(), static fn (Team $team): bool => $team->position > 0);
-        usort($teams, static fn (Team $a, Team $b): int => $a->position <=> $b->position);
-        $previous = null;
-        foreach ($teams as $team) {
-            $order = [$team->playerCount() > 0, $team->totalScore()];
-            if ($previous !== null && $order > $previous) {
-                return false;
-            }
-            $previous = $order;
-        }
-
-        return true;
     }
 
     /**
@@ -281,21 +136,21 @@ final readonly class GameScores
         $settings = $game->settings;
         $stats = $player->stats;
         if (( ! $settings instanceof Evo5Settings && ! $settings instanceof Evo6Settings) || ( ! $stats instanceof Evo5PlayerStats && ! $stats instanceof Evo6PlayerStats)) {
-            throw new EditRefused('The scores cannot be counted: the game does not hold its scoring.');
+            throw new EditRefused(EditRefusal::NoScoring);
         }
         $scoring = $settings->scoring;
         $counted = $type->isSolo()
             ? [
-                [$player->hits, $scoring->hitOther, 'a hit'],
-                [$player->deaths, $scoring->deathOther, 'a death'],
+                [$player->hits, $scoring->hitOther, EditRefusal::NoHitPoints],
+                [$player->deaths, $scoring->deathOther, EditRefusal::NoDeathPoints],
             ]
             : [
-                [$player->hitsOther, $scoring->hitOther, 'a hit'],
-                [$player->hitsOwn, $scoring->hitOwn, 'a hit on a team mate'],
-                [$player->deathsOther, $scoring->deathOther, 'a death'],
-                [$player->deathsOwn, $scoring->deathOwn, 'a death by a team mate'],
+                [$player->hitsOther, $scoring->hitOther, EditRefusal::NoHitPoints],
+                [$player->hitsOwn, $scoring->hitOwn, EditRefusal::NoOwnHitPoints],
+                [$player->deathsOther, $scoring->deathOther, EditRefusal::NoDeathPoints],
+                [$player->deathsOwn, $scoring->deathOwn, EditRefusal::NoOwnDeathPoints],
             ];
-        $counted[] = [$player->shots, $scoring->shot, 'a shot'];
+        $counted[] = [$player->shots, $scoring->shot, EditRefusal::NoShotPoints];
 
         $score = 0;
         foreach ($counted as [$count, $points, $what]) {
@@ -303,7 +158,7 @@ final readonly class GameScores
                 continue;
             }
             if ($points === null) {
-                throw new EditRefused('The scores cannot be counted: the game does not record the points of ' . $what . '.');
+                throw new EditRefused($what);
             }
             $score += $count * $points;
         }
@@ -334,7 +189,7 @@ final readonly class GameScores
      */
     private function awardBonus(Game $game, bool $needsAmmo): void {
         if ($game->lives === null) {
-            throw new EditRefused('The survival bonus cannot be counted: the game does not record the lives it was played with.');
+            throw new EditRefused(EditRefusal::NoLives);
         }
         foreach ($game->players() as $player) {
             $stats = $player->stats;
@@ -344,7 +199,7 @@ final readonly class GameScores
             if ($needsAmmo) {
                 // EVO-6: the ammo the console reports. EVO-5: the ammo the game was given less the shots.
                 if ($stats instanceof Evo5PlayerStats && $game->ammo === null) {
-                    throw new EditRefused('The survival bonus cannot be counted: the game does not record the ammo it was played with.');
+                    throw new EditRefused(EditRefusal::NoAmmo);
                 }
                 if ($stats instanceof Evo5PlayerStats ? $game->ammo <= $player->shots : $stats->ammoRest <= 0) {
                     continue;
@@ -386,7 +241,7 @@ final readonly class GameScores
             }
         }
         if (count($used) < 2) {
-            throw new EditRefused('The game was played without teams, it cannot be changed to a team mode.');
+            throw new EditRefused(EditRefusal::NoTeams);
         }
 
         return $this->turn($game, GameType::Team, $teams);
@@ -425,20 +280,6 @@ final readonly class GameScores
         $legacy = OriginalState::legacy($game);
         unset($legacy['gameType']);
         OriginalState::setLegacy($game, $legacy);
-
-        return $game;
-    }
-
-    /** The game as it was before its first change */
-    private function restore(Game $game, OriginalState $original): Game {
-        $teams = [];
-        foreach ($game->players() as $player) {
-            if (array_key_exists($player->vest, $original->players)) {
-                $teams[$player->vest] = $original->teamOf($game, $player->vest);
-            }
-        }
-        $game = $this->regroup($game, $teams);
-        $original->apply($game);
 
         return $game;
     }

@@ -7,13 +7,13 @@ namespace App\Game\Application\Edit;
 use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Services\StoredMatchResults;
 use App\CQRS\Commands\SendStoredGameCommand;
+use App\Game\Application\GameWriteBusy;
 use App\Game\Application\GameWriteLock;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\StoredGame;
 use App\Game\Infrastructure\DibiModeNumbers;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
 use Closure;
-use Lsr\Core\Requests\Enums\ErrorType;
 use Lsr\CQRS\CommandBus;
 use Lsr\LgDomain\Db\DibiGameRepository;
 use Lsr\LgDomain\Game\Game;
@@ -48,10 +48,9 @@ final readonly class StoredGameEdits
      * @throws Throwable
      */
     public function edit(string|Closure $code, Closure $change, bool $send = true): ?StoredGame {
-        /** @var array{0: StoredGame, 1: ?int, 2: Game, 3: ?TournamentGame}|null $written */
-        $written = $this->lock->write(function () use ($code, $change): ?array {
+        $write = function () use ($code, $change): ?array {
             $stored = $this->games->byCode(is_string($code) ? $code : $code())
-                ?? throw new EditRefused('Game not found', ErrorType::NOT_FOUND);
+                ?? throw new EditRefused(EditRefusal::GameNotFound);
             $group = $stored->game->groupId;
             $edited = $change($stored);
             if ($edited === null) {
@@ -74,7 +73,14 @@ final readonly class StoredGameEdits
             }
 
             return [new StoredGame($game, $edited->modeNumber ?? $stored->modeNumber), $group, $game, $match];
-        });
+        };
+        try {
+            /** @var array{0: StoredGame, 1: ?int, 2: Game, 3: ?TournamentGame}|null $written */
+            $written = $this->lock->write($write);
+        } catch (GameWriteBusy) {
+            throw new EditRefused(EditRefusal::Busy);
+        }
+
         if ($written === null) {
             return null;
         }

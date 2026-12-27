@@ -937,12 +937,6 @@ parameters:
 			path: src/Competition/Services/ResultParserExtension.php
 
 		-
-			rawMessage: 'Variable $win in isset() always exists and is not nullable.'
-			identifier: isset.variable
-			count: 1
-			path: src/Competition/Services/ResultParserExtension.php
-
-		-
 			rawMessage: Access to an undefined property App\GameModels\Game\Game|App\GameModels\Game\Player|App\GameModels\Game\Team::$tournamentTeam.
 			identifier: property.notFound
 			count: 1

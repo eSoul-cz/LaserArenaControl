@@ -14,6 +14,7 @@ use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\GameType;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Migration\LegacyModeMapping;
+use Lsr\LgDomain\Migration\NoLegacyModeMapping;
 use Psr\Log\LoggerInterface;
 use ReflectionClass;
 
@@ -93,6 +94,15 @@ final class HandModes
     }
 
     private function mapping(): LegacyModeMapping {
-        return $this->mapping ??= LegacyModeMappingFile::loadOrNone($this->mappingFile, $this->logger);
+        if ($this->mapping !== null) {
+            return $this->mapping;
+        }
+        $mapping = LegacyModeMappingFile::loadOrNone($this->mappingFile, $this->logger);
+        // A file that could not be read is tried again: a long-running worker must not keep the failure
+        if ($this->mappingFile === '' || ! $mapping instanceof NoLegacyModeMapping) {
+            $this->mapping = $mapping;
+        }
+
+        return $mapping;
     }
 }

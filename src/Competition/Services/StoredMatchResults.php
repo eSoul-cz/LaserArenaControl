@@ -8,8 +8,11 @@ use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Models\GameTeam;
 use App\Competition\Models\Team as TournamentTeam;
 use App\Competition\Models\Tournament;
+use App\Game\Application\Edit\HandResults;
+use App\Game\Application\Edit\Scoresheets;
 use App\Game\Application\View\GameViews;
 use App\Game\Application\View\TeamView;
+use App\Game\Domain\Scoring\MatchOutcomes;
 use Lsr\Caching\Cache;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 use Lsr\Orm\ModelRepository;
@@ -62,7 +65,7 @@ final readonly class StoredMatchResults
     }
 
     /**
-     * A game that is no match is left alone.
+     * A game that is no match is left alone. Results the staff corrected on the match stay.
      *
      * @return TournamentGame|null The match of the game
      */
@@ -73,22 +76,37 @@ final readonly class StoredMatchResults
         if ($match === null || $game === null || $mode === null) {
             return null;
         }
-        $win = $mode->getWin($game);
-        $points = $match->tournament->points;
-        foreach ($game->teams as $team) {
+        $sheet = Scoresheets::of($game->domain);
+        $winner = $mode->getWin($game);
+        $teams = [];
+        $slots = [];
+        $won = null;
+        $byHand = false;
+        foreach ($game->domain->teams() as $team) {
             foreach ($match->teams as $slot) {
                 if ($slot->team === null || $team->tournamentTeamId !== $slot->team->id) {
                     continue;
                 }
-                $slot->score = $team->getScore();
-                $slot->position = $team->position;
-                $slot->points = match (true) {
-                    $win === null => $points->draw,
-                    $win instanceof TeamView && $win->color === $team->color => $points->win,
-                    default => $points->loss,
-                };
-                $slot->save();
+                $key = Scoresheets::key($team);
+                $slots[] = $slot;
+                $teams[(int) $slot->id] = ['position' => $team->position, 'score' => $sheet->total($key)];
+                $byHand = $byHand || $sheet->teams[$key]->handPosition !== null;
+                if ($winner instanceof TeamView && $winner->color === $team->color) {
+                    $won = (int) $slot->id;
+                }
             }
+        }
+        // A winner that is no team of the match leaves every team of it beaten
+        $won ??= $winner === null ? null : 0;
+        $outcomes = MatchOutcomes::of($match->tournament->teamsInGame, $teams, $won, $byHand);
+        $typed = HandResults::match($game->domain);
+        foreach ($slots as $slot) {
+            $id = (int) $slot->id;
+            $slot->position = $teams[$id]['position'];
+            [$slot->score, $slot->points] = isset($typed[$id])
+                ? [$typed[$id]['score'], $typed[$id]['points']]
+                : [$teams[$id]['score'], $match->tournament->points->for($outcomes[$id])];
+            $slot->save();
         }
         $this->standings($match);
 

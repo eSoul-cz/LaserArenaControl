@@ -21,6 +21,6 @@ trait RespondsToGameEdits
         }
         $error = $edit->error ?? ErrorType::VALIDATION;
 
-        return $this->respond(new ErrorResponse($edit->message, $error), $error->httpCode());
+        return $this->respond(new ErrorResponse($edit->message, $error, values: $edit->values), $error->httpCode());
     }
 }

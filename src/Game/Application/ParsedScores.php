@@ -8,6 +8,7 @@ use App\Game\Application\Edit\EditRefused;
 use App\Game\Application\Edit\GameScores;
 use App\Game\Application\Edit\HandMode;
 use App\Game\Application\Edit\HandModes;
+use App\Game\Application\Edit\Scoresheets;
 use App\GameModels\Game\GameModes\AbstractMode;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\GameModels\Game\Lasermaxx\GameModes\ScoreBonusMode;
@@ -31,50 +32,65 @@ final readonly class ParsedScores
         private GameScores       $scores,
         private HandModes        $modes,
         private LoggerInterface  $logger,
+        /** Whether the import gives the survival bonus of the modes an arena made itself */
+        private bool             $arenaBonusAtImport = false,
     ) {
     }
 
     /**
      * The console's import gives the survival bonus of the modes that have a class. A mode an arena made itself of the
-     * survival base mode gets it here, by the rule a change of mode by hand has.
+     * survival base mode gets it here when the import is set to, by the rule a change of mode by hand has.
      *
      * @param LaserMaxxGame<*, *> $parsed A game with its code
+     *
+     * @return bool Whether the bonus was counted
      */
-    public function arenaBonus(LaserMaxxGame $parsed): void {
+    public function arenaBonus(LaserMaxxGame $parsed): bool {
         $mode = $parsed->mode instanceof AbstractMode ? $parsed->mode : null;
-        if ($mode === null || $mode instanceof ScoreBonusMode) {
-            return;
+        if ( ! $this->arenaBonusAtImport || $mode === null || $mode instanceof ScoreBonusMode) {
+            return false;
         }
         $hand = $this->modes->of($mode, System::from($parsed::SYSTEM));
         if ($hand->bonusNeedsAmmo === null) {
-            return;
+            return false;
         }
         $game = $this->mapper->map($parsed);
         try {
             $this->scores->award($game, $hand->bonusNeedsAmmo);
         } catch (EditRefused $e) {
             $this->logger->warning('The survival bonus of the mode was not counted.', ['exception' => $e]);
-            return;
+            return false;
         }
         $this->takeOver($parsed, $game);
+
+        return true;
     }
 
     /**
-     * Give the parsed game the type, teams and scores of another mode than the file's.
+     * The stored game written again: the bonus points and typed places it has stay, and its players and teams take the
+     * scores of the mode set by hand, where it is not the file's.
      *
      * @param LaserMaxxGame<*, *> $parsed A game with its code
+     * @param HandMode|null $to The mode set by hand, null when it is the file's
      * @param array<int,int|null> $colors The team colour of each player by vest, where the kind of game changes
      */
-    public function change(LaserMaxxGame $parsed, ?AbstractMode $fileMode, HandMode $to, array $colors): void {
+    public function keep(LaserMaxxGame $parsed, Game $stored, ?AbstractMode $fileMode, ?HandMode $to, array $colors): void {
         $game = $this->mapper->map($parsed);
-        try {
-            $game = $this->scores->change($game, $fileMode === null ? null : $this->modes->of($fileMode, $game->system), $to, $colors);
-        } catch (EditRefused $e) {
-            // A file that lacks what the stored mode needs is still imported, with its own scores
-            $this->logger->warning('The scores of the mode set by hand were not counted.', ['exception' => $e]);
-            $parsed->gameType = GameModeType::from($to->type->value);
-            $this->move($parsed, $colors);
-            return;
+        Scoresheets::write(Scoresheets::of($stored)->importedAgain(Scoresheets::of($game)), $game);
+        if ($to !== null) {
+            $from = $fileMode === null ? null : $this->modes->of($fileMode, $game->system);
+            // The mode the file has, as the game remembers it
+            $game->modeCode = $from === null ? null : HandModes::catalogueCode($game, $from);
+            try {
+                $game = $this->scores->change($game, $from, $to, $colors);
+            } catch (EditRefused $e) {
+                // A file that lacks what the stored mode needs is still imported, with its own scores
+                $this->logger->warning('The scores of the mode set by hand were not counted.', ['exception' => $e]);
+                $this->takeOver($parsed, $game);
+                $parsed->gameType = GameModeType::from($to->type->value);
+                $this->move($parsed, $colors);
+                return;
+            }
         }
         $this->takeOver($parsed, $game);
     }
@@ -119,6 +135,7 @@ final readonly class ParsedScores
             $changed = $game->team((int) $team->color);
             if ($changed !== null) {
                 $team->score = $changed->score;
+                $team->bonus = $changed->bonus;
                 $team->position = $changed->position;
             }
         }
@@ -126,7 +143,7 @@ final readonly class ParsedScores
             $parsed->setMetaValue('legacy', $game->meta['legacy']);
         }
 
-        // The sorted lists the reorder ranks by: a list the parser's rules made keeps the order of the file's scores.
+        // The sorted lists the winner is read from: a list the parser's rules made keeps the order of the file's scores.
         // sort() reorders the collection it is called on: on copies, the lists keep their keys.
         $byPosition = static fn (Model $a, Model $b): int => self::position($a) <=> self::position($b);
         $players = clone $parsed->players;
@@ -135,8 +152,6 @@ final readonly class ParsedScores
         $teams = clone $parsed->teams;
         $teams->sort($byPosition);
         $parsed->teamsSorted = $teams;
-        // The tournament match of the game takes its results from here
-        $parsed->reorder();
     }
 
     private static function position(Model $model): int {

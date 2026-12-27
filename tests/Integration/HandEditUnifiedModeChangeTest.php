@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Cli\Commands\Games\AssignGameModesCommand;
 use Generator;
+use Lsr\Core\App;
+use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\HandEdits\EditsStoredGames;
 
 /**
@@ -125,8 +130,8 @@ final class HandEditUnifiedModeChangeTest extends TestCase
         [$status, $answer] = $this->post('game', 'changeMode', ['mode' => self::TEAM_DEATHMATCH]);
 
         self::assertSame(
-            [400, 'The game was played without teams, it cannot be changed to a team mode.'],
-            [$status, $answer['title']],
+            [400, 'no_teams'],
+            [$status, $answer['values']['reason']],
         );
         self::assertSame([], $this->runQueuedTasks());
         self::assertSame($before, $this->state('game'));
@@ -207,6 +212,36 @@ final class HandEditUnifiedModeChangeTest extends TestCase
      * @param array<int, int> $survival
      * @param array<int, int> $deathmatch
      */
+    #[Test]
+    public function the_command_naming_the_modes_keeps_the_catalogue_mode_a_game_has(): void {
+        $this->addMode(9105, 'Hand edit own title', 'evo5,evo6');
+        DB::insert('game_modes-names', ['id_mode' => 9105, 'sysName' => 'Hand edit own title']);
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $game = $this->row('game')->id;
+        DB::delete('game_legacy_modes', ['[game_id] = %i', $game]);
+        DB::update('games', ['mode_name' => 'Hand edit own title', 'mode_code' => 'csgo'], ['[id] = %i', $game]);
+
+        $command = new CommandTester(App::getServiceByType(AssignGameModesCommand::class));
+        self::assertSame(Command::SUCCESS, $command->execute([]));
+
+        self::assertSame('csgo', $this->row('game')->mode_code);
+        self::assertSame(9105, (int) DB::select('game_legacy_modes', '[mode_id]')->where('[game_id] = %i', $game)->fetchSingle(false));
+    }
+
+    #[Test]
+    public function a_survival_given_its_mode_number_keeps_the_bonus_its_players_have(): void {
+        $this->arrange(['game' => self::SURVIVAL_EVO5]);
+        $game = $this->row('game')->id;
+        DB::delete('game_legacy_modes', ['[game_id] = %i', $game]);
+        // A player who got ammo during the game: the count of shots would give no bonus
+        DB::update('games', ['ammo' => 1], ['[id] = %i', $game]);
+        $before = self::column($this->state('game'), 'scoreBonus');
+
+        self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::SURVIVAL])[0]);
+
+        self::assertSame($before, self::column($this->state('game'), 'scoreBonus'));
+    }
+
     #[Test]
     #[DataProvider('teamSurvival')]
     public function team_survival_gives_survivors_its_bonus_and_the_next_mode_takes_it_back(

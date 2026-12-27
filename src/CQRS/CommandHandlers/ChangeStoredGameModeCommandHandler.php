@@ -9,6 +9,7 @@ use App\CQRS\CommandResponses\GameEditResponse;
 use App\CQRS\Commands\ChangeStoredGameModeCommand;
 use App\Game\Application\DomainImport;
 use App\Game\Application\Edit\EditedGame;
+use App\Game\Application\Edit\EditRefusal;
 use App\Game\Application\Edit\EditRefused;
 use App\Game\Application\Edit\GameScores;
 use App\Game\Application\Edit\HandModes;
@@ -18,7 +19,6 @@ use App\Game\Application\Query\StoredGame;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\GameModes\AbstractMode;
 use App\Models\System;
-use Lsr\Core\Requests\Enums\ErrorType;
 use Lsr\CQRS\CommandHandlerInterface;
 use Lsr\CQRS\CommandInterface;
 use Lsr\Db\DB;
@@ -58,27 +58,28 @@ final readonly class ChangeStoredGameModeCommandHandler implements CommandHandle
         $number = $command->mode;
         $id = is_numeric($number) ? (int) $number : 0;
         if ($id < 1) {
-            throw new EditRefused('Invalid game mode ID');
+            throw new EditRefused(EditRefusal::InvalidMode);
         }
         // The factory answers any number with a mode
         if (DB::select(AbstractMode::TABLE, '[id_mode]')->where('[id_mode] = %i', $id)->fetchSingle(false) === null) {
-            throw new EditRefused('Game mode not found', ErrorType::NOT_FOUND);
+            throw new EditRefused(EditRefusal::ModeNotFound);
         }
         $mode = GameModeFactory::getById($id, ['system' => $game->system->value])
-            ?? throw new EditRefused('Game mode not found', ErrorType::NOT_FOUND);
+            ?? throw new EditRefused(EditRefusal::ModeNotFound);
         // The mode a game had can always be given back to it
         if ($id !== OriginalState::of($game)?->mode && ! array_any($mode->allowedSystems, static fn (System $system): bool => $system->type->value === $game->system->value)) {
-            throw new EditRefused('Given game mode does not support the game\'s system (' . $game->system->value . ')');
+            throw new EditRefused(EditRefusal::ModeOfOtherSystem, [$game->system->value]);
         }
         $to = $this->modes->of($mode, $game->system);
         if ($to->type->isSolo() && TournamentGame::query()->where('[code] = %s', $game->code)->first(false) !== null) {
-            throw new EditRefused('A tournament match is played in teams, it cannot be changed to a solo mode.');
+            throw new EditRefused(EditRefusal::TournamentNotSolo);
         }
         if ($command->nameOnly) {
             if ($to->type !== $game->type) {
-                throw new EditRefused('The mode is not of the type of the game.');
+                throw new EditRefused(EditRefusal::ModeOfOtherType);
             }
-            $game->modeCode = HandModes::catalogueCode($game, $to);
+            // Naming the mode does not change what the game was played as
+            $game->modeCode ??= HandModes::catalogueCode($game, $to);
 
             return new EditedGame($game, $id);
         }

@@ -143,17 +143,24 @@ An account LaserLiga gives a player is written under the same lock.
 
 ### Scores
 
-- Scores are the console's. A mode changes them only by the kind of game (team or solo) and by the survival bonus
+One calculation, `App\Game\Domain\Scoring` (`Scoresheet`, `MatchOutcomes`), says what a score consists of and when
+places follow from it; every change and a file imported again use it (`tests/Unit/Game/Scoring`).
+
+- A player's score is the console's. A mode changes it only by the kind of game (team or solo) and by the survival bonus
   (`GameScores`). A change of kind adds the difference of what hits and deaths are worth; where the kind the game has
   cannot be counted (a migrated game does not know what a death by a team mate costs), the scores are counted from the
   data of the game.
-- A team scores the sum of its players; bonus points of a tournament come on top. A stored team score that is not that
-  sum is the console's (a row of a player may be missing, or left from an earlier import of the file): a change of mode
-  keeps the difference on top of the new sum, a recalculation leaves the score, and the answer names the difference. The
-  one difference explained is the survival bonus older versions gave the players and not their team: such a team gets
-  it. A change of the kind of game counts the teams from their players; the way back restores them.
+- A team scores the sum of its players and whatever the console gave it besides (a row of a player may be missing, or
+  left from an earlier import of the file): a change of mode keeps that difference on top of the new sum, a
+  recalculation leaves it, and the answer names it. The one difference explained is the survival bonus older versions
+  gave the players and not their team: such a team gets it. A change of the kind of game counts the teams from their
+  players; the way back restores them.
+- Bonus points of a tournament come on top of a team's score; together they are its total.
+- Places of players and teams follow where a score (total) changed; elsewhere the ones the game has stay, as the console
+  may rank by more than the score. Places typed by the staff win over both.
 - A mode an arena made itself belongs to the base mode `LAC_MODE_MAPPING` gives its number. One of a survival base mode
-  awards the bonus, also at the import.
+  awards the bonus when the staff gives a game that mode; the import does not (`game.parsedScores:
+  arenaBonusAtImport`).
 - A game becomes a team game only when it has or remembers two teams with players.
 - A recalculation changes no player's score: where the data of a game do not give the score it has, or lack a value, it
   says so instead.
@@ -163,14 +170,23 @@ An account LaserLiga gives a player is written under the same lock.
 The first change of the mode keeps the game as it was in `meta.legacy.staff` (`OriginalState`): mode number and
 catalogue code, kind, each player's score, survival bonus, place and team (by id, the colour as fallback) and each
 team's score and place. Every later change of the mode is counted from that, and giving the game the mode it had
-restores it exactly, whatever the changes between, also where the mode's row no longer names the game's system. A
-recalculation that repairs team scores repairs the remembered ones too.
+restores it exactly, whatever the changes between, also where the mode's row no longer names the game's system; bonus
+points and typed places added since stay. A recalculation that repairs team scores repairs the remembered ones too.
+Naming the mode of a game without a number (`games:game-modes`) keeps the catalogue code it has.
 
-A score typed on pairing other than the one shown is the team's result: the team keeps its score and the difference
-becomes its bonus points.
+### A tournament match
+
+- The points of a match are one rule (`MatchOutcomes`), at the import, on pairing and after every change: three or four
+  teams by place, a team that scores as much as the one placed just above it sharing that place; otherwise the mode's
+  winner, and nobody winning is a draw. Places typed by the staff decide alone.
+- Pairing shows each team's total. A total typed other than shown is the team's result, kept as bonus points over its
+  score; places typed other than shown stay until the next pairing or a reset. A reset of the match takes its bonus
+  points and typed places with it.
+- A score or points corrected on the match are kept with the game (`meta.legacy.hand`) and written again after any
+  change, until the next pairing, bonus change or reset.
 
 ### A file imported again
 
 What the staff set stays (`StaffChoices`): the mode, with its scores counted by the same calculation, the group, and the
-tournament match with its teams, players and bonus points, also a match that was taken back. The remembered game is
-then the one of the new file, with the players the file lost kept as they were.
+tournament match with its teams, players, bonus points, typed places and corrected results, also a match that was taken
+back. The remembered game is then the one of the new file, with the players the file lost kept as they were.

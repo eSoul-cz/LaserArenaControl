@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Game\Application\Edit;
 
+use App\Game\Domain\Scoring\Scoresheet;
+use App\Game\Domain\Scoring\SheetPlayer;
+use App\Game\Domain\Scoring\SheetTeam;
 use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\GameType;
 use Lsr\LgDomain\Game\Stats\LaserMaxxPlayerStats;
@@ -35,7 +38,7 @@ final class OriginalState
         public readonly GameType $type,
         /** Whether the mode the game had may have given the survival bonus its players hold */
         public readonly bool     $takesBonus,
-        public readonly array    $players,
+        private array            $players,
         private array            $teams,
         private readonly ?string $legacyType,
     ) {
@@ -85,43 +88,41 @@ final class OriginalState
         return $state;
     }
 
-    /** The team the player was in, among the teams of the game */
-    public function teamOf(Game $game, int $vest): ?Team {
-        $ref = $this->players[$vest]['team'] ?? null;
-
-        return $ref === null ? null : self::find($game, $ref);
-    }
-
-    /** Bonus points the team had */
-    public function bonusOf(Team $team): ?int {
-        return $this->state($team)['bonus'] ?? null;
-    }
-
-    /**
-     * Give the game what it had: its kind, catalogue mode, players' scores, bonuses and places, teams' scores and places.
-     * Players stay in the teams they are in; {@see teamOf()} says where they were.
-     */
-    public function apply(Game $game): void {
-        $game->type = $this->type;
-        $game->modeCode = $this->code;
+    /** @return array<int,Team|null> The team each remembered player was in, among the teams of the game, by vest */
+    public function teams(Game $game): array {
+        $teams = [];
         foreach ($game->players() as $player) {
-            $was = $this->players[$player->vest] ?? null;
-            if ($was === null) {
-                continue;
-            }
-            $player->score = $was['score'];
-            $player->position = $was['position'];
-            if ($player->stats instanceof LaserMaxxPlayerStats) {
-                $player->stats->scoreBonus = $was['bonus'];
+            if (array_key_exists($player->vest, $this->players)) {
+                $ref = $this->players[$player->vest]['team'];
+                $teams[$player->vest] = $ref === null ? null : self::find($game, $ref);
             }
         }
+
+        return $teams;
+    }
+
+    /** The scores, bonuses and places the game had, by the keys of its teams now */
+    public function sheet(Game $game): Scoresheet {
+        $teams = [];
         foreach ($game->teams() as $team) {
             $was = $this->state($team);
             if ($was !== null) {
-                $team->score = $was['score'];
-                $team->position = $was['position'];
+                $teams[Scoresheets::key($team)] = new SheetTeam($was['score'], $was['bonus'], $was['position']);
             }
         }
+        $players = [];
+        foreach ($this->players as $vest => $player) {
+            $team = $player['team'] === null ? null : self::find($game, $player['team']);
+            $players[$vest] = new SheetPlayer($player['score'], $player['bonus'], $team === null ? null : Scoresheets::key($team), $player['position']);
+        }
+
+        return new Scoresheet($teams, $players);
+    }
+
+    /** Give the game the kind and catalogue mode it had; {@see sheet()} holds its scores */
+    public function apply(Game $game): void {
+        $game->type = $this->type;
+        $game->modeCode = $this->code;
         if ($this->legacyType !== null) {
             $legacy = self::legacy($game);
             $legacy['gameType'] = $this->legacyType;
@@ -129,33 +130,24 @@ final class OriginalState
         }
     }
 
-    /** Whether the scores of the game are other than the ones it had */
-    public function differs(Game $game): bool {
-        foreach ($game->players() as $player) {
-            if (($this->players[$player->vest]['score'] ?? null) !== $player->score) {
-                return true;
+    /** A recalculation of the game counts the remembered one the same way */
+    public function recalculate(Game $game): void {
+        $sheet = $this->sheet($game)->recalculated();
+        foreach ($game->teams() as $team) {
+            $now = $sheet->teams[Scoresheets::key($team)] ?? null;
+            foreach ($this->teams as &$state) {
+                if ($now !== null && $state === $this->state($team)) {
+                    $state['score'] = $now->score;
+                    $state['position'] = $now->position;
+                }
             }
+            unset($state);
         }
-
-        return array_any($game->teams(), fn (Team $team): bool => ($this->state($team)['score'] ?? null) !== $team->score);
-    }
-
-    /**
-     * A recalculation gave teams the survival bonus their score lacked ({@see GameScores::repairTeam()}): the remembered
-     * teams get it too.
-     */
-    public function repairTeams(Game $game): void {
-        foreach ($this->teams as &$state) {
-            $members = array_filter(
-                $this->players,
-                static fn (array $player): bool => $player['team'] !== null && $player['team']['id'] === $state['id'] && $player['team']['color'] === $state['color'],
-            );
-            $bonus = count(array_filter($members, static fn (array $player): bool => $player['bonus'] === GameScores::SURVIVAL_BONUS)) * GameScores::SURVIVAL_BONUS;
-            if ($bonus > 0 && $state['score'] === array_sum(array_column($members, 'score')) - $bonus) {
-                $state['score'] += $bonus;
-            }
+        foreach ($this->players as $vest => &$player) {
+            $now = $sheet->players[$vest];
+            $player['position'] = $now->position;
         }
-        unset($state);
+        unset($player);
         $this->keep($game);
     }
 
@@ -167,7 +159,12 @@ final class OriginalState
     public static function keepLost(Game $stored, Game $file, array $vests): void {
         $before = self::of($stored);
         $now = self::of($file);
-        if ($before === null || $now === null) {
+        if ($now === null) {
+            return;
+        }
+        if ($before === null) {
+            // The stored game was not changed by hand: what it has is what it had
+            new self($now->mode, $stored->modeCode ?? $now->code, $now->type, $now->takesBonus, $now->players, $now->teams, $now->legacyType)->keep($file);
             return;
         }
         $players = $now->players;
@@ -182,7 +179,7 @@ final class OriginalState
                 $teams[] = $team;
             }
         }
-        new self($now->mode, $now->code, $now->type, $now->takesBonus, $players, $teams, $now->legacyType)->keep($file);
+        new self($now->mode, $before->code ?? $now->code, $now->type, $now->takesBonus, $players, $teams, $now->legacyType)->keep($file);
     }
 
     public function keep(Game $game): void {

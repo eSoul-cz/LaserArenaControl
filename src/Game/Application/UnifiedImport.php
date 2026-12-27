@@ -36,6 +36,7 @@ use Lsr\LgDomain\Migration\Legacy\LegacyRow;
 use Lsr\LgDomain\Migration\LegacyModeMapping;
 use Lsr\LgDomain\Migration\LegacyModeStage;
 use Lsr\LgDomain\Migration\MappedGame;
+use Lsr\LgDomain\Migration\NoLegacyModeMapping;
 use Lsr\LgDomain\Mode\ObservedSettings;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use Nette\Caching\Cache as NetteCache;
@@ -126,7 +127,7 @@ class UnifiedImport
         } else {
             $parsed->code = $stored->game->code;
         }
-        $this->scores->arenaBonus($parsed);
+        $bonus = $this->scores->arenaBonus($parsed);
         if ($stored !== null) {
             $this->choices->keep($parsed, $stored);
         }
@@ -154,8 +155,8 @@ class UnifiedImport
             $this->snapshots->save($id, $snapshot);
         }
         $this->saveExtensions($parsed);
-        if ($stored !== null) {
-            // A stored match keeps its bonus points and links, which the extensions of a parsed game do not count
+        if ($stored !== null || $bonus) {
+            // The match takes its results from the stored game: its bonus points, typed places and results
             $match = $this->matches->update($game->code);
         }
 
@@ -218,7 +219,16 @@ class UnifiedImport
      * The mapping of the legacy modes (`LAC_MODE_MAPPING`); a file that cannot be read stops no import.
      */
     private function mapping(): LegacyModeMapping {
-        return $this->mapping ??= LegacyModeMappingFile::loadOrNone($this->mappingFile, $this->logger);
+        if ($this->mapping !== null) {
+            return $this->mapping;
+        }
+        $mapping = LegacyModeMappingFile::loadOrNone($this->mappingFile, $this->logger);
+        // A file that could not be read is tried again: a long-running worker must not keep the failure
+        if ($this->mappingFile === '' || ! $mapping instanceof NoLegacyModeMapping) {
+            $this->mapping = $mapping;
+        }
+
+        return $mapping;
     }
 
     /**

@@ -8,11 +8,15 @@ use Lsr\Core\Requests\Enums\ErrorType;
 use RuntimeException;
 
 /**
- * A change of a stored game that is not made: the message says why, and nothing of the game changes.
+ * A change of a stored game that is not made: the reason says why, and nothing of the game changes.
  */
 final class EditRefused extends RuntimeException
 {
-    public function __construct(string $message, public readonly ErrorType $type = ErrorType::VALIDATION) {
-        parent::__construct($message);
+    public readonly ErrorType $type;
+
+    /** @param list<int|string> $params What the text of the reason names */
+    public function __construct(public readonly EditRefusal $reason, array $params = []) {
+        parent::__construct($reason->message($params));
+        $this->type = $reason->type();
     }
 }

@@ -95,8 +95,8 @@ final class HandEditUnifiedRecalculationTest extends TestCase
         [$status, $answer] = $this->post('game', 'recalcScores');
 
         self::assertSame(
-            [400, 'The scores cannot be counted: the game does not record the points of a death by a team mate.'],
-            [$status, $answer['title']],
+            [400, 'no_own_death_points'],
+            [$status, $answer['values']['reason']],
         );
         self::assertSame($before, $this->state('game'));
         self::assertSame(2, $this->cachedPrints());
@@ -124,8 +124,8 @@ final class HandEditUnifiedRecalculationTest extends TestCase
         [$status, $answer] = $this->post('game', 'recalcScores');
 
         self::assertSame(
-            [400, 'The scores cannot be recalculated: the data of the game give other scores than it has for 1 players.'],
-            [$status, $answer['title']],
+            [400, 'scores_differ'],
+            [$status, $answer['values']['reason']],
         );
         self::assertSame($before, $this->state('game'));
     }

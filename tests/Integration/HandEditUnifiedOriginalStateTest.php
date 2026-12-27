@@ -59,7 +59,7 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
     }
 
     #[Test]
-    public function an_imported_game_of_an_arena_survival_gets_the_bonus_the_mode_gives_by_hand(): void {
+    public function an_imported_game_of_an_arena_survival_is_given_no_bonus(): void {
         $this->addMode(9101, 'Hand edit survivors', 'evo5,evo6');
         DB::insert('game_modes-names', ['id_mode' => 9101, 'sysName' => 'T-SURVIVAL']);
         $this->mapModes([9101 => 'survival-team']);
@@ -68,13 +68,10 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
 
         $imported = $this->state('game');
         self::assertSame(9101, $imported['mode']['id']);
-        self::assertGreaterThan(0, array_sum(self::column($imported, 'scoreBonus')));
-        self::assertSame(self::sums($imported), self::teamScores($imported));
-
-        // There and back, and written again by the console: the same game
+        self::assertSame(0, array_sum(self::column($imported, 'scoreBonus')));
+        // By hand it gives it, and the console writing the file again keeps the mode the game had
         $this->post('game', 'changeMode', ['mode' => self::TEAM_DEATHMATCH]);
         $this->post('game', 'changeMode', ['mode' => 9101]);
-        self::assertSame(self::results($imported), self::results($this->state('game')));
         $this->importAgain('game', self::SURVIVAL_EVO6);
         self::assertSame(self::results($imported), self::results($this->state('game')));
     }
@@ -201,6 +198,46 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
         self::assertSame(self::results($before), self::results($this->state('game')));
     }
 
+    #[Test]
+    public function a_survival_made_a_deathmatch_and_another_survival_holds_its_bonus_once(): void {
+        $this->addMode(9104, 'Hand edit other survival', 'evo5,evo6');
+        $this->mapModes([9104 => 'survival-team']);
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL]);
+        // As a console's survival is imported: the bonus is in the scores of the players and of their teams
+        DB::update('games', ['meta' => null], ['[id] = %i', $this->row('game')->id]);
+        self::assertGreaterThan(0, array_sum(self::column($this->state('game'), 'scoreBonus')));
+
+        foreach ([self::TEAM_DEATHMATCH, 9104] as $mode) {
+            self::assertSame(200, $this->post('game', 'changeMode', ['mode' => $mode])[0]);
+            $changed = $this->state('game');
+            self::assertSame(self::sums($changed), self::teamScores($changed), (string) $mode);
+        }
+    }
+
+    #[Test]
+    public function a_bonus_that_a_recalculation_adds_to_a_team_moves_it_up_and_stays_after_a_change_back(): void {
+        $this->arrangeOldSurvivalOfSwappedPlaces();
+
+        $this->post('game', 'changeMode', ['mode' => self::TEAM_DEATHMATCH]);
+        self::assertSame(200, $this->post('game', 'recalcScores')[0]);
+        $this->post('game', 'changeMode', ['mode' => self::TEAM_SURVIVAL]);
+
+        self::assertSame([1 => 1, 2 => 2], $this->teamPositions());
+    }
+
+    #[Test]
+    public function the_catalogue_mode_comes_back_after_the_file_was_imported_again(): void {
+        $this->arrange(['game' => self::TEAM_EVO5]);
+        DB::update('games', ['mode_code' => 'tdm'], ['[id] = %i', $this->row('game')->id]);
+
+        $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH]);
+        $this->importAgain('game', self::TEAM_EVO5);
+        $this->post('game', 'changeMode', ['mode' => self::TEAM_DEATHMATCH]);
+
+        self::assertSame('tdm', $this->row('game')->mode_code);
+    }
+
     /** A team survival as older versions stored it: the bonus is in the players' scores, not in the teams' */
     private function arrangeOldSurvival(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
@@ -213,6 +250,14 @@ final class HandEditUnifiedOriginalStateTest extends TestCase
         DB::update('games', ['meta' => null], ['[id] = %i', $game]);
         $this->markSent('game');
         $this->runQueuedTasks();
+    }
+
+    /** @return array<int,int> Place of each team by colour */
+    private function teamPositions(): array {
+        return array_map(
+            intval(...),
+            DB::select('game_teams', '[color], [position]')->where('[game_id] = %i', $this->row('game')->id)->orderBy('color')->fetchPairs('color', 'position', false),
+        );
     }
 
     /** @return array<int,int|null> Team row of each player by vest */

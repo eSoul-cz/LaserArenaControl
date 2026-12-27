@@ -35,23 +35,23 @@ final class HandEditUnifiedErrorsTest extends TestCase
 
         [$status, $answer] = $this->postCode('gunknown', $action, $body);
 
-        self::assertSame([404, 'Game not found'], [$status, $answer['title']]);
+        self::assertSame([404, 'game_not_found'], [$status, $answer['values']['reason']]);
         self::assertSame([], $this->runQueuedTasks());
         self::assertSame($before, $this->state('game'));
     }
 
     /** @return Generator<string, array{string, array<string, mixed>|null, int, string}> */
     public static function refused(): Generator {
-        yield 'no body' => ['changeMode', null, 400, 'Invalid game mode ID'];
-        yield 'no mode' => ['changeMode', [], 400, 'Invalid game mode ID'];
-        yield 'mode zero' => ['changeMode', ['mode' => 0], 400, 'Invalid game mode ID'];
-        yield 'negative mode' => ['changeMode', ['mode' => -1], 400, 'Invalid game mode ID'];
-        yield 'mode as a word' => ['changeMode', ['mode' => 'solo'], 400, 'Invalid game mode ID'];
-        yield 'unknown mode' => ['changeMode', ['mode' => 999999], 404, 'Game mode not found'];
-        yield 'mode of another system' => ['changeMode', ['mode' => 9102], 400, 'Given game mode does not support the game\'s system (evo5)'];
-        yield 'group as a word' => ['group', ['groupId' => 'none'], 400, 'Invalid group ID'];
-        yield 'negative group' => ['group', ['groupId' => -3], 400, 'Invalid group ID'];
-        yield 'unknown group' => ['group', ['groupId' => 999999], 404, 'Group not found'];
+        yield 'no body' => ['changeMode', null, 400, 'invalid_mode'];
+        yield 'no mode' => ['changeMode', [], 400, 'invalid_mode'];
+        yield 'mode zero' => ['changeMode', ['mode' => 0], 400, 'invalid_mode'];
+        yield 'negative mode' => ['changeMode', ['mode' => -1], 400, 'invalid_mode'];
+        yield 'mode as a word' => ['changeMode', ['mode' => 'solo'], 400, 'invalid_mode'];
+        yield 'unknown mode' => ['changeMode', ['mode' => 999999], 404, 'mode_not_found'];
+        yield 'mode of another system' => ['changeMode', ['mode' => 9102], 400, 'mode_of_other_system'];
+        yield 'group as a word' => ['group', ['groupId' => 'none'], 400, 'invalid_group'];
+        yield 'negative group' => ['group', ['groupId' => -3], 400, 'invalid_group'];
+        yield 'unknown group' => ['group', ['groupId' => 999999], 404, 'group_not_found'];
     }
 
     /** @param array<string, mixed>|null $body */
@@ -66,7 +66,7 @@ final class HandEditUnifiedErrorsTest extends TestCase
 
         [$answered, $answer] = $this->post('game', $action, $body);
 
-        self::assertSame([$status, $why], [$answered, $answer['title']]);
+        self::assertSame([$status, $why], [$answered, $answer['values']['reason']]);
         self::assertSame([], $this->runQueuedTasks());
         self::assertSame($before, $this->state('game'));
         self::assertSame($mode, $this->storedMode());

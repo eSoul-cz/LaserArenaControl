@@ -48,6 +48,9 @@ final readonly class GameFilterSql
         if ($filter->type !== null) {
             $conditions[] = ['[g.game_type] = %s', $filter->type->value];
         }
+        if ($filter->withoutModeNumber) {
+            $conditions[] = ['NOT EXISTS (SELECT 1 FROM [game_legacy_modes] [wm] WHERE [wm.game_id] = [g.id])'];
+        }
         if ($filter->modeNumbers !== null) {
             $conditions[] = [
                 'EXISTS (SELECT 1 FROM [game_legacy_modes] [fm] WHERE [fm.game_id] = [g.id] AND [fm.mode_id] IN %in)',

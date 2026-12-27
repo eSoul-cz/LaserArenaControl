@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\HandEdits\EditsStoredGames;
@@ -100,7 +101,11 @@ final class HandEditUnifiedSequenceTest extends TestCase
         }
     }
 
+    /**
+     * A change of a stored game never overwrites what another write of games stored meanwhile.
+     */
     #[Test]
+    #[Group('db-engine')]
     public function a_change_waits_for_another_write_and_keeps_what_it_wrote(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $group = $this->newGroup('Hand edit group');
@@ -108,6 +113,7 @@ final class HandEditUnifiedSequenceTest extends TestCase
 
         self::assertSame(200, $this->post('game', 'changeMode', ['mode' => self::DEATHMATCH])[0]);
 
+        $this->assertWaitedForTheOtherWrite();
         $this->finish($other);
         $after = $this->state('game');
         self::assertSame(['SOLO', 'Hand edit group'], [$after['gameType'], $after['group']]);

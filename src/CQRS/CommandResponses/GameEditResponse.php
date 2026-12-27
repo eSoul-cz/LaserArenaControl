@@ -26,6 +26,6 @@ final readonly class GameEditResponse
     }
 
     public static function refused(EditRefused $refusal): self {
-        return new self(false, $refusal->getMessage(), $refusal->type);
+        return new self(false, $refusal->getMessage(), $refusal->type, ['reason' => $refusal->reason->value]);
     }
 }

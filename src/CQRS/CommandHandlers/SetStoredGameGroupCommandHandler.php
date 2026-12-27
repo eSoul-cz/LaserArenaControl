@@ -7,11 +7,11 @@ namespace App\CQRS\CommandHandlers;
 use App\CQRS\CommandResponses\GameEditResponse;
 use App\CQRS\Commands\SetStoredGameGroupCommand;
 use App\Game\Application\Edit\EditedGame;
+use App\Game\Application\Edit\EditRefusal;
 use App\Game\Application\Edit\EditRefused;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\StoredGame;
 use App\Models\GameGroup;
-use Lsr\Core\Requests\Enums\ErrorType;
 use Lsr\CQRS\CommandHandlerInterface;
 use Lsr\CQRS\CommandInterface;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
@@ -49,12 +49,12 @@ final readonly class SetStoredGameGroupCommandHandler implements CommandHandlerI
             return null;
         }
         if (( ! is_int($sent) && ! (is_string($sent) && ctype_digit($sent))) || (int) $sent < 0) {
-            throw new EditRefused('Invalid group ID');
+            throw new EditRefused(EditRefusal::InvalidGroup);
         }
         try {
             return GameGroup::get((int) $sent)->id;
         } catch (ModelNotFoundException) {
-            throw new EditRefused('Group not found', ErrorType::NOT_FOUND);
+            throw new EditRefused(EditRefusal::GroupNotFound);
         }
     }
 }

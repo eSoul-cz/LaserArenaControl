@@ -7,12 +7,13 @@ namespace App\Cli\Commands\Games;
 use App\CQRS\Commands\ChangeStoredGameModeCommand;
 use App\CQRS\Queries\GameModes\FindModeByNameQuery;
 use App\DataObjects\Db\Games\MinimalGameRow;
+use App\Game\Application\Query\GameFilter;
+use App\Game\Application\Query\GameIndex;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameFactory;
 use App\GameModels\Factory\GameModeFactory;
 use App\Models\SystemType;
 use Lsr\CQRS\CommandBus;
-use Lsr\Db\Connection;
 use Lsr\Lg\Results\Enums\GameModeType;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -23,7 +24,7 @@ class AssignGameModesCommand extends Command
 {
     public function __construct(
         private readonly UnifiedGamesSwitch $unified,
-        private readonly Connection         $db,
+        private readonly GameIndex          $games,
         private readonly CommandBus         $commands,
     ) {
         parent::__construct('games:game-modes');
@@ -107,22 +108,16 @@ class AssignGameModesCommand extends Command
      * The finished games of the unified tables without a mode number get the mode their title names.
      */
     private function assignStored(OutputInterface $output, int $limit, int $offset): int {
-        $rows = $this->db->query(
-            'SELECT [g].[code], [g].[mode_name], [g].[game_type], [g].[system] FROM [games] [g]
-             LEFT JOIN [game_legacy_modes] [m] ON [m].[game_id] = [g].[id]
-             WHERE [m].[game_id] IS NULL AND [g].[end] IS NOT NULL ORDER BY [g].[start] DESC LIMIT %i OFFSET %i',
-            $limit,
-            $offset,
-        )->fetchAll();
+        $rows = $this->games->rows(new GameFilter(finished: true, withoutModeNumber: true), limit: max(0, $limit), offset: max(0, $offset));
 
         $count = 0;
         foreach ($rows as $row) {
-            $mode = GameModeFactory::find((string) $row->mode_name, GameModeType::from((string) $row->game_type), (string) $row->system);
-            $output->writeln('Game: ' . $row->code . ' ' . $row->system . ' ' . $row->mode_name . ' ' . $mode->name);
+            $mode = GameModeFactory::find((string) $row->modeName, GameModeType::from($row->type->value), $row->system->value);
+            $output->writeln('Game: ' . $row->code . ' ' . $row->system->value . ' ' . $row->modeName . ' ' . $mode->name);
             if ($mode->id === null) {
                 continue;
             }
-            $edit = $this->commands->dispatch(new ChangeStoredGameModeCommand((string) $row->code, $mode->id, nameOnly: true));
+            $edit = $this->commands->dispatch(new ChangeStoredGameModeCommand($row->code, $mode->id, nameOnly: true));
             if ($edit->success) {
                 ++$count;
             } else {

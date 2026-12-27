@@ -9,7 +9,10 @@ use App\Competition\Services\StoredMatchResults;
 use App\CQRS\CommandResponses\GameEditResponse;
 use App\CQRS\Commands\ResetMatchCommand;
 use App\Game\Application\Edit\EditedGame;
+use App\Game\Application\Edit\EditRefusal;
 use App\Game\Application\Edit\EditRefused;
+use App\Game\Application\Edit\HandResults;
+use App\Game\Application\Edit\Scoresheets;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\StoredGame;
@@ -44,7 +47,7 @@ final readonly class ResetMatchCommandHandler implements CommandHandlerInterface
                     $code = $match->code;
                     if ($code === null || $this->games->byCode($code) === null) {
                         $played = false;
-                        throw new EditRefused('No results');
+                        throw new EditRefused(EditRefusal::NotFinished);
                     }
 
                     return $code;
@@ -60,6 +63,8 @@ final readonly class ResetMatchCommandHandler implements CommandHandlerInterface
                     // Not save() of the match, which would save its teams and players as they were loaded
                     DB::update(TournamentGame::TABLE, ['code' => null], ['[id_game] = %i', $match->id]);
                     $match->code = null;
+                    Scoresheets::write(Scoresheets::of($stored->game)->withoutMatch(), $stored->game);
+                    HandResults::setMatch($stored->game, []);
                     foreach ($stored->game->teams() as $team) {
                         $team->tournamentTeamId = null;
                     }

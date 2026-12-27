@@ -14,6 +14,7 @@ use Lsr\Caching\Cache;
 use Lsr\Db\Connection;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -90,7 +91,11 @@ final class HandEditUnifiedLaserLigaTest extends TestCase
         self::assertTrue($this->state('game')['sync']);
     }
 
+    /**
+     * An account LaserLiga gives a player is never written under another write of games, which would put the old one back.
+     */
     #[Test]
+    #[Group('db-engine')]
     public function an_account_from_liga_is_stored_between_two_changes_of_the_game_only(): void {
         $this->arrange(['game' => self::TEAM_EVO5]);
         $db = App::getServiceByType(Connection::class);

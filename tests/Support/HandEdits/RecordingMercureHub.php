@@ -17,6 +17,10 @@ final class RecordingMercureHub extends MercureHub
     public function __construct() {
     }
 
+    public function subscribeUrl(string $topic): string {
+        return 'http://mercure.invalid/?match=' . rawurlencode($topic);
+    }
+
     public function publish(string $topic, array $data): bool {
         $this->published[] = ['topic' => $topic] + $data;
         return true;

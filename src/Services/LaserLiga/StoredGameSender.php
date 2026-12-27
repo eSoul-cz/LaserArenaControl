@@ -6,6 +6,7 @@ namespace App\Services\LaserLiga;
 
 use App\Competition\Models\Tournament;
 use App\Competition\Services\TournamentProvider;
+use App\Game\Application\GameWriteBusy;
 use App\Game\Application\LegacyFormat\LegacyGameData;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameReader;
@@ -20,6 +21,7 @@ use Lsr\Db\Connection;
 use Lsr\LgDomain\Game\Game;
 use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * Sends games of the unified tables to LaserLiga, in the format of its v1 API: {@see LigaApi::syncGames()} for the
@@ -38,6 +40,7 @@ final readonly class StoredGameSender
         private FeatureConfig      $features,
         private Connection         $db,
         private ClockInterface     $clock,
+        private LoggerInterface    $logger,
     ) {
     }
 
@@ -171,7 +174,12 @@ final readonly class StoredGameSender
                     $player = $stored->game->player($member);
                     if ($player !== null && $player->id !== null && $user->id !== null) {
                         $player->userId = $user->id;
-                        $this->state->setAccount($stored->game, $player->id, $user->id);
+                        try {
+                            $this->state->setAccount($stored->game, $player->id, $user->id);
+                        } catch (GameWriteBusy $e) {
+                            // The next send of the game gives it
+                            $this->logger->warning('The account of a player was not stored.', ['exception' => $e]);
+                        }
                     }
                 }
                 $assigned[] = $vests[0];

@@ -23,13 +23,15 @@ import type { GroupStore } from './useGroupStore';
  * "Zpět" takes the last clicks back.
  */
 const props = defineProps<{ group: SessionGroup; store: GroupStore; teams: TeamDef[] }>();
+/** How many clicks LAC can take back. */
+const KEPT = 20;
 /** The tokens of the last payments, newest last; kept while the group is open. */
 const undo = defineModel<string[]>('undo', { required: true });
 
 async function pay(data: PaymentRequest) {
     const id = props.group.id;
     const answer = await props.store.write(id, (api) => api.pay(id, data));
-    if (answer?.undo) undo.value = [...undo.value, answer.undo];
+    if (answer?.undo) undo.value = [...undo.value, answer.undo].slice(-KEPT);
 }
 async function back() {
     const token = undo.value.at(-1);

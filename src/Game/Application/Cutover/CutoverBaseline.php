@@ -184,6 +184,7 @@ final readonly class CutoverBaseline
         'session_loads'              => 'own',
         'session_undo'               => 'own',
         'session_divide_undo'        => 'own',
+        'session_merge_undo'         => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
         'print_templates'            => 'own',

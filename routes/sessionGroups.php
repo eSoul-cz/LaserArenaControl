@@ -33,6 +33,7 @@ $group->get('', [GroupsController::class, 'detail']);
 $group->patch('', [GroupsController::class, 'update']);
 $group->post('archive', [GroupsController::class, 'archive']);
 $group->post('restore', [GroupsController::class, 'restore']);
+$group->post('merge/undo', [PeopleController::class, 'unmerge']);
 
 $people = $group->group('people');
 $people->post('', [PeopleController::class, 'add']);

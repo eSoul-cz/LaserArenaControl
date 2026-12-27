@@ -8,6 +8,7 @@ services:
 	groups.repository: App\Groups\Infrastructure\GroupRepository
 	groups.mirror: App\Groups\Infrastructure\GroupMirror
 	groups.current: App\Groups\Infrastructure\CurrentGames
+	groups.merges: App\Groups\Infrastructure\MergeJournal
 	groups.details: App\Groups\Application\GroupDetails
 	groups.changes: App\Groups\Application\GroupChanges
 	groups.adoption: App\Groups\Application\GroupAdoption

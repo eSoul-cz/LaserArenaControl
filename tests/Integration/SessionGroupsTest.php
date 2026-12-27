@@ -10,6 +10,7 @@ use App\Groups\Infrastructure\GroupRepository;
 use App\Models\GameGroup;
 use App\Models\Group\PlayerPayInfoDto;
 use DateTimeImmutable;
+use DateTimeInterface;
 use Dibi\Event;
 use Lsr\Core\App;
 use Lsr\CQRS\CommandBus;
@@ -125,6 +126,83 @@ final class SessionGroupsTest extends TestCase
         self::assertSame([1, 0], [$merged['played'], $merged['owed']]);
         self::assertNotNull($merged['teamId']);
         self::assertSame($late, $after['gamesPlayed'][0]['players'][0]['personId']);
+    }
+
+    #[Test]
+    public function the_last_merge_is_taken_back_once_with_everything_it_moved(): void {
+        $group = SessionGroupWorld::birthday(games: 2);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        [$kuba, $terka] = [$people['Kuba'], $people['Terka']];
+        $late = $this->api('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])[1]['persons'][8]['id'];
+        $red = $this->ok('GET', $path)['teams'][0];
+        $this->ok('PATCH', $path . '/people/' . $kuba, ['stars' => 3, 'preferredVest' => 4, 'code' => '1-AAAAA']);
+        $this->ok('POST', $path . '/people/' . $kuba . '/distinct', ['from' => $terka]);
+        $this->ok('POST', $path . '/queue', ['origin' => 'teams', 'sides' => [['color' => 0, 'teamId' => $red['id']]]]);
+        $this->ok('POST', $path . '/payments', ['cells' => [['personId' => $kuba, 'code' => $this->ok('GET', $path)['gamesPlayed'][0]['code'], 'paid' => true]]]);
+        DB::insert('session_payments', ['member_id' => $kuba, 'game_code' => null, 'paid_at' => new DateTimeImmutable()]);
+        $before = $this->stored($group);
+
+        $merged = $this->ok('POST', $path . '/people/' . $kuba . '/merge', ['into' => $late]);
+        self::assertNotContains($kuba, array_column($merged['persons'], 'id'));
+
+        [$status, $refused] = $this->api('POST', $path . '/merge/undo', ['undo' => 'somebody-elses']);
+        self::assertSame([409, 'nothing-to-undo'], [$status, $refused['values']['reason']]);
+
+        $back = $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+
+        self::assertSame($before, $this->stored($group));
+        self::assertContains($kuba, array_column($back['persons'], 'id'));
+        [$status, $refused] = $this->api('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+        self::assertSame([409, 'nothing-to-undo'], [$status, $refused['values']['reason']]);
+    }
+
+    #[Test]
+    public function only_the_last_merge_of_a_group_can_be_taken_back(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+
+        $first = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $people['Terka']]);
+        $second = $this->ok('POST', $path . '/people/' . $people['Míša'] . '/merge', ['into' => $people['Šimon']]);
+
+        self::assertSame(409, $this->api('POST', $path . '/merge/undo', ['undo' => $first['undo']])[0]);
+        $names = array_keys(array_column($this->ok('POST', $path . '/merge/undo', ['undo' => $second['undo']])['persons'], 'id', 'displayName'));
+        self::assertContains('Míša', $names);
+        self::assertNotContains('Kuba', $names);
+    }
+
+    /**
+     * What is stored about the people, teams, prepared games, payments and results of a group.
+     *
+     * @return array<string,list<array<string,mixed>>>
+     */
+    private function stored(int $group): array {
+        $members = 'SELECT [id] FROM [roster_members] WHERE [session_group_id] = %i';
+        $rows = [];
+        foreach ([
+            'members'    => ['SELECT * FROM [roster_members] WHERE [session_group_id] = %i ORDER BY [id]', $group],
+            'people'     => ['SELECT * FROM [session_people] WHERE [group_id] = %i ORDER BY [member_id]', $group],
+            'distinct'   => ['SELECT * FROM [session_distinct] WHERE [member_id] IN (' . $members . ') ORDER BY [member_id], [other_id]', $group],
+            'payments'   => ['SELECT * FROM [session_payments] WHERE [member_id] IN (' . $members . ') ORDER BY [id]', $group],
+            'teams'      => ['SELECT * FROM [session_teams] WHERE [group_id] = %i ORDER BY [id]', $group],
+            'teamPeople' => [
+                'SELECT [p.*] FROM [session_team_people] [p] JOIN [session_teams] [t] ON [t.id] = [p.team_id] WHERE [t.group_id] = %i ORDER BY [p.team_id], [p.member_id]',
+                $group,
+            ],
+            'queue'      => ['SELECT * FROM [session_queue] WHERE [group_id] = %i ORDER BY [id]', $group],
+            'results'    => ['SELECT [id], [roster_member_id] FROM [game_players] WHERE [roster_member_id] IN (' . $members . ') ORDER BY [id]', $group],
+        ] as $name => $query) {
+            $rows[$name] = array_map(
+                static fn ($row): array => array_map(
+                    static fn ($value) => $value instanceof DateTimeInterface ? $value->format('Y-m-d H:i:s') : $value,
+                    $row->toArray(),
+                ),
+                DB::getConnection()->query(...$query)->fetchAll(),
+            );
+        }
+
+        return $rows;
     }
 
     #[Test]

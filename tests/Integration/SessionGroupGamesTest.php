@@ -183,6 +183,31 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function a_result_that_arrived_after_a_merge_returns_with_the_person_when_it_is_taken_back(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $late = $this->ok('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])['persons'][8]['id'];
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1'], 4 => ['name' => 'Terka', 'team' => '2']], [], 0);
+
+        $file = $this->resultFile($group);
+        $merged = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $late]);
+        $this->import($file);
+        $game = $this->ok('GET', $path)['gamesPlayed'][0];
+        self::assertSame($late, array_column($game['players'], 'personId', 'vest')[2]);
+        // Paid between the merge and taking it back: the money goes with the game
+        $this->ok('POST', $path . '/payments', ['cells' => [['personId' => $late, 'code' => $game['code'], 'paid' => true]]]);
+
+        $back = $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+
+        self::assertSame($people['Kuba'], array_column($back['gamesPlayed'][0]['players'], 'personId', 'vest')[2]);
+        $persons = array_column($back['persons'], null, 'id');
+        self::assertSame([1, 0], [$persons[$people['Kuba']]['played'], $persons[$people['Kuba']]['owed']]);
+        self::assertSame(0, $persons[$late]['played']);
+        self::assertSame(0, (int) DB::select('session_payments', 'COUNT(*)')->where('[member_id] = %i', $late)->fetchSingle(false));
+    }
+
+    #[Test]
     public function a_result_given_to_somebody_else_keeps_that_over_a_send_and_another_import(): void {
         $group = SessionGroupWorld::birthday(games: 0);
         $people = $this->people($group);

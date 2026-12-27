@@ -8,6 +8,7 @@ use App\Groups\Domain\Distinction;
 use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
+use App\Groups\Infrastructure\MergeJournal;
 use DateTimeImmutable;
 
 /**
@@ -23,6 +24,7 @@ final readonly class People
         private GroupRepository $repository,
         private Teams           $teams,
         private GroupDetails    $details,
+        private MergeJournal    $merges,
     ) {
     }
 
@@ -243,9 +245,10 @@ final readonly class People
      * Two entries are one person: their games, payments and team go to the one that stays. It writes the links of stored
      * games: inside {@see GroupChanges::change()} with `games`.
      *
+     * @return string What takes the merge back, see {@see self::unmerge()}
      * @throws GroupError When both played in one game, or both are on the vests of a game that is loaded or running
      */
-    public function merge(int $groupId, int $personId, int $into): void {
+    public function merge(int $groupId, int $personId, int $into): string {
         $members = $this->members($groupId);
         $from = $members[$personId] ?? throw GroupError::notFound();
         $to = $members[$into] ?? throw GroupError::invalid(lang('Někdo z vybraných do skupiny nepatří.', context: 'groups'));
@@ -270,6 +273,7 @@ final readonly class People
             );
         }
 
+        $before = $this->merges->capture($groupId, $personId, $into);
         $this->repository->relinkPlayers($personId, $into);
 
         $payments = $this->repository->payments([$personId, $into]);
@@ -325,6 +329,19 @@ final readonly class People
         // The account moves once the other entry is gone: a code is one person's
         if ($to->code === null && $from->code !== null) {
             $this->repository->updateMember($into, ['code' => $from->code], []);
+        }
+
+        return $this->merges->record($groupId, $personId, $into, $before);
+    }
+
+    /**
+     * Take the last merge of the group back, once.
+     *
+     * @throws GroupError When there is nothing to take back by this
+     */
+    public function unmerge(int $groupId, string $undo): void {
+        if ( ! $this->merges->revert($groupId, $undo)) {
+            throw GroupError::conflict('nothing-to-undo', lang('Toto sloučení už vrátit nejde.', context: 'groups'));
         }
     }
 

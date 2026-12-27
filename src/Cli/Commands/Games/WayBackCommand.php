@@ -124,7 +124,7 @@ class WayBackCommand extends Command
             $total = count($all);
             // Not while the application runs: a file left behind would be taken for the whole list later
             if ($stopped) {
-                $this->write($statements, $file);
+                $this->write($statements, $this->emptyReport($games), $file);
                 $file = realpath($file) ?: $file;
                 $report->ok(
                     static fn (): string => sprintf(
@@ -239,7 +239,7 @@ class WayBackCommand extends Command
      * the ones the new version stored into the old tables of its copy, before the move or with the switch off, and every
      * game since `--since`.
      *
-     * @return list<array{system: string, code: string, start: string, file: string|null, group: bool}> By start
+     * @return list<array{system: string, code: string, start: string, file: string|null, group: bool, played: bool}> By start
      * @throws Exception
      */
     private function newGames(?DateTimeImmutable $since): array {
@@ -247,7 +247,8 @@ class WayBackCommand extends Command
         $since ??= new DateTimeImmutable('9999-01-01');
         $rows = QueryRows::fetch(
             $this->db,
-            "SELECT [g.system], [g.code], [g.start], [g.results_file], [g.group_id] FROM [games] [g]
+            "SELECT [g.system], [g.code], [g.start], [g.results_file], [g.group_id],
+                    EXISTS (SELECT 1 FROM [game_players] [p] WHERE [p.game_id] = [g.id]) AS [played] FROM [games] [g]
              LEFT JOIN %n [r] ON [r.source] = %s AND [r.row_key] = CONCAT([g.id])
              WHERE ([r.row_key] IS NULL OR [g.start] >= %dt) AND [g.system] IN ('evo5', 'evo6')",
             CutoverBaseline::TABLE,
@@ -259,10 +260,12 @@ class WayBackCommand extends Command
                 $rows,
                 ...QueryRows::fetch(
                     $this->db,
-                    'SELECT %s AS [system], [g.code], [g.start], [g.results_file], [g.id_group] AS [group_id] FROM %n [g]
+                    'SELECT %s AS [system], [g.code], [g.start], [g.results_file], [g.id_group] AS [group_id],
+                            EXISTS (SELECT 1 FROM %n [p] WHERE [p.id_game] = [g.id_game]) AS [played] FROM %n [g]
                      LEFT JOIN %n [r] ON [r.source] = %s AND [r.row_key] = CONCAT(%s, [g.id_game])
                      WHERE ([r.row_key] IS NULL OR [g.start] >= %dt) AND [g.code] IS NOT NULL AND [g.start] IS NOT NULL',
                     $system,
+                    $system . '_players',
                     $system . '_games',
                     CutoverBaseline::TABLE,
                     CutoverBaseline::OLD_GAMES,
@@ -280,6 +283,7 @@ class WayBackCommand extends Command
                 'start'  => $row->string('start'),
                 'file'   => $row->stringOrNull('results_file'),
                 'group'  => $row->intOrNull('group_id') !== null,
+                'played' => $row->int('played') === 1,
             ];
         }
         $games = array_values($games);
@@ -357,20 +361,60 @@ class WayBackCommand extends Command
         foreach ($sent as $system => $codes) {
             foreach (array_chunk($codes, self::CODES) as $chunk) {
                 $list = implode("', '", array_map(self::code(...), $chunk));
-                $statements[] = "UPDATE `{$system}_games` SET `sync` = 1 WHERE `sync` = 0 AND `code` IN ('{$list}')";
+                // A game still without its results has no end: it is not marked, and the old version sends none such
+                $statements[] = "UPDATE `{$system}_games` SET `sync` = 1 WHERE `sync` = 0 AND `end` IS NOT NULL AND `code` IN ('{$list}')";
             }
         }
 
         return $statements;
     }
 
-    /** @param list<string> $statements */
-    private function write(array $statements, string $file): void {
+    /**
+     * For the step after the import, which sets `@report`: the games that still have no players, by their result files.
+     * The old import says of a file it cannot read only that it was skipped. Without `@report` they return nothing.
+     *
+     * @param list<array{system: string, code: string, start: string, file: string|null, group: bool, played: bool}> $games
+     *
+     * @return list<string>
+     */
+    private function emptyReport(array $games): array {
+        $lines = [];
+        foreach ($games as $game) {
+            if ( ! $game['played']) {
+                continue;
+            }
+            $lines[$game['system']][] = sprintf(
+                "SELECT '%s' AS `code`, '%s  %s  %s %s.game' AS `line`",
+                self::code($game['code']),
+                $game['start'],
+                $game['code'],
+                $game['system'],
+                str_replace(['\\', "'"], ['\\\\', "''"], $game['file'] ?? '?'),
+            );
+        }
+        $statements = [];
+        foreach ($lines as $system => $games) {
+            foreach (array_chunk($games, self::CODES) as $chunk) {
+                $statements[] = 'SELECT `t`.`line` FROM (' . implode(' UNION ALL ', $chunk) . ") AS `t` JOIN `{$system}_games` `g`"
+                    . " ON `g`.`code` = `t`.`code` WHERE @report = 1 AND NOT EXISTS (SELECT 1 FROM `{$system}_players` `p`"
+                    . ' WHERE `p`.`id_game` = `g`.`id_game`)';
+            }
+        }
+
+        return $statements;
+    }
+
+    /**
+     * @param list<string> $statements
+     * @param list<string> $report     Statements after the transaction
+     */
+    private function write(array $statements, array $report, string $file): void {
         $sql = "-- LaserArenaControl: the games of the new version, for the OLD database.\n"
             . "-- Run it on the old database before the old version starts again; it can run twice.\n"
             . "START TRANSACTION;\n"
             . implode('', array_map(static fn (string $statement): string => $statement . ";\n", $statements))
-            . "COMMIT;\n";
+            . "COMMIT;\n"
+            . implode('', array_map(static fn (string $statement): string => $statement . ";\n", $report));
         if (file_put_contents($file, $sql) === false) {
             throw new RuntimeException('Cannot write ' . $file);
         }
@@ -385,7 +429,7 @@ class WayBackCommand extends Command
     }
 
     /**
-     * @param list<array{system: string, code: string, start: string, file: string|null, group: bool}> $games
+     * @param list<array{system: string, code: string, start: string, file: string|null, group: bool, played: bool}> $games
      *
      * @throws Exception
      */
@@ -537,7 +581,7 @@ class WayBackCommand extends Command
     }
 
     /**
-     * @param list<array{system: string, code: string, start: string, file: string|null, group: bool}> $new
+     * @param list<array{system: string, code: string, start: string, file: string|null, group: bool, played: bool}> $new
      * @param bool $here Whether the way back stays on this database: what is no game stays with it
      *
      * @throws Exception
@@ -658,13 +702,18 @@ class WayBackCommand extends Command
             . ' for i in $(seq 60); do curl -fs -o /dev/null http://localhost:2114/health && break; sleep 1; done;'
             . ' php bin/console games:import lmx6/results | tee temp/way-back-import.log'
             . ' && grep -q "Failed: 0\\." temp/way-back-import.log; status=$?; rm -f temp/config.cache; exit $status\''
-            . ' && echo %s || echo %s';
+            . ' && empty=$(%s) && if [ -z "$empty" ]; then echo %s; else echo "$empty"; echo %s; fi || echo %s';
+        // Loads the file again, which marks the games read by now, and prints the ones still empty
+        $check = static fn (): string => 'docker compose exec -T db sh -c \'exec mysql -N --init-command="SET @report = 1" --user=root --password="$MARIADB_ROOT_PASSWORD" lac\' < '
+            . lang('/cesta/k/nové/verzi/', context: 'cutover') . escapeshellarg($name);
         $report->info(
             static fn (): string => sprintf(
                 lang('5. Jen když se krok 4 povedl. Stará aplikace zůstává zastavená, ať nic neodešle, a výsledky se načtou s vypnutou LaserLigou, ať je nepřepíší údaje ze souborů (EVO5: lmx/results): %s', context: 'cutover'),
                 sprintf(
                     $import,
+                    $check(),
                     escapeshellarg(lang('IMPORT SE POVEDL, pokračujte krokem 6', context: 'cutover')),
+                    escapeshellarg(lang('HRY VÝŠE ZŮSTALY BEZ VÝSLEDKŮ, soubor chybí nebo je poškozený: nahrajte ho z konzole znovu a spusťte řádek ještě jednou, nebo pokračujte krokem 6 (zůstanou prázdné a neodešlou se)', context: 'cutover')),
                     escapeshellarg(lang('IMPORT SELHAL, aplikaci nespouštějte: opravte chybu výše a spusťte řádek znovu', context: 'cutover')),
                 ),
             ),

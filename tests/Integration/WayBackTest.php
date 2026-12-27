@@ -248,6 +248,8 @@ final class WayBackTest extends TestCase
             copy(self::FIXTURES . self::PLAYED, $this->dir . '/' . pathinfo((string) $file, PATHINFO_FILENAME) . '.game');
             $this->insert('systems', ['id_system' => 901, 'name' => 'Console', 'type' => 'evo5', 'results_dir' => $this->dir, 'active' => 1]);
             $codes = $this->codes();
+            // LaserLiga also got games of the move from the new version
+            DB::query('UPDATE [games] SET [synced_at] = %dt', new DateTimeImmutable('2026-12-20 18:00:00'));
 
             // Off again, on this database
             $this->restart(false);
@@ -263,8 +265,15 @@ final class WayBackTest extends TestCase
 
             // And on again
             $this->restart(true);
-            $again = $this->cutover();
+            // In Czech, the language the texts are written in
+            $again = $this->cutover(['--lang' => 'cs']);
             self::assertSame(0, $again->getStatusCode(), $again->getDisplay());
+            // The marks the way back wrote are not a change of the old database, and the time a game was sent stays
+            self::assertStringNotContainsString('lišilo od staré databáze', $again->getDisplay());
+            self::assertSame(
+                ['2026-12-20 18:00:00'],
+                array_values(array_unique(array_map(strval(...), DB::query('SELECT CAST([synced_at] AS CHAR) FROM [games] WHERE [synced_at] IS NOT NULL')->fetchPairs()))),
+            );
             self::assertTrue(new CutoverState(DB::getConnection())->verified());
             $codes[] = (string) $old->code;
             sort($codes);
@@ -304,7 +313,21 @@ final class WayBackTest extends TestCase
         $this->runWayBackSql();
 
         self::assertEquals(1, DB::query('SELECT [sync] FROM [evo6_games] WHERE [code] = %s', $moved)->fetchSingle(false));
+        // The new game has no results yet: not marked, and named by its file when the report is asked for
+        self::assertEquals(0, DB::query('SELECT [sync] FROM [evo5_games] WHERE [code] = %s', $played->code)->fetchSingle(false));
+        $empty = $this->reportedGames();
+        self::assertCount(1, $empty);
+        self::assertStringContainsString((string) $played->code, $empty[0]);
+        self::assertStringContainsString(pathinfo((string) $played->resultsFile, PATHINFO_FILENAME) . '.game', $empty[0]);
+
+        // As the old import leaves a game it has read
+        $id = (int) DB::query('SELECT [id_game] FROM [evo5_games] WHERE [code] = %s', $played->code)->fetchSingle(false);
+        DB::query('UPDATE [evo5_games] SET [end] = %dt WHERE [id_game] = %i', new DateTimeImmutable(), $id);
+        DB::insert('evo5_players', ['id_game' => $id, 'name' => 'Read from the file']);
+        $this->runWayBackSql();
+
         self::assertEquals(1, DB::query('SELECT [sync] FROM [evo5_games] WHERE [code] = %s', $played->code)->fetchSingle(false));
+        self::assertSame([], $this->reportedGames());
         self::assertEquals(0, DB::query('SELECT [sync] FROM [evo5_games] WHERE [code] = %s', $this->movedCode('evo5'))->fetchSingle(false));
     }
 
@@ -368,7 +391,10 @@ final class WayBackTest extends TestCase
         $import = self::printedCommand($output, 'docker compose stop php;');
         $start = self::printedCommand($output, 'docker compose exec -T db sh -c \'exec mysql', '&& docker compose start');
         self::assertStringContainsString("'" . basename($this->wayBackFile()) . "'", $start);
-        $start = (string) preg_replace("#< [^' ]*/(?=')#", '< ' . escapeshellarg(dirname($this->wayBackFile()) . '/'), $start);
+        // The operator puts the folder in place of the example
+        $here = fn (string $command): string => (string) preg_replace("#< [^' ]*/(?=')#", '< ' . escapeshellarg(dirname($this->wayBackFile()) . '/'), $command);
+        $import = $here($import);
+        $start = $here($start);
 
         mkdir($this->dir . '/temp');
         file_put_contents($this->dir . '/docker', <<<'SH'
@@ -376,7 +402,14 @@ final class WayBackTest extends TestCase
             echo "$2" >> calls
             case "$2" in
               run) exec bash -c "${@: -1}" ;;
-              exec) cat > /dev/null; exit "${FAKE_LOAD:-0}" ;;
+              exec)
+                cat > /dev/null
+                if [[ "$*" == *"SET @report = 1"* ]]; then
+                  echo check >> calls
+                  [ -n "$FAKE_EMPTY" ] && echo "$FAKE_EMPTY"
+                  exit "${FAKE_CHECK:-0}"
+                fi
+                exit "${FAKE_LOAD:-0}" ;;
             esac
             SH);
         // The old import exits with 0 also where files failed
@@ -387,32 +420,41 @@ final class WayBackTest extends TestCase
             SH);
         // RoadRunner beside the import: its queue
         file_put_contents($this->dir . '/rr', "#!/bin/bash\necho rr >> calls\n");
-        file_put_contents($this->dir . '/curl', "#!/bin/bash\n");
+        // Ready once RoadRunner has started, which the command does beside it
+        file_put_contents($this->dir . '/curl', "#!/bin/bash\nfor i in \$(seq 200); do grep -qx rr calls && exit 0; sleep 0.05; done; exit 1\n");
         foreach (['docker', 'php', 'rr', 'curl'] as $stub) {
             chmod($this->dir . '/' . $stub, 0o755);
         }
 
         $clean = 'Imported: 2. Skipped: 0. Failed: 0. Stale: 0.';
-        [$done, $failed] = self::printedEchoes($import);
+        [$done, $empty, $failed] = self::printedEchoes($import, 3);
+        $checked = "stop\nrun\nrr\nexec\ncheck\n";
+        $stopped = "stop\nrun\nrr\n";
+        $skipped = '2026-12-02 11:00:00  gabc  evo6 0002.game';
         foreach (
             [
-                'no failed file'           => [['FAKE_SUMMARY' => $clean], $done],
-                'a failed file'            => [['FAKE_SUMMARY' => 'Imported: 1. Skipped: 0. Failed: 1. Stale: 0.'], $failed],
-                'the import dies silently' => [['FAKE_EXIT' => '255'], $failed],
-                'it says nothing'          => [[], $failed],
-                'it fails after its words' => [['FAKE_SUMMARY' => $clean, 'FAKE_EXIT' => '1'], $failed],
-            ] as $case => [$environment, $expected]
+                'no failed file'              => [['FAKE_SUMMARY' => $clean], $done, $checked],
+                'a game without its results'  => [['FAKE_SUMMARY' => $clean, 'FAKE_EMPTY' => $skipped], $empty, $checked],
+                'the check cannot be made'    => [['FAKE_SUMMARY' => $clean, 'FAKE_CHECK' => '1'], $failed, $checked],
+                'a failed file'               => [['FAKE_SUMMARY' => 'Imported: 1. Skipped: 0. Failed: 1. Stale: 0.'], $failed, $stopped],
+                'the import dies silently'    => [['FAKE_EXIT' => '255'], $failed, $stopped],
+                'it says nothing'             => [[], $failed, $stopped],
+                'it fails after its words'    => [['FAKE_SUMMARY' => $clean, 'FAKE_EXIT' => '1'], $failed, $stopped],
+            ] as $case => [$environment, $expected, $calls]
         ) {
             @unlink($this->dir . '/calls');
-            self::assertSame($expected, $this->shell($import, $environment), $case);
+            $lines = $this->shell($import, $environment);
+            self::assertSame($expected, end($lines), $case);
             // The old application is stopped first; RoadRunner runs in the container of the import
-            self::assertSame("stop\nrun\nrr\n", file_get_contents($this->dir . '/calls'), $case);
+            self::assertSame($calls, file_get_contents($this->dir . '/calls'), $case);
+            self::assertSame(isset($environment['FAKE_EMPTY']), in_array($skipped, $lines, true), $case);
         }
 
-        [$done, $failed] = self::printedEchoes($start);
+        [$done, $failed] = self::printedEchoes($start, 2);
         foreach (['the marks are loaded' => ['0', $done, "exec\nstart\n"], 'the load fails' => ['1', $failed, "exec\n"]] as $case => [$exit, $expected, $calls]) {
             @unlink($this->dir . '/calls');
-            self::assertSame($expected, $this->shell($start, ['FAKE_LOAD' => $exit]), $case);
+            $lines = $this->shell($start, ['FAKE_LOAD' => $exit]);
+            self::assertSame($expected, end($lines), $case);
             self::assertSame($calls, file_get_contents($this->dir . '/calls'), $case);
         }
         array_map(unlink(...), glob($this->dir . '/temp/*') ?: []);
@@ -429,19 +471,40 @@ final class WayBackTest extends TestCase
         self::fail('No printed command ' . $from . ' in: ' . $output);
     }
 
-    /** @return array{string, string} What the command says when it succeeded and when it failed */
-    private static function printedEchoes(string $command): array {
-        self::assertSame(2, preg_match_all("/echo '([^']*)'/", $command, $echoes), $command);
+    /** @return list<string> What the command can say at its end, in the order of the command */
+    private static function printedEchoes(string $command, int $count): array {
+        self::assertSame($count, preg_match_all("/echo '([^']*)'/", $command, $echoes), $command);
 
-        return [$echoes[1][0], $echoes[1][1]];
+        return $echoes[1];
+    }
+
+    /**
+     * The statements of the way back run with the report asked for, as step 5 does.
+     *
+     * @return list<string> The games it names
+     */
+    private function reportedGames(): array {
+        $native = DB::getConnection()->connection;
+        $native->nativeQuery('SET @report = 1');
+        $named = [];
+        foreach (explode(";\n", (string) file_get_contents($this->wayBackFile())) as $statement) {
+            if (preg_match('/^SELECT /m', $statement, $match, PREG_OFFSET_CAPTURE) === 1) {
+                foreach ($native->query(substr($statement, $match[0][1]))->fetchAll() as $row) {
+                    $named[] = (string) current($row->toArray());
+                }
+            }
+        }
+        $native->nativeQuery('SET @report = NULL');
+
+        return $named;
     }
 
     /**
      * @param array<string, string> $environment
      *
-     * @return string The last line the command printed
+     * @return list<string> The lines the command printed
      */
-    private function shell(string $command, array $environment): string {
+    private function shell(string $command, array $environment): array {
         $process = proc_open(
             ['bash', '-c', $command],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
@@ -454,7 +517,7 @@ final class WayBackTest extends TestCase
         stream_get_contents($pipes[2]);
         proc_close($process);
 
-        return (string) end($lines);
+        return $lines;
     }
 
     #[Test]

@@ -246,10 +246,12 @@ After it was on, the old database lacks the games stored since, and the old vers
    off, and its cron sends every unmarked game each 5 minutes. The import runs in a container of its own, which starts no
    cron; it needs RoadRunner beside it (for its queue), or every file counts as failed. The old version reads its
    configuration from `temp/config.cache`, so the cache has to go, or `-e FEATURE_LIGA=false` does nothing. The old
-   import exits with success also where files failed, so the line reads its summary too:
+   import exits with success also where files failed, and of a file it cannot read (a half-written one) it says only that
+   it skipped it. So the line reads the summary, and then loads the SQL file once more with `SET @report = 1`: that
+   marks the games read by now as sent and prints the ones still without results, with their result files:
 
    ```bash
-   docker compose stop php; docker compose run --rm -e FEATURE_LIGA=false --entrypoint sh php -c 'set -o pipefail; rm -f temp/config.cache; rr serve -c .rr.yaml > temp/way-back-rr.log 2>&1 & for i in $(seq 60); do curl -fs -o /dev/null http://localhost:2114/health && break; sleep 1; done; php bin/console games:import lmx6/results | tee temp/way-back-import.log && grep -q "Failed: 0\." temp/way-back-import.log; status=$?; rm -f temp/config.cache; exit $status' && echo 'IMPORT OK, go on with step 6' || echo 'IMPORT FAILED, do not start the application: fix the error above and run the line again'
+   docker compose stop php; docker compose run --rm -e FEATURE_LIGA=false --entrypoint sh php -c 'set -o pipefail; rm -f temp/config.cache; rr serve -c .rr.yaml > temp/way-back-rr.log 2>&1 & for i in $(seq 60); do curl -fs -o /dev/null http://localhost:2114/health && break; sleep 1; done; php bin/console games:import lmx6/results | tee temp/way-back-import.log && grep -q "Failed: 0\." temp/way-back-import.log; status=$?; rm -f temp/config.cache; exit $status' && empty=$(docker compose exec -T db sh -c 'exec mysql -N --init-command="SET @report = 1" --user=root --password="$MARIADB_ROOT_PASSWORD" lac' </path/to/new/way-back-<time>.sql) && if [ -z "$empty" ]; then echo 'IMPORT OK, go on with step 6'; else echo "$empty"; echo 'THE GAMES ABOVE HAVE NO RESULTS, their file is missing or damaged: copy it from the console again and run the line once more, or go on with step 6 (they stay empty and are not sent)'; fi || echo 'IMPORT FAILED, do not start the application: fix the error above and run the line again'
    ```
 
    EVO5 reads `lmx/results`. Where the same file fails a second time, note it down (its game stays empty in the old

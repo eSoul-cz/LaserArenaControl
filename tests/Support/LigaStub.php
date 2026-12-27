@@ -50,6 +50,10 @@ final class LigaStub
                 echo json_encode((object) ($state['users'][$match[1]] ?? []));
                 return true;
             }
+            if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($state['players']) && preg_match('~players(\?|$)~', $path) === 1) {
+                echo json_encode($state['players']);
+                return true;
+            }
             // LaserLiga knows no player here, such as one a result file names by code
             if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 http_response_code(404);
@@ -99,6 +103,15 @@ final class LigaStub
      */
     public function users(array $users): void {
         $this->state('users', $users);
+    }
+
+    /**
+     * The players the list of players answers with; without this call LaserLiga knows none.
+     *
+     * @param list<array<string,mixed>> $players
+     */
+    public function players(array $players): void {
+        $this->state('players', $players);
     }
 
     /** The status of every other answer. */

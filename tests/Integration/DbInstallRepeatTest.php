@@ -136,6 +136,28 @@ final class DbInstallRepeatTest extends TestCase
         }
     }
 
+    /** LaserLiga takes 50 characters in a nickname; an installation that held 20 gets the wider column once. */
+    #[Test]
+    public function the_nickname_of_an_older_installation_is_widened_and_keeps_its_players(): void {
+        DB::delete('players', ['[code] = %s', '1-WIDE1']);
+        DB::query('ALTER TABLE [players] CHANGE [nickname] [nickname] varchar(20) NOT NULL');
+        $versions = (array) Info::get('db_version', []);
+        $versions['players'] = '0.1';
+        Info::set('db_version', $versions);
+        DB::insert('players', ['code' => '1-WIDE1', 'nickname' => 'Twenty characters ok', 'email' => 'wide@example.test']);
+
+        try {
+            self::assertTrue(DbInstall::install());
+            self::assertTrue(DbInstall::install());
+
+            $column = DB::query('SHOW COLUMNS FROM [players] LIKE %s', 'nickname')->fetch(false);
+            self::assertSame(['varchar(50)', 'NO'], [$column?->Type, $column?->Null]);
+            self::assertSame('Twenty characters ok', DB::select('players', '[nickname]')->where('[code] = %s', '1-WIDE1')->fetchSingle(false));
+        } finally {
+            DB::delete('players', ['[code] = %s', '1-WIDE1']);
+        }
+    }
+
     /** Games migrated before the unified tables had keys to the entrants can point to ones deleted since. */
     #[Test]
     public function an_install_takes_the_links_to_gone_entrants_off_the_games_before_it_adds_their_keys(): void {

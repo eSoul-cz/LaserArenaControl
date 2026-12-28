@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace App\Groups\Http;
 
 use App\Groups\Application\GroupChanges;
+use App\Groups\Application\GroupError;
 use App\Groups\Application\Teams;
 use App\Groups\Domain\DivideWho;
+use App\Groups\Infrastructure\DivisionJournal;
 use Lsr\Core\Requests\Request;
 use Psr\Http\Message\ResponseInterface;
 
 class TeamsController extends GroupController
 {
     public function __construct(
-        private readonly GroupChanges $changes,
-        private readonly Teams        $teams,
+        private readonly GroupChanges    $changes,
+        private readonly Teams           $teams,
+        private readonly DivisionJournal $divisions,
     ) {
     }
 
@@ -69,15 +72,25 @@ class TeamsController extends GroupController
                 return ['plan' => $this->teams->describe($groupId, $this->teams->plan($groupId, $who, $size, $fill, $create, $fair))];
             }
 
-            $described = null;
+            $described = $undo = null;
             $group = $this->changes->change(
                 $groupId,
-                function () use ($groupId, $who, $size, $fill, $create, $fair, &$described): void {
+                function () use ($groupId, $who, $size, $fill, $create, $fair, &$described, &$undo): void {
+                    $before = $this->divisions->capture($groupId);
                     $described = $this->teams->divide($groupId, $this->teams->plan($groupId, $who, $size, $fill, $create, $fair));
+                    $undo = $this->divisions->record($groupId, $before);
                 },
             );
 
-            return ['plan' => $described, 'group' => $group];
+            return ['plan' => $described, 'group' => $group, 'undo' => $undo];
+        });
+    }
+
+    public function undoDivide(int $groupId, Request $request): ResponseInterface {
+        return $this->answer(function () use ($groupId, $request) {
+            $undo = $this->input($request)->text('undo', 40) ?? throw GroupError::notFound();
+
+            return $this->changes->change($groupId, fn () => $this->teams->undoDivision($groupId, $undo));
         });
     }
 }

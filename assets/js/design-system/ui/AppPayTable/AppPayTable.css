@@ -1,0 +1,139 @@
+/* AppPayTable: the names stay while the games scroll sideways. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-pay-table {
+        --team-color: transparent;
+
+        overflow-x: auto;
+        min-inline-size: 0;
+    }
+
+    /* A width of its own: the columns keep theirs however many games there are */
+    .app-pay-table__table {
+        --col-name: 10rem;
+        --col-owed: 8rem;
+        --col-all: 9rem;
+        --col-game: 5.5rem;
+
+        table-layout: fixed;
+        inline-size: calc(var(--col-name) + var(--col-owed) + var(--col-all) + var(--pay-games, 0) * var(--col-game));
+        border-collapse: collapse;
+    }
+
+    .app-pay-table__col-name {
+        inline-size: var(--col-name);
+    }
+
+    .app-pay-table__col-owed {
+        inline-size: var(--col-owed);
+    }
+
+    .app-pay-table__col-all {
+        inline-size: var(--col-all);
+    }
+
+    .app-pay-table__col-game {
+        inline-size: var(--col-game);
+    }
+
+    /* A row is as high paid as unpaid */
+    .app-pay-table__table tr[data-person] {
+        block-size: 4rem;
+    }
+
+    .app-pay-table__table thead tr {
+        block-size: 4.5rem;
+    }
+
+    .app-pay-table__table tr[data-gone] th {
+        color: var(--text-muted);
+        text-decoration: line-through;
+    }
+
+    .app-pay-table__table :is(th, td) {
+        padding: var(--space-3xs) var(--space-2xs);
+        border-block-end: thin solid var(--border);
+        text-align: start;
+        vertical-align: middle;
+    }
+
+    .app-pay-table__table th.app-pay-table__name {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 1;
+        background: var(--surface);
+        overflow-wrap: anywhere;
+    }
+
+    .app-pay-table__table .app-pay-table__cell {
+        text-align: center;
+    }
+
+    .app-pay-table__table th.app-pay-table__section {
+        padding-block-start: var(--space-s);
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-pay-table__swatch {
+        display: inline-block;
+        inline-size: 0.5rem;
+        block-size: 1rem;
+        margin-inline-end: var(--space-2xs);
+        border-radius: var(--radius-small);
+        background: var(--team-color);
+        vertical-align: text-bottom;
+    }
+
+    .app-pay-table__table .app-button {
+        white-space: nowrap;
+    }
+
+    .app-pay-table__box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-inline-size: var(--control-min-block-size);
+        min-block-size: var(--control-min-block-size);
+        cursor: pointer;
+    }
+
+    .app-pay-table__box input {
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+        accent-color: var(--success);
+        cursor: pointer;
+    }
+
+    .app-pay-table__table tr[data-highlight] :is(th, td) {
+        background: var(--surface-raised);
+        font-weight: 700;
+    }
+
+    /* Everything they played is paid: crossed out */
+    .app-pay-table__table tr[data-done] th.app-pay-table__name {
+        text-decoration: line-through;
+    }
+
+    .app-pay-table__note {
+        display: block;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-pay-table__owes {
+        color: var(--danger-text);
+        font-weight: 700;
+    }
+
+    .app-pay-table__paid {
+        color: var(--success-text);
+    }
+
+    @media (forced-colors: active) {
+        .app-pay-table__swatch {
+            forced-color-adjust: none;
+        }
+    }
+}

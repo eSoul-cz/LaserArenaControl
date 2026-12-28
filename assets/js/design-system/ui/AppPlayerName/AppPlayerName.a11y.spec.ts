@@ -96,3 +96,33 @@ test('AppPlayerName › Enter takes the first suggestion and never acts on the p
     await input.press('Enter');
     await expect(input).toHaveValue(first);
 });
+
+test('AppPlayerName › the group’s people come first; Enter keeps what was typed, the arrows take a person', async ({ page }) => {
+    await openStory(page, 'lac-hra-appplayername--skupina');
+    const input = field(page);
+    await input.pressSequentially('Al');
+    // From the first letters on, before any registered player is asked for.
+    await expect(page.getByRole('option')).toHaveText([
+        /^Alena\s+ve skupině$/,
+        /^Alík\s+ve skupině, právě hraje$/,
+        /^Alžběta Nováková\s+na vestě 3$/,
+    ]);
+    await input.pressSequentially('p');
+    await expect(page.getByRole('option')).toHaveText(['9-TST01: Alpha Test', '9-TST02: Alpine', '9-TST03: Alpaka Dlouhá']);
+    await input.press('Backspace');
+    await expect(page.getByRole('option')).toHaveCount(3);
+    await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+    await expectNoAxeViolations(page, 'the group’s people');
+    await input.press('Enter');
+    await expect(input).toHaveValue('Al');
+    await expect(said(page)).toHaveText('zůstává: Al');
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+
+    await input.fill('A');
+    await input.press('ArrowDown');
+    await input.press('ArrowDown');
+    await input.press('Enter');
+    await expect(input).toHaveValue('Alík');
+    await expect(said(page)).toHaveText('ze skupiny: Alík');
+    await expect(input).toHaveAttribute('maxlength', '20');
+});

@@ -342,6 +342,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Groups\\Http\\JoinController": {
+            "type": "App\\Groups\\Http\\JoinController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Groups\\Http\\PaymentsController": {
             "type": "App\\Groups\\Http\\PaymentsController",
             "tags": {
@@ -356,6 +363,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Groups\\Http\\PrintController": {
+            "type": "App\\Groups\\Http\\PrintController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Groups\\Http\\QueueController": {
             "type": "App\\Groups\\Http\\QueueController",
             "tags": {
@@ -365,6 +379,34 @@
         },
         "#App\\Groups\\Http\\ResultsController": {
             "type": "App\\Groups\\Http\\ResultsController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletDeviceController": {
+            "type": "App\\Groups\\Http\\TabletDeviceController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletGroupController": {
+            "type": "App\\Groups\\Http\\TabletGroupController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletPageController": {
+            "type": "App\\Groups\\Http\\TabletPageController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletsController": {
+            "type": "App\\Groups\\Http\\TabletsController",
             "tags": {
                 "controllers": true,
                 "nette.inject": true
@@ -1073,6 +1115,10 @@
             "type": "App\\Cron\\GamesSyncJob",
             "tags": []
         },
+        "cron.groupPhone": {
+            "type": "App\\Cron\\GroupPhoneJob",
+            "tags": []
+        },
         "cron.ligaOutbox": {
             "type": "App\\Cron\\LigaOutboxJob",
             "tags": []
@@ -1473,6 +1519,10 @@
             "type": "App\\Groups\\Application\\GroupAdoption",
             "tags": []
         },
+        "groups.announcement": {
+            "type": "App\\Groups\\Application\\GroupAnnouncement",
+            "tags": []
+        },
         "groups.changes": {
             "type": "App\\Groups\\Application\\GroupChanges",
             "tags": []
@@ -1489,6 +1539,10 @@
             "type": "App\\Groups\\Application\\GroupDetails",
             "tags": []
         },
+        "groups.divisions": {
+            "type": "App\\Groups\\Infrastructure\\DivisionJournal",
+            "tags": []
+        },
         "groups.gameLinks": {
             "type": "App\\Groups\\Application\\GameLinks",
             "tags": []
@@ -1497,8 +1551,24 @@
             "type": "App\\Groups\\Application\\Groups",
             "tags": []
         },
+        "groups.hiding": {
+            "type": "App\\Groups\\Application\\GroupHiding",
+            "tags": []
+        },
+        "groups.joinRepository": {
+            "type": "App\\Groups\\Infrastructure\\JoinRepository",
+            "tags": []
+        },
+        "groups.merges": {
+            "type": "App\\Groups\\Infrastructure\\MergeJournal",
+            "tags": []
+        },
         "groups.mirror": {
             "type": "App\\Groups\\Infrastructure\\GroupMirror",
+            "tags": []
+        },
+        "groups.operatorWins": {
+            "type": "App\\Groups\\Application\\OperatorWins",
             "tags": []
         },
         "groups.paying": {
@@ -1507,6 +1577,18 @@
         },
         "groups.people": {
             "type": "App\\Groups\\Application\\People",
+            "tags": []
+        },
+        "groups.phoneEntries": {
+            "type": "App\\Groups\\Application\\PhoneEntries",
+            "tags": []
+        },
+        "groups.phoneJoin": {
+            "type": "App\\Groups\\Application\\PhoneJoin",
+            "tags": []
+        },
+        "groups.phoneSetup": {
+            "type": "App\\Groups\\Application\\PhoneSetup",
             "tags": []
         },
         "groups.queue": {
@@ -1523,6 +1605,18 @@
         },
         "groups.switch": {
             "type": "App\\Groups\\Application\\SessionGroupsSwitch",
+            "tags": []
+        },
+        "groups.tabletAccounts": {
+            "type": "App\\Groups\\Application\\TabletAccounts",
+            "tags": []
+        },
+        "groups.tabletRepository": {
+            "type": "App\\Groups\\Infrastructure\\TabletRepository",
+            "tags": []
+        },
+        "groups.tablets": {
+            "type": "App\\Groups\\Application\\Tablets",
             "tags": []
         },
         "groups.takeover": {
@@ -2167,6 +2261,10 @@
                 "lsr": true,
                 "scheduler": true
             }
+        },
+        "scheduler.job.2996f9d8db00d25c8af17eb20bed611a": {
+            "type": "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider",
+            "tags": []
         },
         "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94": {
             "type": "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider",
@@ -3115,6 +3213,7 @@
                 "cron.clearGroups",
                 "cron.gamesPrecache",
                 "cron.gamesSync",
+                "cron.groupPhone",
                 "cron.ligaOutbox",
                 "cron.ligaPlayerSync",
                 "cron.liveEventsCleanup",
@@ -3131,6 +3230,11 @@
         "App\\Cron\\GamesSyncJob": [
             [
                 "cron.gamesSync"
+            ]
+        ],
+        "App\\Cron\\GroupPhoneJob": [
+            [
+                "cron.groupPhone"
             ]
         ],
         "App\\Cron\\LigaOutboxJob": [
@@ -3668,6 +3772,11 @@
                 "groups.adoption"
             ]
         ],
+        "App\\Groups\\Application\\GroupAnnouncement": [
+            [
+                "groups.announcement"
+            ]
+        ],
         "App\\Groups\\Application\\GroupChanges": [
             [
                 "groups.changes"
@@ -3676,6 +3785,11 @@
         "App\\Groups\\Application\\GroupDetails": [
             [
                 "groups.details"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupHiding": [
+            [
+                "groups.hiding"
             ]
         ],
         "App\\Groups\\Application\\GroupTakeover": [
@@ -3688,6 +3802,11 @@
                 "groups.groups"
             ]
         ],
+        "App\\Groups\\Application\\OperatorWins": [
+            [
+                "groups.operatorWins"
+            ]
+        ],
         "App\\Groups\\Application\\Paying": [
             [
                 "groups.paying"
@@ -3696,6 +3815,21 @@
         "App\\Groups\\Application\\People": [
             [
                 "groups.people"
+            ]
+        ],
+        "App\\Groups\\Application\\PhoneEntries": [
+            [
+                "groups.phoneEntries"
+            ]
+        ],
+        "App\\Groups\\Application\\PhoneJoin": [
+            [
+                "groups.phoneJoin"
+            ]
+        ],
+        "App\\Groups\\Application\\PhoneSetup": [
+            [
+                "groups.phoneSetup"
             ]
         ],
         "App\\Groups\\Application\\Queue": [
@@ -3713,6 +3847,16 @@
                 "groups.switch"
             ]
         ],
+        "App\\Groups\\Application\\TabletAccounts": [
+            [
+                "groups.tabletAccounts"
+            ]
+        ],
+        "App\\Groups\\Application\\Tablets": [
+            [
+                "groups.tablets"
+            ]
+        ],
         "App\\Groups\\Application\\Teams": [
             [
                 "groups.teams"
@@ -3721,16 +3865,26 @@
         "App\\Groups\\Http\\GroupController": [
             [
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\JoinController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
+                "#App\\Groups\\Http\\TabletDeviceController",
+                "#App\\Groups\\Http\\TabletGroupController",
+                "#App\\Groups\\Http\\TabletsController",
                 "#App\\Groups\\Http\\TeamsController"
             ]
         ],
         "App\\Groups\\Http\\GroupsController": [
             [
                 "#App\\Groups\\Http\\GroupsController"
+            ]
+        ],
+        "App\\Groups\\Http\\JoinController": [
+            [
+                "#App\\Groups\\Http\\JoinController"
             ]
         ],
         "App\\Groups\\Http\\PaymentsController": [
@@ -3743,6 +3897,11 @@
                 "#App\\Groups\\Http\\PeopleController"
             ]
         ],
+        "App\\Groups\\Http\\PrintController": [
+            [
+                "#App\\Groups\\Http\\PrintController"
+            ]
+        ],
         "App\\Groups\\Http\\QueueController": [
             [
                 "#App\\Groups\\Http\\QueueController"
@@ -3751,6 +3910,26 @@
         "App\\Groups\\Http\\ResultsController": [
             [
                 "#App\\Groups\\Http\\ResultsController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletDeviceController": [
+            [
+                "#App\\Groups\\Http\\TabletDeviceController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletGroupController": [
+            [
+                "#App\\Groups\\Http\\TabletGroupController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletPageController": [
+            [
+                "#App\\Groups\\Http\\TabletPageController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletsController": [
+            [
+                "#App\\Groups\\Http\\TabletsController"
             ]
         ],
         "App\\Groups\\Http\\TeamsController": [
@@ -3763,6 +3942,11 @@
                 "groups.current"
             ]
         ],
+        "App\\Groups\\Infrastructure\\DivisionJournal": [
+            [
+                "groups.divisions"
+            ]
+        ],
         "App\\Groups\\Infrastructure\\GroupMirror": [
             [
                 "groups.mirror"
@@ -3771,6 +3955,21 @@
         "App\\Groups\\Infrastructure\\GroupRepository": [
             [
                 "groups.repository"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\JoinRepository": [
+            [
+                "groups.joinRepository"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\MergeJournal": [
+            [
+                "groups.merges"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\TabletRepository": [
+            [
+                "groups.tabletRepository"
             ]
         ],
         "App\\Http\\Controllers\\Api\\AgentEndpoint": [
@@ -4030,6 +4229,7 @@
         ],
         "App\\Http\\Inertia\\VuePageController": [
             [
+                "#App\\Groups\\Http\\TabletPageController",
                 "#App\\Http\\Controllers\\NewGame",
                 "#App\\Http\\Controllers\\Settings\\Packs"
             ]
@@ -4537,10 +4737,16 @@
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\JoinController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
+                "#App\\Groups\\Http\\TabletDeviceController",
+                "#App\\Groups\\Http\\TabletGroupController",
+                "#App\\Groups\\Http\\TabletPageController",
+                "#App\\Groups\\Http\\TabletsController",
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
@@ -4735,10 +4941,16 @@
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\JoinController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
+                "#App\\Groups\\Http\\TabletDeviceController",
+                "#App\\Groups\\Http\\TabletGroupController",
+                "#App\\Groups\\Http\\TabletPageController",
+                "#App\\Groups\\Http\\TabletsController",
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
@@ -5159,6 +5371,7 @@
         },
         "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider": {
             "2": [
+                "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
                 "scheduler.job.8b34c9ed2216c2fe99849b8abdf89e6d",
@@ -5175,6 +5388,7 @@
                 "cron.clearGroups",
                 "cron.gamesPrecache",
                 "cron.gamesSync",
+                "cron.groupPhone",
                 "cron.ligaOutbox",
                 "cron.ligaPlayerSync",
                 "cron.liveEventsCleanup",
@@ -5447,6 +5661,7 @@
         ],
         "Stringable": {
             "2": [
+                "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
                 "scheduler.job.8b34c9ed2216c2fe99849b8abdf89e6d",
@@ -5838,6 +6053,7 @@
         },
         "Symfony\\Component\\Scheduler\\Trigger\\MessageProviderInterface": {
             "2": [
+                "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
                 "scheduler.job.8b34c9ed2216c2fe99849b8abdf89e6d",

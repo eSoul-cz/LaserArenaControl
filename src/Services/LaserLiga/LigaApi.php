@@ -44,6 +44,7 @@ class LigaApi
     public static LigaApi $instance;
 
     public Client $client;
+    private ?Client $unlogged = null;
     private Logger $logger;
 
     private bool $reloadFailed = false;
@@ -65,6 +66,7 @@ class LigaApi
 
     private function makeClient(): void {
         $this->client = $this->guzzleFactory->makeClient($this->url, $this->apiKey);
+        $this->unlogged = null;
     }
 
     /**
@@ -85,6 +87,7 @@ class LigaApi
                 $this->url = $url;
                 $this->apiKey = $key;
                 $this->client = $client;
+                $this->unlogged = null;
             }
             $this->reloadFailed = false;
         } catch (Throwable $e) {
@@ -510,6 +513,11 @@ class LigaApi
      *
      * @return Client
      */
+    /** For calls whose requests and answers must not be written to the log: names, account codes, join addresses */
+    public function unloggedClient(): Client {
+        return $this->unlogged ??= $this->guzzleFactory->makeClient($this->url, $this->apiKey, false);
+    }
+
     public function getClient(bool $remake = false): Client {
         if ($remake) {
             $this->makeClient();

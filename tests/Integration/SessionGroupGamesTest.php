@@ -9,7 +9,10 @@ use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\Game\Application\Query\GameReader;
+use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
+use App\GameModels\Game\Lasermaxx\Evo5\Game as ConsoleGame;
+use App\GameModels\Game\Lasermaxx\Evo5\Player as ConsolePlayer;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Http\Controllers\GameControl;
 use App\Models\GameGroup;
@@ -30,6 +33,7 @@ use Lsr\Orm\ModelRepository;
 use mysqli;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -169,6 +173,111 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function guests_do_not_change_which_team_a_side_is(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        [$red, $green] = $this->ok('GET', '/groups/' . $group)['teams'];
+        $names = array_flip($people);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $guests = $this->people($other);
+
+        // One of the red team with two guests, two of the green one with no guest
+        $this->load(
+            $group,
+            [
+                2 => ['name' => $names[$red['people'][0]], 'person' => $red['people'][0], 'team' => '1'],
+                3 => ['name' => 'Robin', 'person' => $guests['Robin'], 'team' => '1'],
+                5 => ['name' => 'Natka', 'person' => $guests['Natka'], 'team' => '1'],
+                4 => ['name' => $names[$green['people'][0]], 'person' => $green['people'][0], 'team' => '2'],
+                6 => ['name' => $names[$green['people'][1]], 'person' => $green['people'][1], 'team' => '2'],
+            ],
+            [1 => ['name' => 'Green team', 'team' => $red['id']], 2 => ['name' => 'Blue team', 'team' => $green['id']]],
+        );
+        $this->import($this->resultFile($group));
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        self::assertEquals([1 => $red['id'], 2 => $green['id']], array_column($detail['gamesPlayed'][0]['sides'], 'teamId', 'color'));
+        self::assertSame($red['people'], array_column($detail['teams'], 'people', 'id')[$red['id']]);
+        self::assertSame([1, 1], array_values(array_intersect_key(array_column($detail['teams'], 'games', 'id'), [$red['id'] => 1, $green['id'] => 1])));
+    }
+
+    #[Test]
+    public function a_group_made_from_the_game_on_a_console_chosen_by_number_gets_its_result(): void {
+        $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+        // The console reports the game it runs, loaded from the form without a group
+        $state = new ConsoleGame();
+        $state->fileTime = new DateTimeImmutable();
+        $state->start = new DateTimeImmutable();
+        $state->setMeta(['hash' => 'aaa', 'loadTime' => 500]);
+        foreach ([2 => 'Ada', 4 => 'Bob'] as $vest => $name) {
+            $player = new ConsolePlayer();
+            $player->id = $vest;
+            $player->vest = $vest;
+            $player->name = $name;
+            $player->game = $state;
+            $state->players->add($player);
+        }
+        Info::set('evo5-game-loaded', null);
+        Info::set('evo5-game-started', $state);
+
+        $running = $this->ok('GET', '/groups/running?system=' . $system);
+        self::assertSame(['evo5-playing', null], [$running['code'], $running['group']]);
+        $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
+        self::assertSame($made['id'], $this->ok('GET', '/groups/running?system=evo5')['group']);
+        self::assertNull($this->ok('GET', '/groups/running?system=999999')['code']);
+
+        $this->import($this->resultFile(null, 'aaa-500'));
+        Info::set('evo5-game-started', null);
+
+        $detail = $this->ok('GET', '/groups/' . $made['id']);
+        self::assertSame(1, $detail['games']);
+        self::assertSame(['Ada' => 1, 'Bob' => 1], array_column($detail['persons'], 'owed', 'displayName'));
+    }
+
+    #[Test]
+    public function a_game_given_to_a_group_from_the_game_list_is_paid_by_its_players(): void {
+        $this->import(self::RESULT);
+        $code = (string) DB::select('games', '[code]')->orderBy('[id]')->desc()->fetchSingle(false);
+        $names = array_map(
+            static fn ($row) => (string) $row->name,
+            array_values(DB::select('game_players', '[name]')->where('[game_id] = (SELECT [id] FROM [games] WHERE [code] = %s)', $code)->orderBy('[vest]')->fetchAll(cache: false)),
+        );
+        self::assertGreaterThan(2, count($names));
+        $first = $this->ok('POST', '/groups', ['name' => 'První'])['id'];
+        // One of the players is in the group already, spelled differently
+        $known = $this->ok('POST', '/groups/' . $first . '/people', ['people' => [['name' => mb_strtoupper($names[0])]]])['persons'][0]['id'];
+
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $first]);
+
+        $detail = $this->ok('GET', '/groups/' . $first);
+        self::assertCount(count($names), $detail['persons']);
+        self::assertNotContains(null, array_column($detail['gamesPlayed'][0]['players'], 'personId'));
+        self::assertContains($known, array_column($detail['gamesPlayed'][0]['players'], 'personId'));
+        // The mode by its name, as the game list shows it, not by the console's code
+        $number = (int) DB::select('game_legacy_modes', '[mode_id]')
+            ->where('[game_id] = (SELECT [id] FROM [games] WHERE [code] = %s)', $code)->fetchSingle(false);
+        self::assertSame(GameModeFactory::getById($number)?->getName(), $detail['gamesPlayed'][0]['mode']);
+        self::assertSame(array_fill(0, count($names), 1), array_column($detail['persons'], 'owed'));
+
+        // Saved again, nobody is added twice
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $first]);
+        self::assertCount(count($names), $this->ok('GET', '/groups/' . $first)['persons']);
+
+        // Put into the wrong group and moved: the other group's people pay it, with what was paid already
+        $this->ok('POST', '/groups/' . $first . '/payments', ['person' => $known]);
+        $second = $this->ok('POST', '/groups', ['name' => 'Druhá'])['id'];
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $second]);
+        $left = $this->ok('GET', '/groups/' . $first);
+        self::assertSame([0, 0], [$left['games'], array_sum(array_column($left['persons'], 'owed'))]);
+        $moved = $this->ok('GET', '/groups/' . $second);
+        self::assertSame([1, count($names) - 1], [$moved['games'], array_sum(array_column($moved['persons'], 'owed'))]);
+        self::assertSame(0, array_sum(array_column($this->ok('GET', '/groups/' . $first)['persons'], 'prepaid')));
+
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => 0]);
+        self::assertSame(0, $this->ok('GET', '/groups/' . $second)['games']);
+    }
+
+    #[Test]
     public function one_account_on_two_vests_of_a_load_is_two_people(): void {
         $group = $this->ok('POST', '/groups', ['name' => 'Jeden účet'])['id'];
 
@@ -180,6 +289,73 @@ final class SessionGroupGamesTest extends TestCase
         $vests = (array) json_decode((string) DB::select('session_loads', '[vests]')->where('[group_id] = %i', $group)->fetchSingle(false), true);
         self::assertCount(2, array_unique($vests));
         self::assertSame(['0-AAAAA', null], array_column($this->ok('GET', '/groups/' . $group)['persons'], 'code'));
+    }
+
+    #[Test]
+    public function a_result_that_arrived_after_a_merge_returns_with_the_person_when_it_is_taken_back(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $late = $this->ok('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])['persons'][8]['id'];
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1'], 4 => ['name' => 'Terka', 'team' => '2']], [], 0);
+
+        $file = $this->resultFile($group);
+        $merged = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $late]);
+        $this->import($file);
+        $game = $this->ok('GET', $path)['gamesPlayed'][0];
+        self::assertSame($late, array_column($game['players'], 'personId', 'vest')[2]);
+        // Paid between the merge and taking it back: the money goes with the game
+        $this->ok('POST', $path . '/payments', ['cells' => [['personId' => $late, 'code' => $game['code'], 'paid' => true]]]);
+
+        $back = $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+
+        self::assertSame($people['Kuba'], array_column($back['gamesPlayed'][0]['players'], 'personId', 'vest')[2]);
+        $persons = array_column($back['persons'], null, 'id');
+        self::assertSame([1, 0], [$persons[$people['Kuba']]['played'], $persons[$people['Kuba']]['owed']]);
+        self::assertSame(0, $persons[$late]['played']);
+        self::assertSame(0, (int) DB::select('session_payments', 'COUNT(*)')->where('[member_id] = %i', $late)->fetchSingle(false));
+    }
+
+    /**
+     * @return iterable<string,array{bool,bool}>
+     */
+    public static function runningGamePayments(): iterable {
+        yield 'paid before the merge, result after the undo' => [false, false];
+        yield 'paid before the merge, result before the undo' => [false, true];
+        yield 'paid after the merge, result after the undo' => [true, false];
+        yield 'paid after the merge, result before the undo' => [true, true];
+    }
+
+    #[Test]
+    #[DataProvider('runningGamePayments')]
+    public function the_payment_of_a_running_game_goes_back_with_the_person(bool $paidAfter, bool $arrivedBefore): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $late = $this->ok('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])['persons'][8]['id'];
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1'], 4 => ['name' => 'Terka', 'team' => '2']], [], 0);
+        $file = $this->resultFile($group);
+        $this->onConsole('started', (string) DB::select('session_loads', '[load_id]')->fetchSingle(false), [1 => [2 => 'Kuba'], 2 => [4 => 'Terka']]);
+        $pay = fn (int $person) => $this->ok('POST', $path . '/payments', ['cells' => [['personId' => $person, 'code' => 'evo5-playing', 'paid' => true]]]);
+
+        if ( ! $paidAfter) {
+            $pay($people['Kuba']);
+        }
+        $merged = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $late]);
+        if ($paidAfter) {
+            $pay($late);
+        }
+        if ($arrivedBefore) {
+            $this->import($file);
+        }
+        $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+        if ( ! $arrivedBefore) {
+            $this->import($file);
+        }
+
+        $persons = array_column($this->ok('GET', $path)['persons'], null, 'id');
+        self::assertSame([1, 0], [$persons[$people['Kuba']]['played'], $persons[$people['Kuba']]['owed']]);
+        self::assertSame(0, (int) DB::select('session_payments', 'COUNT(*)')->where('[member_id] = %i', $late)->fetchSingle(false));
     }
 
     #[Test]
@@ -791,6 +967,53 @@ final class SessionGroupGamesTest extends TestCase
         self::assertSame(0, $suggestion['reason']['met']);
     }
 
+    #[Test]
+    public function a_result_given_to_nobody_stays_nobodys_when_the_games_group_is_saved_again(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1'], 3 => ['name' => 'Terka', 'team' => '1']], []);
+        $this->import($this->resultFile($group));
+        $code = $this->ok('GET', '/groups/' . $group)['gamesPlayed'][0]['code'];
+        $this->ok('POST', '/groups/' . $group . '/games/' . $code . '/persons', ['assignments' => [['vest' => 3, 'personId' => null]]]);
+        $of = fn (int $of): array => array_column(
+            array_column($this->ok('GET', '/groups/' . $of)['gamesPlayed'], 'players', 'code')[$code],
+            'personId',
+            'vest',
+        );
+
+        // Closing the dialog of the game's group saves the group it is in already
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
+        self::assertSame([$people['Kuba'], null], [$of($group)[2], $of($group)[3]]);
+
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $other]);
+        self::assertNotNull($of($other)[2]);
+        self::assertNull($of($other)[3]);
+
+        // A person given by hand is not "nobody": taken out and put back, the game is theirs by the name again
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
+        $this->ok('POST', '/groups/' . $group . '/games/' . $code . '/persons', ['assignments' => [['vest' => 3, 'personId' => $people['Terka']]]]);
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => 0]);
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
+        self::assertSame($people['Terka'], $of($group)[3]);
+    }
+
+    #[Test]
+    public function a_game_of_a_group_no_load_recorded_joins_its_players_by_name_and_they_owe_it(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $known = $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Player 01']]]);
+        $known = array_column($known['persons'], 'id', 'displayName')['Player 01'];
+
+        // The file names the group, no load says who was put on which vest
+        $this->import($this->resultFile($group, 'x-1'));
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $persons = array_column($detail['persons'], null, 'displayName');
+        self::assertSame([$known, 1], [$persons['Player 01']['id'], $persons['Player 01']['owed']]);
+        self::assertSame(1, $persons['Player 02']['owed']);
+        self::assertSame($persons['Player 02']['id'], array_column($detail['gamesPlayed'][0]['players'], 'personId', 'vest')[3]);
+    }
+
     /**
      * @param array<int,array<string,int|string>> $players By vest
      * @param array<int,array<string,int|string>> $teams   By colour
@@ -838,14 +1061,14 @@ final class SessionGroupGamesTest extends TestCase
      * The result file of the game LAC loaded, as the console writes the load's data back into it. The golden game was
      * played years ago, so the recorded load moves to a minute before it.
      */
-    private function resultFile(int $groupId, ?string $loadId = null): string {
+    private function resultFile(?int $groupId, ?string $loadId = null): string {
         $loadId ??= $this->loads()[0];
         [$hash] = explode('-', $loadId);
         preg_match('/^TIMING\{[^,]+,[^,]+,[^,]+,\s*(\d+)/m', (string) file_get_contents(self::RESULT), $match);
         $loadTime = (DateTimeImmutable::createFromFormat('YmdHis', $match[1] ?? '') ?: self::fail('No start'))->getTimestamp() - 60;
         DB::update('session_loads', ['load_id' => $hash . '-' . $loadTime], ['[load_id] = %s', $loadId]);
         $meta = json_encode(
-            ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA', 'group' => $groupId],
+            ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA'] + ($groupId === null ? [] : ['group' => $groupId]),
             JSON_THROW_ON_ERROR,
         );
         $content = preg_replace(

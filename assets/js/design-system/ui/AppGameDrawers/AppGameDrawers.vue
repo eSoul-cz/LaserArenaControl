@@ -10,7 +10,12 @@ import './AppGameDrawers.css';
  * The side panels of the new game page with their coloured tabs on the right edge of the screen, one panel open at a time.
  * The open panel carries its own tab on its edge, at the same place (the other tabs are behind the panel, as today).
  */
-const props = defineProps<{ drawers: readonly DrawerId[]; eager?: readonly DrawerId[] }>();
+const props = defineProps<{
+    drawers: readonly DrawerId[];
+    eager?: readonly DrawerId[];
+    /** A drawer that needs another width than its usual one. */
+    sizes?: Partial<Record<DrawerId, 's' | 'm' | 'l'>>;
+}>();
 const open = defineModel<DrawerId | null>('open', { default: null });
 
 // A drawer's content is rendered when it is first opened and stays; `eager` ones are there from the start.
@@ -58,7 +63,7 @@ function setOpen(id: DrawerId, value: boolean) {
             :key="id"
             :open="open === id"
             :title="texts(id).title"
-            :size="tabs[id].size"
+            :size="props.sizes?.[id] ?? tabs[id].size"
             :data-drawer="id"
             @update:open="(value: boolean) => setOpen(id, value)"
         >

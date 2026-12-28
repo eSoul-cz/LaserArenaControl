@@ -21,22 +21,7 @@ class PeopleController extends GroupController
     public function add(int $groupId, Request $request): ResponseInterface {
         return $this->change($groupId, function () use ($groupId, $request): void {
             $input = $this->input($request);
-            $people = array_map(
-                static function (Input $person): array {
-                    $code = $person->text('code', 20);
-                    return [
-                        'name'          => $person->name('name', $code !== null),
-                        'code'          => $code,
-                        'label'         => $person->text('label', 20),
-                        'stars'         => $person->int('stars', 1, 6),
-                        'preferredVest' => $person->int('preferredVest', 1, 255),
-                        'teamId'        => $person->int('teamId'),
-                        'addedBy'       => $person->choice('addedBy', ['staff', 'tablet', 'phone']),
-                    ];
-                },
-                $input->items('people', 200),
-            );
-            $this->people->add($groupId, $people, $input->choice('sameName', ['ask', 'same', 'new']));
+            $this->people->add($groupId, $input->people(), $input->choice('sameName', ['ask', 'same', 'new']));
         });
     }
 
@@ -77,10 +62,24 @@ class PeopleController extends GroupController
         return $this->change($groupId, fn () => $this->people->delete($groupId, $personId));
     }
 
+    /** The answer is the group with `undo`, what takes the merge back */
     public function merge(int $groupId, int $personId, Request $request): ResponseInterface {
+        return $this->answer(function () use ($groupId, $personId, $request): array {
+            $into = $this->input($request)->requiredInt('into');
+            $undo = '';
+            $group = $this->changes->change($groupId, function () use ($groupId, $personId, $into, &$undo): void {
+                $undo = $this->people->merge($groupId, $personId, $into);
+            }, games: true);
+
+            return [...get_object_vars($group), 'undo' => $undo];
+        });
+    }
+
+    /** It writes the links of stored games, as the merge did */
+    public function unmerge(int $groupId, Request $request): ResponseInterface {
         return $this->answer(fn () => $this->changes->change(
             $groupId,
-            fn () => $this->people->merge($groupId, $personId, $this->input($request)->requiredInt('into')),
+            fn () => $this->people->unmerge($groupId, $this->input($request)->text('undo', 32) ?? ''),
             games: true,
         ));
     }

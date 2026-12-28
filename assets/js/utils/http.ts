@@ -14,8 +14,9 @@ export class HttpError extends Error {
 }
 
 export type RequestOptions = {
-    method?: 'GET' | 'POST' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     body?: Record<string, unknown>;
+    headers?: Record<string, string>;
     signal?: AbortSignal;
     /** The request goes on when the page is left (a save made while leaving). */
     keepalive?: boolean;
@@ -23,7 +24,7 @@ export type RequestOptions = {
 
 /** The decoded JSON (or the text) of a 2xx response; rejects with `HttpError` otherwise. */
 export async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
-    const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' };
+    const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json', ...options.headers };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(url, {
         method: options.method ?? 'GET',

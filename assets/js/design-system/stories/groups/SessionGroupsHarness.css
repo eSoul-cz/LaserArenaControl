@@ -1,0 +1,4 @@
+/* The stories' page beside the drawer: as wide as the vest column. */
+.app-session-harness {
+    max-inline-size: 42rem;
+}

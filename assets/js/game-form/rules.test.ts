@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalog, newForm, seedRandom } from './testing/catalog';
 import type { GameImport } from './types';
+import type { GameForm } from './useGameForm';
 import { useRandomTeams } from './useRandomTeams';
 
 afterEach(() => {
@@ -207,5 +208,59 @@ describe('random teams and linked rows', () => {
             const first = [1, 3, 4, 5].filter((vest) => form.players[vest]!.team === 0);
             expect(first, `seed ${seed}`).toHaveLength(2);
         }
+    });
+});
+
+describe('what a row takes from a person of a group', () => {
+    const honza = { id: 1, name: 'Honza', code: null, skill: 3 } as const;
+    const row = (form: GameForm) => {
+        const { skill, handSkill, team } = form.players[1]!;
+        return { skill, handSkill, team };
+    };
+    const blank = { skill: 1, handSkill: false, team: null };
+
+    it.each<[string, (form: GameForm) => void]>([
+        ['another name is written over theirs', (form) => form.setName(1, 'Karel')],
+        ['the person leaves the row', (form) => form.setPerson(1, { id: undefined, name: 'Honza', code: '' })],
+    ])('goes with them when %s', (_, leave) => {
+        const form = newForm();
+        form.putPerson(1, honza, 1);
+        leave(form);
+        expect(row(form)).toEqual(blank);
+    });
+
+    it('goes when another person or a registered player takes the row', () => {
+        const form = newForm();
+        form.putPerson(1, honza, 1);
+        form.takePerson(1, { id: 2, name: 'Karel', code: null, skill: 2 }, null);
+        expect(row(form)).toEqual({ skill: 2, handSkill: true, team: null });
+
+        form.putPerson(1, honza, 1);
+        form.pickPlayer(1, { nickname: 'Karel', code: 'k', rank: 100 });
+        expect(row(form)).toMatchObject({ handSkill: false, team: null });
+    });
+
+    it('goes after a reload too', () => {
+        const form = newForm();
+        form.putPerson(1, honza, 1);
+        const again = newForm();
+        again.import(form.toExport(), 'stars');
+        again.setName(1, 'Karel');
+        expect(row(again)).toEqual(blank);
+    });
+
+    it('is not what the staff set for the row, or what it had before the person', () => {
+        const form = newForm();
+        form.putPerson(1, honza, 1);
+        form.update(1, { skill: 2, team: 2 });
+        form.setName(1, 'Karel');
+        expect(row(form)).toEqual({ skill: 2, handSkill: true, team: 2 });
+
+        form.clearPlayer(1);
+        form.setName(1, 'Honza');
+        form.update(1, { team: 2 });
+        form.takePerson(1, honza, 1);
+        form.setName(1, 'Karel');
+        expect(row(form)).toEqual({ ...blank, team: 2 });
     });
 });

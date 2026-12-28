@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Groups\Application;
 
 use App\Groups\Domain\Distinction;
+use App\Groups\Domain\MergeRevert;
 use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
+use App\Groups\Infrastructure\MergeJournal;
 use DateTimeImmutable;
 
 /**
@@ -23,25 +25,28 @@ final readonly class People
         private GroupRepository $repository,
         private Teams           $teams,
         private GroupDetails    $details,
+        private MergeJournal    $merges,
     ) {
     }
 
     /**
      * @param list<NewPerson> $people
-     * @param string          $sameName `ask` refuses a name that is there, `same` takes it for the same person, `new`
-     *                                  gives the second one a number ("Honza 2")
+     * @param string          $sameName   `ask` refuses a name that is there, `same` takes it for the same person, `new`
+     *                                    gives the second one a number ("Honza 2")
+     * @param bool            $keepTheirs Stars, wished vest and team of somebody who is there already are left as they are
      *
      * @return list<int> The person of each entry, added or found
      * @throws GroupError
      */
-    public function add(int $groupId, array $people, string $sameName = 'ask'): array {
+    public function add(int $groupId, array $people, string $sameName = 'ask', bool $keepTheirs = false): array {
         /** @var list<array{name:string,entry:array{id:int}|array{new:int}}> $known */
         $known = [];
         /** @var array<string,array{id:int}|array{new:int}> $codes Who has which account */
         $codes = [];
         /** @var array<int,true> $withAccount Members that have one */
         $withAccount = [];
-        foreach ($this->repository->members([$groupId]) as $member) {
+        $members = $this->members($groupId);
+        foreach ($members as $member) {
             $known[] = ['name' => $member->displayName(), 'entry' => ['id' => $member->id]];
             if ($member->code !== null) {
                 $codes[$member->code] = ['id' => $member->id];
@@ -95,7 +100,7 @@ final readonly class People
                     }
                     continue;
                 }
-                [$name, $label] = self::split($suggestion);
+                [$name, $label] = Distinction::split($suggestion);
             }
             $new[] = ['name' => $name, 'label' => $label] + $person;
             $entries[$index] = ['new' => count($new) - 1];
@@ -126,19 +131,25 @@ final readonly class People
 
         $result = [];
         $teams = [];
+        $inTeam = $keepTheirs ? $this->teamOf($groupId) : [];
         foreach ($people as $index => $person) {
             $entry = $entries[$index];
             $id = isset($entry['new']) ? $ids[$entry['new']] : $entry['id'];
             $result[] = $id;
+            // Who was in the group before this request: what they have stays, a customer only fills in what is missing
+            $there = $keepTheirs && isset($entry['id']) ? $members[$id] : null;
             if ( ! isset($creates[$index])) {
                 // What was said about somebody who is there already, or came earlier in this request
                 $values = array_filter(
-                    ['stars' => $person['stars'], 'preferred_vest' => $person['preferredVest']],
+                    [
+                        'stars'          => $there?->stars === null ? $person['stars'] : null,
+                        'preferred_vest' => $there?->preferredVest === null ? $person['preferredVest'] : null,
+                    ],
                     static fn (?int $value) => $value !== null,
                 );
                 $this->repository->updateMember($id, [], $values);
             }
-            if ($person['teamId'] !== null) {
+            if ($person['teamId'] !== null && ($there === null || ! isset($inTeam[$id]))) {
                 $teams[$person['teamId']][] = $id;
             }
         }
@@ -243,9 +254,10 @@ final readonly class People
      * Two entries are one person: their games, payments and team go to the one that stays. It writes the links of stored
      * games: inside {@see GroupChanges::change()} with `games`.
      *
+     * @return string What takes the merge back, see {@see self::unmerge()}
      * @throws GroupError When both played in one game, or both are on the vests of a game that is loaded or running
      */
-    public function merge(int $groupId, int $personId, int $into): void {
+    public function merge(int $groupId, int $personId, int $into): string {
         $members = $this->members($groupId);
         $from = $members[$personId] ?? throw GroupError::notFound();
         $to = $members[$into] ?? throw GroupError::invalid(lang('Někdo z vybraných do skupiny nepatří.', context: 'groups'));
@@ -270,7 +282,9 @@ final readonly class People
             );
         }
 
+        $before = $this->merges->capture($groupId, $personId, $into);
         $this->repository->relinkPlayers($personId, $into);
+        $this->repository->moveJoinEntries($personId, $into);
 
         $payments = $this->repository->payments([$personId, $into]);
         $paid = array_filter($payments[$into] ?? []);
@@ -326,6 +340,24 @@ final readonly class People
         if ($to->code === null && $from->code !== null) {
             $this->repository->updateMember($into, ['code' => $from->code], []);
         }
+
+        return $this->merges->record($groupId, $personId, $into, $before);
+    }
+
+    /**
+     * Take the last merge of the group back, once and whole.
+     *
+     * @throws GroupError When there is nothing to take back by this, or what the merge touched changed since
+     */
+    public function unmerge(int $groupId, string $undo): void {
+        match ($this->merges->revert($groupId, $undo)) {
+            MergeRevert::Done    => null,
+            MergeRevert::Gone    => throw GroupError::conflict('nothing-to-undo', lang('Toto sloučení už vrátit nejde.', context: 'groups')),
+            MergeRevert::Changed => throw GroupError::conflict(
+                'changed',
+                lang('Skupina se od sloučení změnila, sloučení teď vrátit nejde.', context: 'groups'),
+            ),
+        };
     }
 
     /** The staff says two people with alike names are two */
@@ -437,16 +469,5 @@ final readonly class People
         $key = NameKey::of($name);
 
         return array_values(array_filter($known, static fn (array $person) => NameKey::of($person['name']) === $key));
-    }
-
-    /**
-     * @return array{string,string|null} A suggested "Honza 2" as name and label
-     */
-    private static function split(string $suggestion): array {
-        $space = mb_strrpos($suggestion, ' ');
-
-        return $space === false
-            ? [$suggestion, null]
-            : [mb_substr($suggestion, 0, $space), mb_substr($suggestion, $space + 1)];
     }
 }

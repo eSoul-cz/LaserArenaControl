@@ -1,0 +1,92 @@
+/* AppPersonAdd: one joined line, a label above each part; every control as high as a vest row. Narrow, it wraps. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-person-add {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        row-gap: var(--space-xs);
+    }
+
+    .app-person-add__part {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3xs);
+        min-inline-size: 0;
+    }
+
+    .app-person-add__label {
+        font-size: var(--step--1);
+        padding-inline-end: var(--space-2xs);
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .app-person-add__label-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2xs);
+    }
+
+    .app-person-add__name {
+        flex: 2 1 10rem;
+    }
+
+    .app-person-add__team {
+        flex: 1 1 8rem;
+    }
+
+    .app-person-add__stars {
+        flex: 0 0 auto;
+        min-inline-size: 3.5rem;
+    }
+
+    .app-person-add__vest {
+        flex: 0 0 4rem;
+    }
+
+    .app-person-add .app-player-name__input,
+    .app-person-add__select,
+    .app-person-add__box,
+    .app-person-add__submit.app-button {
+        block-size: var(--vest-row-block-size);
+    }
+
+    .app-person-add__box {
+        display: flex;
+    }
+
+    .app-person-add__select {
+        padding-inline: var(--space-2xs);
+        border: thin solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+    }
+
+    .app-person-add__submit.app-button {
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+    }
+
+    .app-person-add__name .app-player-name__input {
+        border-start-start-radius: var(--radius-control);
+        border-end-start-radius: var(--radius-control);
+    }
+
+    /* In a team's card: the name on its own line, the rest under it. */
+    .app-person-add[data-card] .app-person-add__name {
+        flex-basis: 100%;
+    }
+
+    .app-person-add[data-card] .app-person-add__vest {
+        flex: 1 1 4rem;
+    }
+
+    @container app-group-people (width < 38rem) {
+        .app-person-add:not([data-card]) .app-person-add__name {
+            flex-basis: 100%;
+        }
+    }
+}

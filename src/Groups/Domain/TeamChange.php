@@ -34,17 +34,19 @@ final readonly class TeamChange
      * @return list<int>|null The people the team has with this game; null when the side is not the team
      */
     public static function side(array $team, array $side, array $group, array $paused = []): ?array {
+        // A guest of another group says nothing about which team the side is
+        $side = array_values(array_intersect($side, $group));
         $own = array_intersect($side, $team);
         $others = array_diff($side, $team);
         if ($own === [] || count($others) > count($own)) {
             return null;
         }
 
-        if (array_intersect($others, $group) === []) {
+        if ($others === []) {
             return $team;
         }
 
-        return [...array_intersect($side, $group), ...array_diff(array_intersect($team, $paused), $side)];
+        return [...$side, ...array_diff(array_intersect($team, $paused), $side)];
     }
 
     /**

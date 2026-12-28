@@ -5,7 +5,7 @@ tables:
 			(
 			  `id_user` int(11) unsigned NOT NULL AUTO_INCREMENT,
               `code` varchar(10) NOT NULL,
-              `nickname` varchar(20) NOT NULL,
+              `nickname` varchar(50) NOT NULL,
               `email` varchar(50) NOT NULL,
               `rank` int(11) NOT NULL DEFAULT 100,
               `birthday` date DEFAULT NULL,
@@ -21,6 +21,9 @@ tables:
 		modifications:
 			0.1:
 				- 'ADD `birthday` date DEFAULT NULL'
+			# LaserLiga takes 50 characters in a nickname; a longer one of 20 did not fit
+			0.2:
+				- 'CHANGE `nickname` `nickname` varchar(50) NOT NULL'
 	App\Models\Auth\PlayerConnection:
 		order: 1
 		definition: '''

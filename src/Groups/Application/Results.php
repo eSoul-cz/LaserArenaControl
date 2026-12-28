@@ -68,8 +68,9 @@ final readonly class Results
                     if ($person !== null) {
                         $player->name = mb_substr($person->displayName(), 0, 50);
                     }
-                    if ($was !== [$player->rosterMemberId, $player->userId, $player->name]) {
-                        $byHand[$vest] = true;
+                    // "Nobody" is the staff's word also for a vest nobody was linked to
+                    if ($person === null || $was !== [$player->rosterMemberId, $player->userId, $player->name]) {
+                        $byHand[$vest] = $person !== null;
                     }
                 }
                 HandResults::setPeople($game, $byHand);

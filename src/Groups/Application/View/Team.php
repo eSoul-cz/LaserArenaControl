@@ -20,6 +20,8 @@ final readonly class Team
         public ?int   $continues,
         public int    $games,
         public float  $strength,
+        /** Somebody in it has stars, a game or a LaserLiga rating: without any the strength is a guess */
+        public bool   $rated,
         public int    $sort,
     ) {
     }

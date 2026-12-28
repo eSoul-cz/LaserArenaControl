@@ -28,4 +28,15 @@ final class Distinction
             }
         }
     }
+
+    /**
+     * @return array{string,string|null} A suggested "Honza 2" as name and label
+     */
+    public static function split(string $suggestion): array {
+        $space = mb_strrpos($suggestion, ' ');
+
+        return $space === false
+            ? [$suggestion, null]
+            : [mb_substr($suggestion, 0, $space), mb_substr($suggestion, $space + 1)];
+    }
 }

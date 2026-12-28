@@ -50,6 +50,11 @@ scheduler:
 			every: '10 seconds'
 			task: @cron.ligaOutbox
 			group: liga
+		groupPhone:
+			# What phones entered through a group's QR code; does nothing while the groups are off or no code is open
+			every: '5 seconds'
+			task: @cron.groupPhone
+			group: liga
 		resultsImport:
 			# Replaces the RoadRunner file watcher (D-36): only files the console finished writing are imported
 			every: '5 seconds'

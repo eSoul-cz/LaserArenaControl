@@ -32,6 +32,15 @@ class GroupsController extends GroupController
         });
     }
 
+    /** The game on a console of the system, named by its number or its type: what a group can be made from */
+    public function running(Request $request): ResponseInterface {
+        return $this->answer(function () use ($request): array {
+            $system = $request->getGet('system');
+
+            return $this->details->runningOn(is_scalar($system) ? (string) $system : '');
+        });
+    }
+
     public function create(Request $request): ResponseInterface {
         return $this->answer(function () use ($request) {
             $input = $this->input($request);
@@ -61,7 +70,15 @@ class GroupsController extends GroupController
         });
     }
 
-    public function detail(int $groupId): ResponseInterface {
+    /**
+     * The group, taken over when it was not a session group yet. With `peek` (a group only named in the form, not opened)
+     * nothing is taken over: an answer without content when it is none.
+     */
+    public function detail(int $groupId, Request $request): ResponseInterface {
+        if (($request->getQueryParams()['peek'] ?? null) === '1' && ! $this->details->taken($groupId)) {
+            return $this->respond('', 204);
+        }
+
         return $this->answer(function () use ($groupId) {
             $this->changes->open($groupId);
             return $this->details->detail($groupId);
@@ -77,6 +94,10 @@ class GroupsController extends GroupController
                 $input->has('resultsHidden') ? $input->bool('resultsHidden') : null,
             );
         });
+    }
+
+    public function announce(int $groupId): ResponseInterface {
+        return $this->answer(fn () => $this->groups->announce($groupId));
     }
 
     public function archive(int $groupId): ResponseInterface {

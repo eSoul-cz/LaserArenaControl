@@ -1,0 +1,50 @@
+/* AppTabs: the tabs on one line over their panel. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-tabs {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-s);
+    }
+
+    .app-tabs__list {
+        display: flex;
+        flex-wrap: wrap;
+        border-block-end: thin solid var(--border);
+    }
+
+    .app-tabs__tab {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2xs);
+        min-block-size: var(--control-min-block-size);
+        padding-inline: var(--space-s);
+        border: 0;
+        border-block-end: 0.1875rem solid transparent;
+        background: none;
+        color: var(--text-muted);
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .app-tabs__tab[aria-selected='true'] {
+        border-block-end-color: var(--accent);
+        color: var(--text);
+    }
+
+    .app-tabs__count {
+        min-inline-size: 1.5rem;
+        padding-inline: var(--space-3xs);
+        border-radius: var(--radius-small);
+        background: var(--lac-warning);
+        color: var(--lac-warning-contrast);
+        font-size: var(--step--1);
+    }
+
+    @media (forced-colors: active) {
+        .app-tabs__tab[aria-selected='true'] {
+            border-block-end-color: var(--system-highlight);
+        }
+    }
+}

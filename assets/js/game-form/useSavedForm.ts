@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
 import { getCurrentScope, onScopeDispose, watch } from 'vue';
+import type { GroupLineup } from './export';
 import type { GameExport, GameImport, GroupOption } from './types';
 import type { GameForm } from './useGameForm';
 
@@ -58,7 +59,10 @@ export function useSavedForm(
 
     watch(
         () => form.watched(),
-        () => keep(KEY, form.toExport()),
+        () => {
+            const lineup = form.lineup();
+            keep(KEY, lineup ? { ...form.toExport(), lineup } : form.toExport());
+        },
         { deep: true },
     );
 
@@ -99,8 +103,10 @@ export function useSavedForm(
             // The server's game is a finished one (its skills are ratings); the saved form holds stars.
             if (serverGame) form.import(serverGame, 'rating');
             else {
-                const data = JSON.parse(saved!) as GameImport;
+                const data = JSON.parse(saved!) as GameImport & { lineup?: GroupLineup };
                 form.import(data, 'stars', ours);
+                // A prepared game of a group stays one after a reload
+                if (data.lineup) form.setLineup(data.lineup);
                 // A form saved with the checkbox that the gate's switch replaced: ask for the switch once.
                 if (data.hideResults) {
                     hid = true;

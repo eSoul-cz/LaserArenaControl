@@ -1,0 +1,192 @@
+<script setup lang="ts">
+import { langText, langTextPlural } from '@/copy';
+import { AppBadge, AppButton, AppColorButton, AppTabs, type SessionGroup, type TeamDef } from '@/design-system';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue';
+import GamesPart from './GamesPart.vue';
+import './GroupView.css';
+import PayPart from './PayPart.vue';
+import PeoplePart from './PeoplePart.vue';
+import PhoneCode from './PhoneCode.vue';
+import TabletSend from './TabletSend.vue';
+import type { GroupStore } from './useGroupStore';
+import type { VestPeople } from './useVestPeople';
+
+/** One group in the drawer: its header and its parts. */
+const props = defineProps<{
+    group: SessionGroup;
+    store: GroupStore;
+    people: VestPeople;
+    teams: TeamDef[];
+    /** The vest numbers of the system. */
+    vests: readonly number[];
+    maxSkill: 3 | 6;
+    /** The drawer is open. */
+    open?: boolean;
+}>();
+const emit = defineEmits<{ back: []; showVests: []; changed: [] }>();
+
+type Part = 'people' | 'games' | 'pay';
+const part = shallowRef<Part>('people');
+/** The parts opened so far; they stay, with what is typed in them. */
+const seen = reactive(new Set<Part>());
+watch(part, (value) => seen.add(value));
+const undo = shallowRef<string[]>([]);
+const unpaid = computed(() => props.group.persons.filter((person) => person.owed > 0 && !person.free).length);
+
+/** The name typed in the header; null while it is only shown. */
+const renaming = shallowRef<string | null>(null);
+const nameField = useTemplateRef<HTMLInputElement>('nameField');
+const pencil = useTemplateRef<HTMLButtonElement>('pencil');
+const back = useTemplateRef<InstanceType<typeof AppButton>>('back');
+const peoplePart = useTemplateRef<InstanceType<typeof PeoplePart>>('peoplePart');
+
+async function rename() {
+    renaming.value = props.group.name;
+    await nextTick();
+    nameField.value?.select();
+}
+/** Leaving the field for the save button: it goes with the field, so the focus is the pencil's. */
+const toSave = (event: FocusEvent) => !!(event.relatedTarget as Element | null)?.closest('.app-session-group__rename');
+/** The focus goes back to the pencil after a key or the save button; a click elsewhere keeps it where it went. */
+async function endRename(save: boolean, refocus = false) {
+    const name = renaming.value?.trim();
+    renaming.value = null;
+    await nextTick();
+    if (refocus) pencil.value?.focus();
+    if (save && name && name !== props.group.name) {
+        await props.store.write(props.group.id, (api) => api.rename(props.group.id, name));
+        emit('changed');
+    }
+}
+
+async function archive() {
+    const { id, state } = props.group;
+    await props.store.write(id, (api) => (state === 'active' ? api.archive(id) : api.restore(id)));
+    emit('changed');
+}
+
+const meta = computed(() =>
+    [
+        langTextPlural('sessionGroups.people.one', 'sessionGroups.people.plural', props.group.persons.length, {
+            count: props.group.persons.length,
+        }),
+        langTextPlural('sessionGroups.games.one', 'sessionGroups.games.plural', props.group.games, { count: props.group.games }),
+        props.group.state === 'archived' && langText('sessionGroups.archived'),
+    ]
+        .filter(Boolean)
+        .join(' · '),
+);
+
+/** How many of this group are on a vest: said where the drawer covers the vests. */
+const onVests = computed(() => props.group.persons.filter((person) => props.people.onVests.value.has(person.id)).length);
+const covers = shallowRef(false);
+const narrow = window.matchMedia('(width < 75rem)');
+const follow = () => (covers.value = narrow.matches);
+onMounted(() => {
+    narrow.addEventListener('change', follow);
+    follow();
+    // A new group waits for its first name
+    if (!props.group.persons.length) peoplePart.value?.focus();
+    else (back.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true });
+});
+onBeforeUnmount(() => narrow.removeEventListener('change', follow));
+</script>
+
+<template>
+    <div class="app-session-group" data-picker-bounds>
+        <header class="app-session-group__head">
+            <AppButton ref="back" variant="ghost" size="s" :aria-label="langText('sessionGroups.backLabel')" @click="emit('back')">
+                <i class="fa-solid fa-angle-left" aria-hidden="true"></i> {{ langText('sessionGroups.back') }}
+            </AppButton>
+            <div class="app-session-group__title">
+                <form v-if="renaming !== null" class="app-session-group__rename" @submit.prevent="endRename(true, true)">
+                    <input
+                        ref="nameField"
+                        v-model="renaming"
+                        type="text"
+                        class="app-session-group__name-field"
+                        maxlength="50"
+                        autocomplete="off"
+                        :aria-label="langText('sessionGroups.index.name')"
+                        @keydown.esc.prevent.stop="endRename(false, true)"
+                        @blur="endRename(true, toSave($event))"
+                    />
+                    <AppColorButton type="submit" color="success" icon="check" :label="langText('sessionGroups.dialog.save')" />
+                </form>
+                <template v-else>
+                    <h3 class="app-session-group__name">{{ group.name }}</h3>
+                    <button
+                        ref="pencil"
+                        type="button"
+                        class="app-session-group__pencil"
+                        :aria-label="langText('sessionGroups.rename')"
+                        :data-tooltip="langText('sessionGroups.rename')"
+                        @click="rename"
+                    >
+                        <i class="fa-solid fa-edit" aria-hidden="true"></i>
+                    </button>
+                </template>
+                <p class="app-session-group__meta">
+                    {{ meta }}
+                    <AppBadge v-if="group.playing">{{ langText('sessionGroups.playing') }}</AppBadge>
+                </p>
+            </div>
+            <PhoneCode v-if="group.state === 'active' && group.phone" :group="group" :api="store.api" />
+            <TabletSend v-if="group.state === 'active'" :group="group" :store="store" />
+            <AppButton variant="ghost" size="s" @click="archive">
+                <i class="fa-solid" :class="group.state === 'active' ? 'fa-box-archive' : 'fa-rotate-left'" aria-hidden="true"></i>
+                {{ group.state === 'active' ? langText('sessionGroups.archive') : langText('sessionGroups.restore') }}
+            </AppButton>
+        </header>
+        <div v-if="covers && onVests" class="app-session-group__on-vests" role="status">
+            <span>{{ langText('sessionGroups.onVests', { count: String(onVests) }) }}</span>
+            <AppColorButton size="s" outline icon="circle-chevron-up" @click="emit('showVests')">{{
+                langText('sessionGroups.showVests')
+            }}</AppColorButton>
+        </div>
+        <AppTabs
+            v-model="part"
+            :label="langText('sessionGroups.parts')"
+            :tabs="[
+                { id: 'people', label: langText('sessionGroups.part.people') },
+                { id: 'games', label: langText('sessionGroups.part.games') },
+                {
+                    id: 'pay',
+                    label: langText('sessionGroups.part.pay'),
+                    count: unpaid,
+                    countLabel: langTextPlural('sessionGroups.unpaid.one', 'sessionGroups.unpaid.plural', unpaid, { count: unpaid }),
+                },
+            ]"
+        >
+            <PeoplePart
+                ref="peoplePart"
+                v-show="part === 'people'"
+                :group="group"
+                :store="store"
+                :people="people"
+                :teams="teams"
+                :vests="vests"
+                :max-skill="maxSkill"
+            />
+            <GamesPart
+                v-if="seen.has('games')"
+                v-show="part === 'games'"
+                :group="group"
+                :store="store"
+                :people="people"
+                :teams="teams"
+                :vests="vests"
+                @loaded="covers && emit('showVests')"
+            />
+            <PayPart
+                v-if="seen.has('pay')"
+                v-show="part === 'pay'"
+                v-model:undo="undo"
+                :group="group"
+                :store="store"
+                :teams="teams"
+                :shown="part === 'pay' && open !== false"
+            />
+        </AppTabs>
+    </div>
+</template>

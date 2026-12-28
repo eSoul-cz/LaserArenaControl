@@ -1,0 +1,136 @@
+{
+	"_": "Recorded messages of joining a group by phone. The same file in LaserArenaControl and LaserLiga: LaserLiga answers them, LaserArenaControl sends them. {placeholders} are filled in by each test.",
+	"steps": [
+		{
+			"step": "open",
+			"from": "lac",
+			"method": "PUT",
+			"path": "group-join/{group}",
+			"body": {"name": "Narozeniny", "teams": [{"id": "{team:Draci}", "name": "Draci"}], "vests": "{vests}"},
+			"status": 200,
+			"response": {"url": "{url}", "expiresAt": "{date}"}
+		},
+		{"step": "phone A adds a team", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "11111111111111111111111111111111", "type": "team", "name": "Tygři"}},
+		{"step": "phone A adds Terka", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "22222222222222222222222222222222", "type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
+		{"step": "phone A sends Terka again, the answer got lost", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "22222222222222222222222222222222", "type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
+		{"step": "phone B adds Honza", "from": "phone", "device": "b", "method": "POST", "path": "entries", "body": {"clientId": "33333333333333333333333333333333", "type": "person", "name": "Honza", "teamId": "{team:Draci}"}},
+		{
+			"step": "take",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {"name": "Narozeniny", "teams": [{"id": "{team:Draci}", "name": "Draci"}], "vests": "{vests}", "cursor": 0, "states": []},
+			"status": 200,
+			"response": {
+				"cursor": 3,
+				"expiresAt": "{date}",
+				"entries": [
+					{"id": 1, "type": "team", "revision": 1, "removed": false, "name": "Tygři"},
+					{"id": 2, "type": "person", "revision": 2, "removed": false, "name": "Terka", "code": null, "teamId": null, "teamEntry": 1, "vest": 2, "stars": 3},
+					{"id": 3, "type": "person", "revision": 3, "removed": false, "name": "Honza", "code": null, "teamId": "{team:Draci}", "teamEntry": null, "vest": null, "stars": null}
+				]
+			}
+		},
+		{
+			"step": "report what was taken",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {
+				"name": "Narozeniny",
+				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"vests": "{vests}",
+				"cursor": 3,
+				"states": [
+					{"entry": 1, "removed": false, "name": "Tygři"},
+					{"entry": 2, "removed": false, "name": "Terka", "team": "Tygři", "vest": 2, "stars": 3},
+					{"entry": 3, "removed": false, "name": "Honza 2", "team": "Draci", "vest": null, "stars": null}
+				]
+			},
+			"status": 200,
+			"response": {"cursor": 3, "expiresAt": "{date}", "entries": []}
+		},
+		{
+			"step": "the operator renamed Terka",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {
+				"name": "Narozeniny",
+				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"vests": "{vests}",
+				"cursor": 3,
+				"states": [{"entry": 2, "removed": false, "name": "Tereza", "team": "Tygři", "vest": 2, "stars": 3}]
+			},
+			"status": 200,
+			"response": {"cursor": 3, "expiresAt": "{date}", "entries": []}
+		},
+		{"step": "phone A changes the vest", "from": "phone", "device": "a", "method": "PUT", "path": "entries/2", "body": {"name": "Terka", "teamEntry": 1, "vest": 4, "stars": 3}},
+		{"step": "phone B takes Honza back", "from": "phone", "device": "b", "method": "DELETE", "path": "entries/3"},
+		{
+			"step": "changes",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {
+				"name": "Narozeniny",
+				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"vests": "{vests}",
+				"cursor": 3,
+				"states": []
+			},
+			"status": 200,
+			"response": {
+				"cursor": 5,
+				"expiresAt": "{date}",
+				"entries": [
+					{"id": 2, "type": "person", "revision": 4, "removed": false, "name": "Terka", "code": null, "teamId": null, "teamEntry": 1, "vest": 4, "stars": 3},
+					{"id": 3, "type": "person", "revision": 5, "removed": true, "name": "Honza", "code": null, "teamId": "{team:Draci}", "teamEntry": null, "vest": null, "stars": null}
+				]
+			}
+		},
+		{
+			"step": "report the changes",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {
+				"name": "Narozeniny",
+				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"vests": "{vests}",
+				"cursor": 5,
+				"states": [
+					{"entry": 2, "removed": false, "name": "Tereza", "team": "Tygři", "vest": 4, "stars": 3},
+					{"entry": 3, "removed": true}
+				]
+			},
+			"status": 200,
+			"response": {"cursor": 5, "expiresAt": "{date}", "entries": []}
+		},
+		{
+			"step": "the operator removed Tereza",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {
+				"name": "Narozeniny",
+				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"vests": "{vests}",
+				"cursor": 5,
+				"states": [{"entry": 2, "removed": true}]
+			},
+			"status": 200,
+			"response": {"cursor": 5, "expiresAt": "{date}", "entries": []}
+		},
+		{"step": "end", "from": "lac", "method": "DELETE", "path": "group-join/{group}", "body": null, "status": 200, "response": {}},
+		{
+			"step": "after the end",
+			"from": "lac",
+			"method": "POST",
+			"path": "group-join/{group}/sync",
+			"body": {"name": "Narozeniny", "teams": [], "vests": "{vests}", "cursor": 5, "states": []},
+			"status": 410,
+			"response": null
+		}
+	]
+}

@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Groups\Http;
+
+use App\Core\Info;
+use App\Groups\Application\GroupChanges;
+use App\Groups\Application\GroupDetails;
+use App\Groups\Application\GroupError;
+use App\Groups\Infrastructure\GroupRepository;
+use DateTimeImmutable;
+use Endroid\QrCode\Builder\Builder;
+use Endroid\QrCode\Encoding\Encoding;
+use Endroid\QrCode\ErrorCorrectionLevel;
+use Endroid\QrCode\Writer\SvgWriter;
+use Psr\Http\Message\ResponseInterface;
+
+/** The printed sheet of a group: its ranking and the way to its results on LaserLiga */
+class PrintController extends GroupController
+{
+    public function __construct(
+        private readonly GroupDetails    $details,
+        private readonly GroupChanges    $changes,
+        private readonly GroupRepository $repository,
+    ) {
+    }
+
+    public function ranking(int $groupId): ResponseInterface {
+        try {
+            $this->changes->open($groupId);
+            $group = $this->details->detail($groupId);
+        } catch (GroupError $e) {
+            return $this->respond($e->getMessage(), $e->status);
+        }
+
+        // LAC has no address of the group on LaserLiga; its page is one tap from the page of a game set to the group
+        $games = $this->repository->groupGames([$groupId])[$groupId] ?? [];
+        usort($games, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+        $latest = array_last($games);
+        $url = null;
+        $qr = null;
+        if ($latest !== null) {
+            /** @var string $liga */
+            $liga = Info::get('liga_api_url');
+            $url = trailingSlashIt($liga) . 'g/' . $latest['code'];
+            $qr = new Builder(
+                writer: new SvgWriter(),
+                data: $url . '?mtm_campaign=QR&mtm_kwd=group',
+                encoding: new Encoding('UTF-8'),
+                errorCorrectionLevel: ErrorCorrectionLevel::Low,
+                margin: 0,
+            )->build()->getString();
+        }
+
+        $this->title = 'Pořadí skupiny';
+        $this->params['group'] = $group;
+        $this->params['date'] = $games === [] ? new DateTimeImmutable() : $games[0]['start'];
+        $this->params['url'] = $url;
+        $this->params['qr'] = $qr;
+
+        return $this->view('components/groups/groupRankingPrint');
+    }
+}

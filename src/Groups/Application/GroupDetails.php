@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Game\Application\Query\GameFilter;
+use App\Game\Application\View\GameViews;
+use App\Game\Application\View\TeamView;
+use App\GameModels\Factory\GameModeFactory;
 use App\Groups\Application\View\GamePlayer;
 use App\Groups\Application\View\GroupDetail;
 use App\Groups\Application\View\GroupGame;
@@ -14,6 +18,7 @@ use App\Groups\Application\View\QueuedGame;
 use App\Groups\Application\View\Side;
 use App\Groups\Application\View\Suggested;
 use App\Groups\Application\View\Team;
+use App\Groups\Domain\NameKey;
 use App\Groups\Domain\NextPair;
 use App\Groups\Domain\NextPairTeam;
 use App\Groups\Domain\Owed;
@@ -27,8 +32,11 @@ use App\Groups\Infrastructure\CurrentGames;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\GroupRow;
 use App\Groups\Infrastructure\MemberRow;
+use App\Models\System;
 use DateTimeInterface;
 use Dibi\Row;
+use Lsr\Lg\Results\Enums\GameModeType;
+use Lsr\Orm\Exceptions\ModelNotFoundException;
 
 /**
  * What the drawer shows of groups. Both the list and a group cost a number of queries that does not grow with their
@@ -45,6 +53,8 @@ final readonly class GroupDetails
     public function __construct(
         private GroupRepository $repository,
         private CurrentGames    $current,
+        private PhoneSetup      $phone,
+        private GameViews       $views,
     ) {
     }
 
@@ -107,6 +117,11 @@ final readonly class GroupDetails
     /**
      * @throws GroupError When there is no such session group
      */
+    /** Whether the group is a session group already */
+    public function taken(int $groupId): bool {
+        return $this->repository->find($groupId)?->adopted === true;
+    }
+
     public function detail(int $groupId): GroupDetail {
         $row = $this->repository->find($groupId);
         if ($row === null || ! $row->adopted) {
@@ -145,6 +160,8 @@ final readonly class GroupDetails
         // The people of every game, oldest first, for the turns
         $turns = [];
         $games = [];
+        /** @var array<string,string> $modes Names by system, number and the console's code */
+        $modes = [];
         foreach ($gameRows as $number => $game) {
             $id = (int) $game->id;
             $solo = $game->game_type === 'SOLO';
@@ -178,7 +195,7 @@ final readonly class GroupDetails
                 $number + 1,
                 $game->start?->format(DateTimeInterface::ATOM),
                 'finished',
-                (string) ($game->mode_name ?? ''),
+                $modes[$game->system . '|' . $game->mode_id . '|' . $game->mode_name] ??= self::modeName($game),
                 $solo,
                 $solo ? [] : array_map(
                     static fn (Row $side): Side => new Side(
@@ -281,8 +298,13 @@ final readonly class GroupDetails
         $strengthInput = [];
         $averages = [];
         $names = [];
+        /** @var array<int,true> $rated Whose strength rests on something */
+        $rated = [];
         foreach ($members as $id => $member) {
             $skills = array_column($memberGames[$id] ?? [], 'skill');
+            if ($member->stars !== null || $skills !== [] || ($member->code !== null && isset($ratings[$member->code]))) {
+                $rated[$id] = true;
+            }
             $averages[$id] = $skills === [] ? null : array_sum($skills) / count($skills);
             $names[$id] = $member->displayName();
             $strengthInput[] = new StrengthPerson(
@@ -297,7 +319,7 @@ final readonly class GroupDetails
         // Two who played one game, stand in one team or in one prepared game are certainly two
         $together = [...$turns, ...array_values($teamPeople)];
         $similar = [];
-        foreach (SimilarNames::among($names, $distinct) as $id => $others) {
+        foreach (SimilarNames::among($names, $distinct, self::namesakes($members)) as $id => $others) {
             $others = array_values(array_filter(
                 $others,
                 static fn (int $other): bool => array_find(
@@ -370,6 +392,7 @@ final readonly class GroupDetails
                 $team->continues_team_id === null ? null : (int) $team->continues_team_id,
                 (int) $team->games,
                 array_sum(array_map(static fn (int $id): float => $strength[$id] ?? 0.0, $people)),
+                array_any($people, static fn (int $id): bool => isset($rated[$id])),
                 (int) $team->sort,
             );
         }
@@ -392,7 +415,33 @@ final readonly class GroupDetails
             $paid,
             $this->suggest($row, $persons, $teamRows, $teamPeople, $gameRows, $games, $queue),
             ['round' => $rotation->round],
+            GroupRanking::of($groupId, $members, $teamRows, $teamPeople, $gameRows, $players, $sides, $teamGames, $this->winners($gameRows)),
+            $this->phone->available(),
         );
+    }
+
+    /**
+     * Who came by phone under a name the group had already: two children, or the same one twice.
+     *
+     * @param array<int,MemberRow> $members
+     *
+     * @return list<array{int,int}>
+     */
+    private static function namesakes(array $members): array {
+        $pairs = [];
+        foreach ($members as $id => $member) {
+            if ($member->addedBy !== 'phone' || ! ctype_digit((string) $member->label)) {
+                continue;
+            }
+            $name = NameKey::of($member->name);
+            foreach ($members as $other => $namesake) {
+                if ($other !== $id && NameKey::of($namesake->name) === $name) {
+                    $pairs[] = [$id, $other];
+                }
+            }
+        }
+
+        return $pairs;
     }
 
     /**
@@ -519,6 +568,40 @@ final readonly class GroupDetails
         );
     }
 
+    /** The name the mode has everywhere else in LAC; found as the game list finds it */
+    private static function modeName(Row $game): string {
+        $system = (string) $game->system;
+        $mode = $game->mode_id === null ? null : GameModeFactory::getById((int) $game->mode_id, ['system' => $system]);
+        if ($mode === null && $game->mode_name !== null) {
+            $mode = GameModeFactory::find((string) $game->mode_name, GameModeType::TEAM, $system);
+        }
+
+        return $mode?->getName() ?? '';
+    }
+
+    /**
+     * The playing game of the system, else the loaded one, and the group that has it already. The new game page names
+     * the system by its number, the states of the consoles are kept by its type.
+     *
+     * @return array{code:string|null,group:int|null}
+     */
+    public function runningOn(string $system): array {
+        if (ctype_digit($system)) {
+            try {
+                $system = System::get((int) $system)->type->value;
+            } catch (ModelNotFoundException) {
+                return ['code' => null, 'group' => null];
+            }
+        }
+        foreach ($this->currentGames() as $current) {
+            if ($current['game']->system === $system) {
+                return ['code' => $current['game']->code, 'group' => $current['group']];
+            }
+        }
+
+        return ['code' => null, 'group' => null];
+    }
+
     /**
      * The teams of the games on the consoles: a team is fixed with its first game (G-21), also before its result is in.
      *
@@ -551,6 +634,34 @@ final readonly class GroupDetails
         }
 
         return $teams;
+    }
+
+    /**
+     * Who won each team game, as its mode decides it. Asked of the whole game: the ranking sees only the group's people.
+     *
+     * @param list<Row> $gameRows
+     *
+     * @return array<string,int> Colour of the winning team by game code; a drawn game has none
+     */
+    private function winners(array $gameRows): array {
+        $codes = [];
+        foreach ($gameRows as $game) {
+            if ($game->game_type !== 'SOLO') {
+                $codes[] = (string) $game->code;
+            }
+        }
+        if ($codes === []) {
+            return [];
+        }
+        $winners = [];
+        foreach ($this->views->find(new GameFilter(codes: $codes)) as $game) {
+            $winner = $game->mode?->getWin($game);
+            if ($winner instanceof TeamView) {
+                $winners[$game->code] = $winner->color;
+            }
+        }
+
+        return $winners;
     }
 
     /**

@@ -1,0 +1,40 @@
+# Texts of the customers' tablet (/public/tablet). Czech is the source language.
+tablet:
+	title: 'Tablet'
+	loading: 'Tablet se připojuje…'
+	offline: 'Bez spojení s LAC'
+	public: 'Veřejná stránka'
+	operator: 'Obsluha to mezitím změnila, platí její verze.'
+	parts: 'Části stránky'
+	part:
+		people: 'Lidé'
+		teams: 'Týmy'
+		prepare: 'Připravit hru'
+		results: 'Výsledky'
+	people:
+		hint: 'Klepnutím na jméno vyberete tým; tam jméno i upravíte.'
+	teams:
+		hint: 'Do jiného týmu hráče přetáhněte za úchyt vedle jména, nebo na úchyt klepněte.'
+	prepare:
+		hint: 'Hru nahraje a spustí obsluha.'
+	person:
+		team: 'Tým'
+		name: 'Jméno'
+		vest: 'Preferovaná vesta'
+		remove: 'Odebrat ze skupiny'
+	results:
+		back: 'Zpět na hry'
+		open: 'Otevřít výsledek'
+		qr: 'QR kód s výsledky hry'
+		liga: 'Výsledky hry na LaserLize'
+	name:
+		title: 'Nový tablet'
+		label: 'Jméno tabletu'
+		hint: 'Obsluha podle něj pozná, kam skupinu poslat.'
+		save: 'Uložit jméno'
+	nick:
+		title: 'Jak poznat dobrou přezdívku?'
+		intro: 'Dobrá přezdívka je klíčovou součástí každého hráče. Pokud ji ještě nemáte, myslete na tyto body:'
+		unique: 'Unikátní: přezdívka není křestní jméno. Je jen vaše. Vyhněte se běžným přezdívkám jako Terminátor i jménům jako Honza.'
+		sayable: 'Dobře vyslovitelná: náhodná směs čísel a písmen není ideální.'
+		personal: 'Osobní: musí se vám líbit, ostatní hráči vás tak budou oslovovat.'

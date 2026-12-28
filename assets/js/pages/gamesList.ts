@@ -315,7 +315,9 @@ export default function initGamesList() {
 			}
 		});
 	});
-	groupModalElem.addEventListener('hide.bs.modal', async () => {
+	// Only the button saves: the cross, Escape and the backdrop change nothing. Saving "Bez skupiny" over games of more
+	// groups takes them out of all of them.
+	groupModalElem.querySelector('#group-save')!.addEventListener('click', async () => {
 		startLoading();
 		let groupId: number = 0;
 		let groupName: string = '';

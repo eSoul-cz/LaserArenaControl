@@ -4,6 +4,17 @@ import { isActive } from './players';
 import type { FormPlayer, GameExport, GameMode, GroupChoice, LoadBody, MaxSkill, TableOption } from './types';
 import type { PlayerLink } from './usePlayerLinks';
 
+/** What the form keeps about the session group's game put into it: saved with the form, gone when it is cleared. */
+export interface GroupLineup {
+    group: number;
+    /** The prepared game it is, if it is one. */
+    queueItem: number | null;
+    /** Who was put on the vests. */
+    people: number[];
+    /** The sides put together from people, who were no team: no team is read into them, by who was on each. */
+    loose: number[][];
+}
+
 export interface FormSnapshot {
     players: Readonly<Record<number, Readonly<FormPlayer>>>;
     /** The vest numbers in the order of the rows. */
@@ -53,6 +64,10 @@ export function buildExport(
         const link = extra.links[vest];
         if (link) data.players[vest].linkHash = link.hash;
         if (!player.handSkill && player.realSkill !== player.skill) data.players[vest].rating = player.realSkill;
+        if (player.personId !== undefined) data.players[vest].personId = player.personId;
+        // Saved with the form: after a reload another name still takes away what came with the person.
+        if (player.personSkill) data.players[vest].personSkill = true;
+        if (player.personTeam) data.players[vest].personTeam = true;
     }
     if (mode.type === 'TEAM') {
         for (const key of form.teamKeys) {
@@ -82,6 +97,9 @@ export function buildLoadBody(
         groupSelect: GroupChoice | undefined;
         tableSelect: number | null | undefined;
         maxSkill: MaxSkill;
+        /** By colour: the session group's team that is the side. */
+        sideTeams?: Readonly<Record<number, number>>;
+        lineup?: GroupLineup | null;
     },
 ): LoadBody {
     const { mode } = form;
@@ -95,12 +113,16 @@ export function buildLoadBody(
             vip: player.vip ? '1' : '0',
             skill: String(player.skill),
         };
+        if (player.personId !== undefined && isActive(player)) row.person = String(player.personId);
         if (player.team !== null) row.team = String(player.team);
         // The server leaves out a player without a team before it shuffles the hidden teams: any team will do.
         else if (extra.hiddenTeams && mode.type === 'TEAM' && isActive(player)) row.team = String(mode.teams[0]);
         body.player[vest] = row;
     }
-    for (const key of form.teamKeys) body.team[key] = { name: form.teamNames[key]! };
+    for (const key of form.teamKeys) {
+        const team = extra.sideTeams?.[key];
+        body.team[key] = { name: form.teamNames[key]!, ...(team !== undefined && { team: String(team) }) };
+    }
     if (mode.variations.length > 0) body.variation = extra.variations;
     if (mode.script === 'barvicky') body.hiddenTeams = extra.hiddenTeams ? '1' : '0';
     if (extra.usePlaylist) body['use-playlist'] = '1';
@@ -112,5 +134,14 @@ export function buildLoadBody(
         body.groupName = form.group && form.group.choice !== 'new' ? form.group.name : '';
     }
     if (extra.tableSelect !== undefined) body.tableSelect = extra.tableSelect === null ? '' : String(extra.tableSelect);
+    const { lineup } = extra;
+    // The prepared game only while it is still that group's and at least half of its people are still on the vests
+    if (lineup && lineup.queueItem !== null && form.group?.choice === lineup.group) {
+        const still = form.order.filter((vest) => {
+            const player = form.players[vest]!;
+            return isActive(player) && player.personId !== undefined && lineup.people.includes(player.personId);
+        });
+        if (still.length * 2 >= lineup.people.length) body.groupQueue = lineup.queueItem;
+    }
     return body;
 }

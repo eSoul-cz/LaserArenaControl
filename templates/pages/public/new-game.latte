@@ -137,7 +137,7 @@
         {_'Pokud jste registrovaní v <a href="%s">Laser Lize</a>, svůj účet najdete pomocí tlačítka %s.', context: 'game', format: [App\Core\App::getLink(['public', 'liga']), (string) $searchBtn]|noescape}
         </p>
         {foreach $vests as $vest}
-            {include '../../components/new-game/vestRow.latte', $vest, $colors, $icons, true}
+            {include '../../components/new-game/vestRow.latte', $vest, $colors, $icons, true, $nameLength}
         {/foreach}
     </div>
 {/define}
@@ -288,7 +288,7 @@
         <input id="player-name-{$vest->vestNum}" tabindex="{$vest->vestNum}" type="text"
                class="form-control player-name" autocomplete="off"
                aria-label="{_'Přezdívka hráče na vestě %s', format:[$vest->vestNum]}"
-               name="player[{$vest->vestNum}][name]" maxlength="12">
+               name="player[{$vest->vestNum}][name]" maxlength="{$nameLength}">
 
         <button type="button" class="btn btn-info btn-sm search-user" data-toggle="tooltip"
                 title="{_'Vyhledat hráče'}">

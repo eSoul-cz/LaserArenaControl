@@ -10,6 +10,8 @@ use App\DataObjects\Highlights\GameHighlight;
 use App\DataObjects\Highlights\HighlightCollection;
 use App\DataObjects\Highlights\HighlightPlayer;
 use App\DataObjects\Highlights\TrophyHighlight;
+use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\Cutover\UnverifiedSwitchPage;
 use App\Game\Application\GameMigration;
 use App\Game\Application\GameMigrationOptions;
 use App\Game\Application\UnifiedGamesSwitch;
@@ -19,6 +21,7 @@ use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game;
 use App\Gate\Gate;
 use App\Gate\GateGames;
+use App\Groups\Application\GroupAnnouncement;
 use App\Services\FeatureConfig;
 use App\Services\GameHighlight\GameHighlightService;
 use App\Services\LaserLiga\LigaApi;
@@ -83,6 +86,10 @@ final class GateUnifiedTest extends TestCase
         foreach ([System::Evo5, System::Evo6] as $system) {
             $migration->backfill($migration->source($system), $options);
         }
+        // As `games:cutover` leaves a database: with the switch on, one with legacy games is served only once verified
+        $cutover = App::getServiceByType(CutoverState::class);
+        self::assertNotNull($cutover);
+        $cutover->markVerified([], $cutover->fingerprint());
         self::clearCaches();
     }
 
@@ -310,9 +317,11 @@ final class GateUnifiedTest extends TestCase
     private function gate(bool $unified): Gate {
         $config = App::getServiceByType(Config::class);
         $live = App::getServiceByType(LiveGames::class);
+        $announcement = App::getServiceByType(GroupAnnouncement::class);
         self::assertNotNull($config);
         self::assertNotNull($live);
-        return new Gate($config, $live, new UnifiedGamesSwitch($unified), $this->gateGames());
+        self::assertNotNull($announcement);
+        return new Gate($config, $live, new UnifiedGamesSwitch($unified), $this->gateGames(), $announcement);
     }
 
     private function gateGames(): GateGames {
@@ -328,7 +337,12 @@ final class GateUnifiedTest extends TestCase
             $container->removeService($name);
             $container->addService($name, new UnifiedGamesSwitch($unified));
         }
-        foreach (['App\\Gate\\Gate', 'App\\Http\\Controllers\\Gate\\GateController', 'App\\Http\\Controllers\\Api\\GameHelpers'] as $class) {
+        // Whether the database may be served is remembered for the life of the process: asked anew, not left behind
+        $rebuilt = [
+            'App\\Gate\\Gate', 'App\\Http\\Controllers\\Gate\\GateController', 'App\\Http\\Controllers\\Api\\GameHelpers',
+            CutoverState::class, UnverifiedSwitchPage::class,
+        ];
+        foreach ($rebuilt as $class) {
             foreach ($container->findByType($class) as $name) {
                 $container->removeService($name);
             }

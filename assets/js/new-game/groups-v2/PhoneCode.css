@@ -1,0 +1,23 @@
+/* The code for phones: as large as the dialog and the screen allow. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-phone-code {
+        display: grid;
+        justify-items: center;
+        gap: var(--space-xs);
+        text-align: center;
+    }
+
+    /* The SVG brings its own white ground: a code is read dark on light, whatever the look of the page */
+    .app-phone-code__qr {
+        inline-size: min(100%, 60vh, 32rem);
+        aspect-ratio: 1;
+    }
+
+    .app-phone-code__qr svg {
+        display: block;
+        inline-size: 100%;
+        block-size: 100%;
+    }
+}

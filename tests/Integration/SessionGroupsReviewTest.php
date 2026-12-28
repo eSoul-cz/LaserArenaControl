@@ -167,6 +167,57 @@ final class SessionGroupsReviewTest extends TestCase
     }
 
     #[Test]
+    public function a_division_is_taken_back_once_and_only_while_the_teams_are_as_it_left_them(): void {
+        $code = SessionGroupWorld::game(
+            null,
+            [
+                ['id' => null, 'name' => 'Draci', 'color' => 0, 'people' => ['Ela', 'Filip'], 'ids' => []],
+                ['id' => null, 'name' => 'Rysi', 'color' => 1, 'people' => ['Iva', 'Jakub'], 'ids' => []],
+            ],
+            new DateTimeImmutable('-1 hour'),
+        );
+        $before = $this->ok('POST', '/groups', ['fromGame' => $code]);
+        $group = '/groups/' . $before['id'];
+        $shape = static fn (array $answer): array => array_map(
+            static fn (array $team): array => [$team['id'], $team['name'], $team['retired'], $team['people']],
+            $answer['teams'],
+        );
+        $division = ['who' => 'all', 'size' => 2, 'fill' => false, 'create' => true];
+
+        $preview = $this->ok('POST', $group . '/teams/divide', [...$division, 'dryRun' => true]);
+        $new = array_filter($preview['plan']['teams'], static fn (array $team) => $team['teamId'] === null);
+        self::assertSame([2, 2], array_values(array_map(static fn (array $team) => count($team['people']), $new)));
+        self::assertSame($shape($before), $shape($this->ok('GET', $group)));
+
+        $divided = $this->ok('POST', $group . '/teams/divide', $division);
+        self::assertNotSame($shape($before), $shape($divided['group']));
+        $undone = $this->ok('POST', $group . '/teams/divide/undo', ['undo' => $divided['undo']]);
+        self::assertSame($shape($before), $shape($undone));
+        [$status, $again] = $this->api('POST', $group . '/teams/divide/undo', ['undo' => $divided['undo']]);
+        self::assertSame([409, 'nothing-to-undo'], [$status, $again['values']['reason']]);
+
+        // A team renamed since: the division stays
+        $divided = $this->ok('POST', $group . '/teams/divide', $division);
+        $live = array_values(array_filter($divided['group']['teams'], static fn (array $team) => ! $team['retired']));
+        $renamed = $this->ok('PATCH', $group . '/teams/' . $live[0]['id'], ['name' => 'Vlci']);
+        [$status, $late] = $this->api('POST', $group . '/teams/divide/undo', ['undo' => $divided['undo']]);
+        self::assertSame([409, 'nothing-to-undo'], [$status, $late['values']['reason']]);
+        self::assertSame($shape($renamed), $shape($this->ok('GET', $group)));
+    }
+
+    #[Test]
+    public function reading_the_group_of_the_form_does_not_take_it_over(): void {
+        $group = $this->oldGroup([]);
+
+        [$status] = $this->api('GET', '/groups/' . $group . '?peek=1');
+        self::assertSame(204, $status);
+        self::assertNull(DB::select('session_group_state', '[group_id]')->where('[group_id] = %i', $group)->fetch(false));
+
+        $this->ok('GET', '/groups/' . $group);
+        self::assertSame($group, $this->ok('GET', '/groups/' . $group . '?peek=1')['id']);
+    }
+
+    #[Test]
     public function a_group_is_not_taken_over_while_a_game_is_being_written(): void {
         $group = $this->oldGroup([]);
         SessionGroupWorld::game(
@@ -507,6 +558,21 @@ final class SessionGroupsReviewTest extends TestCase
         self::assertNotNull(
             DB::select('session_group_state', '[archived_at]')->where('[group_id] = %i', $group)->fetchSingle(false),
         );
+    }
+
+    #[Test]
+    public function an_old_group_without_a_name_is_taken_over_under_its_date(): void {
+        $group = $this->oldGroup([]);
+        DB::update(GameGroup::TABLE, ['name' => '', 'created_at' => new DateTimeImmutable('2019-03-05 14:30:00')], ['[id_group] = %i', $group]);
+        ModelRepository::clearInstances();
+        $read = $this->service(GroupRepository::class)->find($group);
+        self::assertNotNull($read);
+
+        $this->service(GroupChanges::class)->adopt($read);
+
+        foreach ([['session_groups', '[id]'], [GameGroup::TABLE, '[id_group]']] as [$table, $key]) {
+            self::assertSame('Skupina 05.03.2019 14:30', DB::select($table, '[name]')->where($key . ' = %i', $group)->fetchSingle(false), $table);
+        }
     }
 
     #[Test]

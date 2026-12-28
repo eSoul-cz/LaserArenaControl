@@ -43,6 +43,8 @@ final class DbInstallRepeatTest extends TestCase
     }
 
     protected function tearDown(): void {
+        // Left open, it counts as another application on the database, which `games:way-back` refuses to run beside
+        DB::getConnection()->connection->disconnect();
         DB::init($this->connection);
     }
 
@@ -103,7 +105,7 @@ final class DbInstallRepeatTest extends TestCase
         // LAC's tables of the session groups point to the library's, so they go first
         $tables = [
             'session_team_games', 'session_team_people', 'session_teams', 'session_distinct', 'session_payments', 'session_people',
-            'session_queue', 'session_loads', 'session_undo', 'session_group_state',
+            'session_queue', 'session_loads', 'session_undo', 'session_divide_undo', 'session_merge_undo', 'session_tablets', 'session_join_entries', 'session_join_links', 'session_group_state',
             'group_payments', 'session_group_reservations', 'roster_members', 'session_groups', 'rosters',
         ];
         $this->requireDisposableDatabase(...$tables);
@@ -133,6 +135,28 @@ final class DbInstallRepeatTest extends TestCase
             self::assertNull($player->roster_member_id);
         } finally {
             DB::delete('games', ['[id] = %i', $game]);
+        }
+    }
+
+    /** LaserLiga takes 50 characters in a nickname; an installation that held 20 gets the wider column once. */
+    #[Test]
+    public function the_nickname_of_an_older_installation_is_widened_and_keeps_its_players(): void {
+        DB::delete('players', ['[code] = %s', '1-WIDE1']);
+        DB::query('ALTER TABLE [players] CHANGE [nickname] [nickname] varchar(20) NOT NULL');
+        $versions = (array) Info::get('db_version', []);
+        $versions['players'] = '0.1';
+        Info::set('db_version', $versions);
+        DB::insert('players', ['code' => '1-WIDE1', 'nickname' => 'Twenty characters ok', 'email' => 'wide@example.test']);
+
+        try {
+            self::assertTrue(DbInstall::install());
+            self::assertTrue(DbInstall::install());
+
+            $column = DB::query('SHOW COLUMNS FROM [players] LIKE %s', 'nickname')->fetch(false);
+            self::assertSame(['varchar(50)', 'NO'], [$column?->Type, $column?->Null]);
+            self::assertSame('Twenty characters ok', DB::select('players', '[nickname]')->where('[code] = %s', '1-WIDE1')->fetchSingle(false));
+        } finally {
+            DB::delete('players', ['[code] = %s', '1-WIDE1']);
         }
     }
 

@@ -23,6 +23,7 @@ abstract class GroupController extends Controller
                 new ErrorResponse(
                     $e->getMessage(),
                     match ($e->status) {
+                        401     => ErrorType::ACCESS,
                         404     => ErrorType::NOT_FOUND,
                         default => ErrorType::VALIDATION,
                     },

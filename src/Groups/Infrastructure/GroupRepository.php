@@ -176,6 +176,26 @@ final readonly class GroupRepository
     }
 
     /**
+     * Whether a group of a game hides its results: the group it is set to, or a group of one of its people.
+     *
+     * @param list<int> $memberIds
+     */
+    public function resultsHidden(?int $groupId, array $memberIds): bool {
+        $conditions = [];
+        if ($groupId !== null) {
+            $conditions[] = ['[group_id] = %i', $groupId];
+        }
+        if ($memberIds !== []) {
+            $conditions[] = ['[group_id] IN (SELECT [session_group_id] FROM [roster_members] WHERE [id] IN %in)', $memberIds];
+        }
+
+        return $conditions !== [] && $this->db->query(
+            'SELECT 1 FROM [session_group_state] WHERE [results_hidden] = 1 AND (%or) LIMIT 1',
+            $conditions,
+        )->fetchSingle() !== null;
+    }
+
+    /**
      * @param array<string,mixed> $values
      */
     public function updateState(int $groupId, array $values): void {
@@ -349,7 +369,8 @@ final readonly class GroupRepository
         }
 
         return $this->db->query(
-            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id]
+            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id],
+                    (SELECT [mode_id] FROM [game_legacy_modes] WHERE [game_id] = [games.id]) AS [mode_id]
              FROM [games] WHERE %or ORDER BY [start], [id]',
             $conditions,
         )->fetchAll();
@@ -545,6 +566,25 @@ final readonly class GroupRepository
             'UPDATE [session_payments] SET [game_code] = NULL WHERE [member_id] IN %in AND [game_code] = %s',
             $memberIds,
             $loadId,
+        );
+    }
+
+    /** What one person paid for a game is now what another one paid for it, unless they paid it themselves */
+    public function movePayment(int $from, int $to, string $code): void {
+        $this->db->query(
+            'UPDATE IGNORE [session_payments] SET [member_id] = %i WHERE [member_id] = %i AND [game_code] = %s',
+            $to,
+            $from,
+            $code,
+        );
+    }
+
+    /** No team of the group played the game */
+    public function forgetPlayedAs(string $code, int $groupId): void {
+        $this->db->query(
+            'DELETE [s] FROM [session_team_games] [s] JOIN [session_teams] [t] ON [t.id] = [s.team_id] WHERE [s.game_code] = %s AND [t.group_id] = %i',
+            $code,
+            $groupId,
         );
     }
 
@@ -853,6 +893,14 @@ final readonly class GroupRepository
     /** Give the games of a person to another one, or to nobody */
     public function relinkPlayers(int $from, ?int $to): void {
         $this->db->query('UPDATE [game_players] SET %a WHERE [roster_member_id] = %i', ['roster_member_id' => $to], $from);
+    }
+
+    /**
+     * The entry of a phone whose person was merged away goes on with who stays, who is not the phone's to change: without
+     * this the phone would say the staff removed them.
+     */
+    public function moveJoinEntries(int $from, int $to): void {
+        $this->db->query('UPDATE [session_join_entries] SET %a WHERE [member_id] = %i', ['member_id' => $to, 'owned' => 0], $from);
     }
 
     public function linkPlayer(int $playerId, ?int $memberId): void {

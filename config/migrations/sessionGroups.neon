@@ -219,6 +219,25 @@ tables:
 				refColumn: id
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# The last merge of two people of each group, to take it back once (App\Groups\Infrastructure\MergeJournal)
+	session_merge_undo:
+		order: 79
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`token` char(32) NOT NULL,
+			`changes` longtext NOT NULL,
+			`created_at` datetime NOT NULL,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
 	# Who was put on which vest of a load, until its result file is imported; by the load id (hash and time of the load)
 	session_loads:
 		order: 79
@@ -237,6 +256,25 @@ tables:
 			-
 				name: group_id
 				columns: [group_id]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# The last division of each group into teams, to take it back once (App\Groups\Infrastructure\DivisionJournal)
+	session_divide_undo:
+		order: 79
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`token` char(32) NOT NULL,
+			`teams` longtext NOT NULL,
+			`created_at` datetime NOT NULL,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
 		foreignKeys:
 			-
 				column: group_id
@@ -264,5 +302,78 @@ tables:
 				column: group_id
 				refTable: session_groups
 				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# The customers' tablets: the device's key (its hash), and the group sent to it with the token that opens it
+	session_tablets:
+		order: 79
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`name` varchar(20) NOT NULL,
+			`secret_hash` char(64) NOT NULL,
+			`group_id` int unsigned NULL,
+			`token` char(64) NULL,
+			`seen_at` datetime NOT NULL,
+			`created_at` datetime NOT NULL,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: secret_hash
+				columns: [secret_hash]
+				unique: true
+			-
+				name: token
+				columns: [token]
+				unique: true
+			-
+				name: group_id
+				columns: [group_id]
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: SET NULL
+				onUpdate: CASCADE
+	# Joining by phone (App\Groups\Application\PhoneJoin): the open codes. No foreign key on the group, so a deleted
+	# group's code is still ended at LaserLiga.
+	session_join_links:
+		order: 81
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`url` varchar(255) NOT NULL,
+			`cursor` int unsigned NOT NULL DEFAULT 0,
+			`ok_at` datetime NULL,
+			`failed` tinyint(1) NOT NULL DEFAULT 0,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+	# What each entry of a phone became: `sent` as last applied, `agreed` as LaserLiga was last told
+	session_join_entries:
+		order: 82
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`entry_id` int unsigned NOT NULL,
+			`kind` enum('person','team') NOT NULL,
+			`member_id` int unsigned NULL,
+			`team_id` int unsigned NULL,
+			`owned` tinyint(1) NOT NULL DEFAULT 1,
+			`revision` int unsigned NOT NULL,
+			`sent` text NOT NULL,
+			`agreed` text NOT NULL,
+			`report` tinyint(1) NOT NULL DEFAULT 1,
+			PRIMARY KEY (`group_id`, `entry_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_join_links
+				refColumn: group_id
 				onDelete: CASCADE
 				onUpdate: CASCADE

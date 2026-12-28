@@ -1,0 +1,24 @@
+/* SameNameLine: a quiet line under the field, so that the typing goes on. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-same-name {
+        display: grid;
+        gap: var(--space-2xs);
+    }
+
+    .app-same-name:empty {
+        display: none;
+    }
+
+    .app-same-name__row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2xs);
+        padding: var(--space-2xs) var(--space-s);
+        border: thin solid var(--warning);
+        border-radius: var(--radius-control);
+        overflow-wrap: anywhere;
+    }
+}

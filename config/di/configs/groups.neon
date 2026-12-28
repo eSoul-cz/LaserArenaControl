@@ -8,6 +8,7 @@ services:
 	groups.repository: App\Groups\Infrastructure\GroupRepository
 	groups.mirror: App\Groups\Infrastructure\GroupMirror
 	groups.current: App\Groups\Infrastructure\CurrentGames
+	groups.merges: App\Groups\Infrastructure\MergeJournal
 	groups.details: App\Groups\Application\GroupDetails
 	groups.changes: App\Groups\Application\GroupChanges
 	groups.adoption: App\Groups\Application\GroupAdoption
@@ -15,11 +16,25 @@ services:
 	groups.groups: App\Groups\Application\Groups
 	groups.people: App\Groups\Application\People
 	groups.teams: App\Groups\Application\Teams
+	groups.divisions: App\Groups\Infrastructure\DivisionJournal
 	groups.clearing: App\Groups\Application\ClearSessionGroups
 	groups.gameLinks: App\Groups\Application\GameLinks
 	groups.results: App\Groups\Application\Results
 	groups.queue: App\Groups\Application\Queue
 	groups.paying: App\Groups\Application\Paying
+	# The ranking of a group the staff asked to see on the gate
+	groups.announcement: App\Groups\Application\GroupAnnouncement
+	# The group's switch to hide its results on the gate
+	groups.hiding: App\Groups\Application\GroupHiding
+	groups.tabletRepository: App\Groups\Infrastructure\TabletRepository
+	groups.tablets: App\Groups\Application\Tablets
+	# Joining by phone through LaserLiga
+	groups.joinRepository: App\Groups\Infrastructure\JoinRepository
+	groups.phoneSetup: App\Groups\Application\PhoneSetup
+	groups.phoneEntries: App\Groups\Application\PhoneEntries
+	groups.phoneJoin: App\Groups\Application\PhoneJoin
+	groups.operatorWins: App\Groups\Application\OperatorWins
+	groups.tabletAccounts: App\Groups\Application\TabletAccounts
 
 search:
 	groups.controllers:

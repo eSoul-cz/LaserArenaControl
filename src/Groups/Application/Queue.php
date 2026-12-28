@@ -48,7 +48,7 @@ final readonly class Queue
     /**
      * The next games of the rotation: who has waited longest plays first.
      */
-    public function generate(int $groupId, int $size, int $games, bool $solo, bool $fair): void {
+    public function generate(int $groupId, int $size, int $games, bool $solo, bool $fair, string $addedBy = 'staff'): void {
         $detail = $this->details->detail($groupId);
         $people = [];
         $paused = [];
@@ -81,7 +81,7 @@ final readonly class Queue
                 'rotation',
                 $solo,
                 $solo ? [['color' => 0, 'teamId' => null, 'people' => $game]] : $this->split($game, $strength, $fair),
-                'staff',
+                $addedBy,
                 $sort++,
             );
         }

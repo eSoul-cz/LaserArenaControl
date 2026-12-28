@@ -17,7 +17,9 @@ final readonly class GroupAnnouncement
     public function __construct(private SessionGroupsSwitch $switch) {
     }
 
+    /** The ranking takes the gate, also from an own event that would keep it off */
     public function show(int $groupId): void {
+        Info::set('gate-event', null);
         Info::set(self::KEY, ['group' => $groupId, 'time' => time()]);
     }
 

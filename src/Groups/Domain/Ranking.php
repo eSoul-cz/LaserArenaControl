@@ -91,10 +91,13 @@ final readonly class Ranking
             }
             return $id;
         };
-        // Sides without a named team: the team of the group with exactly these people, if there is one
+        // Sides without a named team: the team of the group with exactly these people, if there is one. A team nobody is
+        // in has no result of its own: it would take those of the sides with nobody of the group on them.
         $byPeople = [];
         foreach ($teams as $team) {
-            $byPeople[self::peopleKey(array_map(static fn (int $id) => 'p' . $id, array_keys($team->people)))] = $newest($team->id);
+            if ($team->people !== []) {
+                $byPeople[self::peopleKey(array_map(static fn (int $id) => 'p' . $id, array_keys($team->people)))] = $newest($team->id);
+            }
         }
 
         /** @var array<string,Line> $lines */
@@ -103,7 +106,6 @@ final readonly class Ranking
             if ($game->solo) {
                 continue;
             }
-            $winner = self::winner($game);
             foreach ($game->sides as $side) {
                 $players = array_values(array_filter($game->players, static fn (RankingPlayer $p) => $p->color === $side->color));
                 $keys = array_map(static fn (RankingPlayer $p) => $p->key, $players);
@@ -127,7 +129,7 @@ final readonly class Ranking
                 $lines[$key]['names'][] = $side->name;
                 $lines[$key]['score'] += $side->score;
                 $lines[$key]['games']++;
-                $lines[$key][$winner === null ? 'draws' : ($winner === $side->color ? 'wins' : 'losses')]++;
+                $lines[$key][$game->winner === null ? 'draws' : ($game->winner === $side->color ? 'wins' : 'losses')]++;
             }
         }
 
@@ -170,60 +172,6 @@ final readonly class Ranking
     private static function peopleKey(array $keys): string {
         sort($keys);
         return implode('-', $keys);
-    }
-
-    /**
-     * The colour of the winning team, null for a draw: as the game modes of LaserMaxx decide it.
-     */
-    private static function winner(RankingGame $game): ?int {
-        if ($game->lives !== null) {
-            return self::lastAlive($game, $game->lives);
-        }
-        $sides = $game->sides;
-        usort($sides, static fn (RankingSide $a, RankingSide $b): int => $b->score <=> $a->score);
-        if (count($sides) === 2 && $sides[0]->score + $sides[0]->bonus === $sides[1]->score + $sides[1]->bonus) {
-            return null;
-        }
-
-        return $sides[0]->color ?? null;
-    }
-
-    /** Counter Strike: a team is out when its lives less its deaths are 0 */
-    private static function lastAlive(RankingGame $game, int $lives): ?int {
-        $teams = [];
-        foreach ($game->sides as $side) {
-            $teams[$side->color] = ['alive' => 0, 'hits' => 0];
-        }
-        foreach ($game->players as $player) {
-            if (isset($teams[$player->color])) {
-                $teams[$player->color]['alive'] += $lives - $player->deaths;
-                $teams[$player->color]['hits'] += $player->hits;
-            }
-        }
-        if (count($teams) === 2) {
-            [$first, $second] = array_keys($teams);
-            if ($teams[$first]['alive'] === 0 && $teams[$second]['alive'] > 0) {
-                return $second;
-            }
-            if ($teams[$first]['alive'] > 0 && $teams[$second]['alive'] === 0) {
-                return $first;
-            }
-            return match ($teams[$first]['hits'] <=> $teams[$second]['hits']) {
-                1       => $first,
-                -1      => $second,
-                default => null,
-            };
-        }
-        $winner = null;
-        $most = 0;
-        foreach ($teams as $color => $team) {
-            if ($team['alive'] !== 0 && $team['hits'] > $most) {
-                $most = $team['hits'];
-                $winner = $color;
-            }
-        }
-
-        return $winner;
     }
 
     /**

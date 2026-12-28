@@ -17,8 +17,6 @@ final readonly class RankingPlayer
         public string $name,
         public int    $skill,
         public int    $color,
-        public int    $hits = 0,
-        public int    $deaths = 0,
     ) {
     }
 }

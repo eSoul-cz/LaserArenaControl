@@ -27,6 +27,7 @@ final class GroupRanking
      * @param array<int,list<Row>>              $players    By game
      * @param array<int,list<Row>>              $sides      By game
      * @param array<string,array<int,int>>      $teamGames  Team by game code and colour
+     * @param array<string,int>                 $winners    Colour of the winning team by game code; none for a draw
      */
     public static function of(
         int   $groupId,
@@ -37,6 +38,7 @@ final class GroupRanking
         array $players,
         array $sides,
         array $teamGames,
+        array $winners,
     ): Ranking {
         $byName = [];
         foreach ($members as $id => $member) {
@@ -59,10 +61,14 @@ final class GroupRanking
                     $name = (string) $player->name;
                     $key = NameKey::of($name);
                     $personId = $byName[$key] ?? null;
-                    if ($personId !== null && in_array($personId, $present, false)) {
+                    if ($personId !== null && (in_array($personId, $present, false) || isset($ranked['p' . $personId]))) {
                         $personId = null; // two of one name in one game are two people
                     }
                     $identity = $personId === null ? 'n' . ($key === '' ? $name : $key) : 'p' . $personId;
+                    // LaserLiga knows them by name only, the game by their vests: each keeps a line
+                    for ($namesake = 2, $base = $identity; $personId === null && isset($ranked[$identity]); $namesake++) {
+                        $identity = $base . '#' . $namesake;
+                    }
                 } elseif (isset($members[$personId])) {
                     $identity = 'p' . $personId;
                 } else {
@@ -74,8 +80,6 @@ final class GroupRanking
                     $personId === null ? (string) $player->name : $members[$personId]->displayName(),
                     (int) $player->skill,
                     (int) ($player->color ?? 0),
-                    (int) $player->hits,
-                    (int) $player->deaths,
                 );
             }
             $games[] = new RankingGame(
@@ -87,11 +91,10 @@ final class GroupRanking
                         (string) ($side->name ?? ''),
                         $teamGames[(string) $game->code][(int) ($side->color ?? 0)] ?? null,
                         (int) $side->score,
-                        (int) ($side->bonus ?? 0),
                     ),
                     $sides[$id] ?? [],
                 ),
-                preg_match('/CS:?GO/i', (string) $game->mode_name) === 1 && $game->lives !== null ? (int) $game->lives : null,
+                $winners[(string) $game->code] ?? null,
             );
         }
 

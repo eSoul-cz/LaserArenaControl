@@ -15,7 +15,6 @@ final readonly class RankingSide
         public string $name,
         public ?int   $teamId,
         public int    $score,
-        public int    $bonus,
     ) {
     }
 }

@@ -7,6 +7,14 @@ namespace Tests\Integration;
 use App\Core\Info;
 use App\Groups\Application\GroupAnnouncement;
 use DateTimeImmutable;
+use Lsr\Core\App;
+use Lsr\LgDomain\Db\DibiGameRepository;
+use Lsr\LgDomain\Game\Game;
+use Lsr\LgDomain\Game\Player;
+use Lsr\LgDomain\Game\Stats\BonusCounts;
+use Lsr\LgDomain\Game\Stats\Evo5PlayerStats;
+use Lsr\LgDomain\Game\System;
+use Lsr\LgDomain\Game\Team;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\InProcessClient;
@@ -105,6 +113,84 @@ final class SessionGroupRankingTest extends TestCase
         $this->ok('POST', '/groups/' . $group . '/announce');
         Info::set(GroupAnnouncement::KEY, ['group' => $group, 'time' => time() - 3600]);
         self::assertNotSame('gate.screens.group_ranking', $this->gate()[0]);
+    }
+
+    #[Test]
+    public function announcing_the_results_takes_an_own_event_off_the_gate(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $this->ok('POST', '/gate/event', ['event' => 'party', 'time' => 600]);
+
+        $this->ok('POST', '/groups/' . $group . '/announce');
+
+        self::assertSame('gate.screens.group_ranking', $this->gate()[0]);
+    }
+
+    #[Test]
+    public function a_game_is_won_by_the_team_its_mode_names_whatever_the_score(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $ids = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'id', 'displayName');
+        // Counter Strike against people who are not the group's: our team is out of lives, theirs is not
+        $this->duel(
+            null,
+            'CSGO',
+            ['name' => 'Kuba', 'id' => $ids['Kuba'], 'score' => 900, 'hits' => 5, 'deaths' => 3, 'shields' => 0],
+            ['name' => 'Cizí', 'id' => null, 'score' => 100, 'hits' => 9, 'deaths' => 0, 'shields' => 0],
+        );
+        // Bases: a team's shields are its base destroyed by the other one
+        $this->duel(
+            $group,
+            'Základny',
+            ['name' => 'Terka', 'id' => $ids['Terka'], 'score' => 100, 'hits' => 1, 'deaths' => 1, 'shields' => 0],
+            ['name' => 'Host', 'id' => null, 'score' => 900, 'hits' => 9, 'deaths' => 1, 'shields' => 1],
+        );
+
+        $teams = $this->ok('GET', '/groups/' . $group)['ranking']['teams'];
+
+        $lines = [];
+        foreach ($teams as $team) {
+            $lines[implode(',', $team['people'])] = [$team['wins'], $team['draws'], $team['losses']];
+        }
+        ksort($lines);
+        self::assertSame(['Host' => [0, 0, 1], 'Kuba' => [0, 0, 1], 'Terka' => [1, 0, 0]], $lines);
+    }
+
+    #[Test]
+    public function two_of_one_name_in_one_game_stay_two_people(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $side = static fn (int $color, string $name): array
+            => ['id' => null, 'name' => $name, 'color' => $color, 'people' => ['Honza', 'Kuba'], 'ids' => []];
+        SessionGroupWorld::game($group, [$side(0, 'Red'), $side(1, 'Green')], new DateTimeImmutable('-1 minute'));
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $kuba = array_column($detail['persons'], 'id', 'displayName')['Kuba'];
+        $people = array_map(static fn (array $p) => [$p['name'], $p['personId']], $detail['ranking']['people']);
+        sort($people);
+
+        // The group's Kuba is one of the two of his name; the other is someone else
+        self::assertSame([['Honza', null], ['Honza', null], ['Kuba', null], ['Kuba', $kuba]], $people);
+        self::assertCount(2, $detail['ranking']['teams']);
+    }
+
+    /**
+     * A finished game of two sides of one player each.
+     *
+     * @param array{name:string,id:int|null,score:int,hits:int,deaths:int,shields:int} $red
+     * @param array{name:string,id:int|null,score:int,hits:int,deaths:int,shields:int} $green
+     */
+    private function duel(?int $groupId, string $mode, array $red, array $green): void {
+        $start = new DateTimeImmutable('-1 hour');
+        $game = new Game(System::Evo5, 'g' . bin2hex(random_bytes(6)), $start, modeName: $mode, end: $start->modify('+15 minutes'), lives: 3, groupId: $groupId);
+        foreach ([$red, $green] as $color => $data) {
+            $side = new Team($color, $data['name'], $data['score'], position: $data['score'] >= 500 ? 1 : 2);
+            $game->addTeam($side);
+            $player = new Player(System::Evo5, $color + 1, $data['name'], $data['score'], 300, hits: $data['hits'], deaths: $data['deaths']);
+            $player->stats = new Evo5PlayerStats(bonus: new BonusCounts(shield: $data['shields']));
+            $player->rosterMemberId = $data['id'];
+            $game->addPlayer($player, $side);
+        }
+        $repository = App::getServiceByType(DibiGameRepository::class);
+        self::assertInstanceOf(DibiGameRepository::class, $repository);
+        $repository->save($game);
     }
 
     #[Test]

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Game\Application\Query\GameFilter;
+use App\Game\Application\View\GameViews;
+use App\Game\Application\View\TeamView;
 use App\Groups\Application\View\GamePlayer;
 use App\Groups\Application\View\GroupDetail;
 use App\Groups\Application\View\GroupGame;
@@ -45,6 +48,7 @@ final readonly class GroupDetails
     public function __construct(
         private GroupRepository $repository,
         private CurrentGames    $current,
+        private GameViews       $views,
     ) {
     }
 
@@ -397,7 +401,7 @@ final readonly class GroupDetails
             $paid,
             $this->suggest($row, $persons, $teamRows, $teamPeople, $gameRows, $games, $queue),
             ['round' => $rotation->round],
-            GroupRanking::of($groupId, $members, $teamRows, $teamPeople, $gameRows, $players, $sides, $teamGames),
+            GroupRanking::of($groupId, $members, $teamRows, $teamPeople, $gameRows, $players, $sides, $teamGames, $this->winners($gameRows)),
         );
     }
 
@@ -557,6 +561,34 @@ final readonly class GroupDetails
         }
 
         return $teams;
+    }
+
+    /**
+     * Who won each team game, as its mode decides it. Asked of the whole game: the ranking sees only the group's people.
+     *
+     * @param list<Row> $gameRows
+     *
+     * @return array<string,int> Colour of the winning team by game code; a drawn game has none
+     */
+    private function winners(array $gameRows): array {
+        $codes = [];
+        foreach ($gameRows as $game) {
+            if ($game->game_type !== 'SOLO') {
+                $codes[] = (string) $game->code;
+            }
+        }
+        if ($codes === []) {
+            return [];
+        }
+        $winners = [];
+        foreach ($this->views->find(new GameFilter(codes: $codes)) as $game) {
+            $winner = $game->mode?->getWin($game);
+            if ($winner instanceof TeamView) {
+                $winners[$game->code] = $winner->color;
+            }
+        }
+
+        return $winners;
     }
 
     /**

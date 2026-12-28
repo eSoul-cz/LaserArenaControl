@@ -38,9 +38,9 @@ final class RankingTest extends TestCase
         $players = [$this->player(1, 'A', 1, 0), $this->player(2, 'B', 1, 1), $this->player(3, 'C', 1, 2)];
 
         $ranking = Ranking::of([
-            // Two teams with the same total: a draw, although one has more without the bonus
-            $this->game([$players[0], $players[1]], [new RankingSide(0, 'Red', 10, 500, 0), new RankingSide(1, 'Green', 11, 400, 100)]),
-            $this->game([$players[0], $players[2]], [new RankingSide(0, 'Red', 10, 100, 0), new RankingSide(2, 'Blue', 12, 900, 0)]),
+            // A draw
+            $this->game([$players[0], $players[1]], [new RankingSide(0, 'Red', 10, 500), new RankingSide(1, 'Green', 11, 400)]),
+            $this->game([$players[0], $players[2]], [new RankingSide(0, 'Red', 10, 100), new RankingSide(2, 'Blue', 12, 900)], winner: 2),
         ], $teams);
 
         self::assertSame(
@@ -59,14 +59,15 @@ final class RankingTest extends TestCase
             new RankingTeam(12, 'Draci II', 3, [1 => 'A', 3 => 'C'], 10),
             new RankingTeam(13, 'Sokoli', 1, [4 => 'D'], null),
         ];
-        $win = [new RankingSide(0, 'Red', 10, 500, 0), new RankingSide(1, 'Green', 13, 400, 0)];
+        $win = [new RankingSide(0, 'Red', 10, 500), new RankingSide(1, 'Green', 13, 400)];
 
         $ranking = Ranking::of([
             $this->game(
                 [$this->player(1, 'A', 1, 0), $this->player(3, 'C', 1, 0), $this->player(4, 'D', 1, 1)],
-                [new RankingSide(0, 'Red', 12, 300, 0), new RankingSide(1, 'Green', 13, 200, 0)],
+                [new RankingSide(0, 'Red', 12, 300), new RankingSide(1, 'Green', 13, 200)],
+                winner: 0,
             ),
-            $this->game([$this->player(1, 'A', 1, 0), $this->player(2, 'B', 1, 0), $this->player(4, 'D', 1, 1)], $win),
+            $this->game([$this->player(1, 'A', 1, 0), $this->player(2, 'B', 1, 0), $this->player(4, 'D', 1, 1)], $win, winner: 0),
         ], $teams);
 
         self::assertEquals(
@@ -87,7 +88,8 @@ final class RankingTest extends TestCase
                 $this->player(3, 'C', 1, 1),
                 new RankingPlayer('nhost', null, 'Host', 1, 1),
             ],
-            [new RankingSide(0, $first, null, $score, 0), new RankingSide(1, $second, null, 0, 0)],
+            [new RankingSide(0, $first, null, $score), new RankingSide(1, $second, null, 0)],
+            winner: 0,
         );
 
         $ranking = Ranking::of([$solo, $game('Red team', 'Green team', 100), $game('Piráti', 'Žraloci', 200)], $teams);
@@ -102,14 +104,30 @@ final class RankingTest extends TestCase
     }
 
     #[Test]
-    public function in_counter_strike_the_team_still_alive_wins_whatever_the_score(): void {
+    public function a_team_nobody_is_in_takes_no_result_of_a_side_without_ranked_people(): void {
+        $teams = [new RankingTeam(10, 'Draci', 0, [1 => 'A'], null), new RankingTeam(11, 'Tým 2', 1, [], null)];
+
+        $ranking = Ranking::of([
+            $this->game(
+                [$this->player(1, 'A', 1, 0)],
+                [new RankingSide(0, 'Red', 10, 100), new RankingSide(1, 'Green', null, 900)],
+                winner: 1,
+            ),
+        ], $teams);
+
+        self::assertSame(['Draci'], array_column($ranking->teams, 'name'));
+        self::assertSame(0, $ranking->teams[0]->points);
+    }
+
+    #[Test]
+    public function the_winner_is_the_one_of_the_game_whatever_the_score(): void {
         $teams = [new RankingTeam(10, 'Draci', 0, [1 => 'A'], null), new RankingTeam(11, 'Sokoli', 1, [2 => 'B'], null)];
 
         $ranking = Ranking::of([
             $this->game(
-                [new RankingPlayer('p1', 1, 'A', 1, 0, hits: 9, deaths: 3), new RankingPlayer('p2', 2, 'B', 1, 1, hits: 1, deaths: 2)],
-                [new RankingSide(0, 'Red', 10, 900, 0), new RankingSide(1, 'Green', 11, 100, 0)],
-                lives: 3,
+                [$this->player(1, 'A', 1, 0), $this->player(2, 'B', 1, 1)],
+                [new RankingSide(0, 'Red', 10, 900), new RankingSide(1, 'Green', 11, 100)],
+                winner: 1,
             ),
         ], $teams);
 
@@ -121,8 +139,8 @@ final class RankingTest extends TestCase
      * @param list<RankingPlayer> $players
      * @param list<RankingSide>   $sides
      */
-    private function game(array $players, array $sides = [], bool $solo = false, ?int $lives = null): RankingGame {
-        return new RankingGame($solo, $players, $sides, $lives);
+    private function game(array $players, array $sides = [], bool $solo = false, ?int $winner = null): RankingGame {
+        return new RankingGame($solo, $players, $sides, $winner);
     }
 
     private function player(int $id, string $name, int $skill, int $color = 0): RankingPlayer {

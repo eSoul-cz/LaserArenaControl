@@ -90,4 +90,27 @@ final class SessionGroupHidingTest extends TestCase
     private function gate(): string {
         return InProcessClient::send('GET', '/gate')->getHeaderLine('X-Screen');
     }
+
+    #[Test]
+    public function hiding_a_group_hides_its_game_announced_before(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $this->ok('POST', '/api/results-hiding', ['mode' => 'open']);
+        $this->ok('POST', '/api/results-hiding/announce');
+        self::assertStringNotContainsString('results.hidden', $this->gate());
+
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+
+        self::assertStringContainsString('results.hidden', $this->gate());
+    }
+
+    #[Test]
+    public function switching_the_gates_hiding_on_takes_an_announced_ranking_off_the_gate(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $this->ok('POST', '/groups/' . $group . '/announce');
+        self::assertStringContainsString('group_ranking', $this->gate());
+
+        $this->ok('POST', '/api/results-hiding', ['mode' => 'open']);
+
+        self::assertStringNotContainsString('group_ranking', $this->gate());
+    }
 }

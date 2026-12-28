@@ -369,7 +369,7 @@ final readonly class GroupRepository
         }
 
         return $this->db->query(
-            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id], [lives]
+            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id]
              FROM [games] WHERE %or ORDER BY [start], [id]',
             $conditions,
         )->fetchAll();
@@ -388,7 +388,7 @@ final readonly class GroupRepository
         $players = [];
         foreach ($this->db->query(
             'SELECT [p.id], [p.game_id], [p.vest], [p.name], [p.score], [p.skill], [p.position], [p.roster_member_id],
-                    [p.user_id], [p.hits], [p.deaths], [t.color], [m.session_group_id] AS [member_group]
+                    [p.user_id], [t.color], [m.session_group_id] AS [member_group]
              FROM [game_players] [p]
              LEFT JOIN [game_teams] [t] ON [t.id] = [p.team_id]
              LEFT JOIN [roster_members] [m] ON [m.id] = [p.roster_member_id]
@@ -412,7 +412,7 @@ final readonly class GroupRepository
         }
         $teams = [];
         foreach ($this->db->query(
-            'SELECT [game_id], [color], [name], [score], [bonus], [position] FROM [game_teams] WHERE [game_id] IN %in ORDER BY [position], [color]',
+            'SELECT [game_id], [color], [name], [score], [position] FROM [game_teams] WHERE [game_id] IN %in ORDER BY [position], [color]',
             $gameIds,
         )->fetchAll() as $row) {
             $teams[(int) $row->game_id][] = $row;

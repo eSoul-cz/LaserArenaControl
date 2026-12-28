@@ -142,9 +142,12 @@ final readonly class Groups
             }
         });
         if ($resultsHidden !== null) {
-            // Its announced ranking goes with it
-            if ($resultsHidden && ($this->announcement->last()['group'] ?? null) === $groupId) {
-                $this->announcement->clear();
+            if ($resultsHidden) {
+                // Its announced ranking goes with it, and a game of it announced before is hidden again
+                if (($this->announcement->last()['group'] ?? null) === $groupId) {
+                    $this->announcement->clear();
+                }
+                $this->hiding->forgetAnnounced(array_column($group->gamesPlayed, 'code'));
             }
             $this->events->trigger('gate-reload', ['type' => 'results-hiding', 'time' => time()]);
         }

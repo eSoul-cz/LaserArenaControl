@@ -10,9 +10,10 @@
 			"status": 200,
 			"response": {"url": "{url}", "expiresAt": "{date}"}
 		},
-		{"step": "phone A adds a team", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"type": "team", "name": "Tygři"}},
-		{"step": "phone A adds Terka", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
-		{"step": "phone B adds Honza", "from": "phone", "device": "b", "method": "POST", "path": "entries", "body": {"type": "person", "name": "Honza", "teamId": "{team:Draci}"}},
+		{"step": "phone A adds a team", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "11111111111111111111111111111111", "type": "team", "name": "Tygři"}},
+		{"step": "phone A adds Terka", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "22222222222222222222222222222222", "type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
+		{"step": "phone A sends Terka again, the answer got lost", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "22222222222222222222222222222222", "type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
+		{"step": "phone B adds Honza", "from": "phone", "device": "b", "method": "POST", "path": "entries", "body": {"clientId": "33333333333333333333333333333333", "type": "person", "name": "Honza", "teamId": "{team:Draci}"}},
 		{
 			"step": "take",
 			"from": "lac",

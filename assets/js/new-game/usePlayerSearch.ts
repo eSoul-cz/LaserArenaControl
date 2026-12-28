@@ -1,13 +1,13 @@
 /** Registered players: suggested under a name, and searched for in the dialog (this arena's and LaserLiga's). */
 import { useNotifications } from '@/composables/useNotifications';
-import type { PlayerRecord, SearchResult } from '@/design-system';
+import type { PlayerRecord } from '@/design-system';
 import { request } from '@/utils/http';
 import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 
 /** The pause after typing in the dialog. */
 const DIALOG_MS = 500;
 
-const find = (path: string, search: string) => request<SearchResult[]>(`${path}?search=${encodeURIComponent(search)}`);
+const find = (path: string, search: string) => request<PlayerRecord[]>(`${path}?search=${encodeURIComponent(search)}`);
 
 export function usePlayerSearch() {
     const suggestions = shallowRef<{ vest: number; players: PlayerRecord[] } | null>(null);
@@ -29,7 +29,7 @@ export function usePlayerSearch() {
     /** The vest the dialog searches for. */
     const vest = shallowRef<number | null>(null);
     const query = ref('');
-    const results = shallowRef<SearchResult[]>([]);
+    const results = shallowRef<PlayerRecord[]>([]);
     const loading = ref(false);
     let timer: number | undefined;
     let searches = 0;
@@ -40,8 +40,8 @@ export function usePlayerSearch() {
         results.value = [];
         loading.value = text !== '';
         if (!text) return;
-        const found = new Map<string, SearchResult>();
-        const add = (list: SearchResult[]) => {
+        const found = new Map<string, PlayerRecord>();
+        const add = (list: PlayerRecord[]) => {
             if (number !== searches) return;
             for (const player of list) if (!found.has(player.code)) found.set(player.code, player);
             results.value = [...found.values()];

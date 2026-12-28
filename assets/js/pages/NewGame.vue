@@ -25,7 +25,6 @@ import {
     type GroupSelection,
     type LazyPart,
     type PlayerRecord,
-    type SearchResult,
 } from '@/design-system';
 import type { FormCatalog, GameImport } from '@/game-form/types';
 import { useGameForm } from '@/game-form/useGameForm';
@@ -300,7 +299,7 @@ async function showName(vest: number): Promise<void> {
 function searchFor(vest: number): void {
     search.start(vest, form.players[vest]?.name ?? '');
 }
-function pickFound(result: SearchResult): void {
+function pickFound(result: PlayerRecord): void {
     if (search.vest.value !== null) pickPlayer(search.vest.value, result);
 }
 

@@ -15,10 +15,8 @@ export default class UserSearch {
 	userSearchLoader: HTMLDivElement;
 
 	searchedPlayer: Player | null = null;
-	private hideMails: boolean;
 
-	constructor(hideMails: boolean = false) {
-		this.hideMails = hideMails;
+	constructor() {
 		this.userSearchModalElem = document.getElementById('userSearchModal') as HTMLDivElement;
 		this.userSearchModal = new Modal(this.userSearchModalElem);
 		this.userSearchInput = this.userSearchModalElem.querySelector('#user-search') as HTMLInputElement;
@@ -87,17 +85,13 @@ export default class UserSearch {
 				}
 			});
 
-			initUserAutocomplete(player.$name, (name, code, rank, birthday) => {
+			initUserAutocomplete(player.$name, (name, code, rank, birthdayToday) => {
 				player.name = name;
 				player.$name.value = name;
 				player.realSkill = rank;
 				player.setUserCode(code);
-				if (birthday) {
-					const today = new Date();
-					const birthdayDate = new Date(birthday);
-
-					// Check if player has birthday today
-					player.setBirthday(today.getDate() === birthdayDate.getDate() && today.getMonth() === birthdayDate.getMonth());
+				if (birthdayToday !== null) {
+					player.setBirthday(birthdayToday);
 				}
 				player.update();
 				player.game.reassignPlayerSkills();
@@ -116,9 +110,6 @@ export default class UserSearch {
 		elem.dataset.code = playerData.code;
 		elem.setAttribute('data-code', playerData.code);
 		elem.innerText = playerData.code + ': ' + playerData.nickname;
-		if (!this.hideMails) {
-			elem.innerText += ` (${playerData.email})`;
-		}
 
 		this.userSearchResults.insertBefore(elem, this.userSearchLoader);
 
@@ -128,12 +119,8 @@ export default class UserSearch {
 				this.searchedPlayer.name = playerData.nickname;
 				this.searchedPlayer.realSkill = playerData.rank;
 				this.searchedPlayer.setUserCode(playerData.code);
-				if (playerData.birthday) {
-					const today = new Date();
-					const birthdayDate = new Date(playerData.birthday);
-
-					// Check if player has birthday today
-					this.searchedPlayer.setBirthday(today.getDate() === birthdayDate.getDate() && today.getMonth() === birthdayDate.getMonth());
+				if (playerData.birthdayToday !== null) {
+					this.searchedPlayer.setBirthday(playerData.birthdayToday);
 				}
 				this.searchedPlayer.update();
 				this.searchedPlayer.game.reassignPlayerSkills();

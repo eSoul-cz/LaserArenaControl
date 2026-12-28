@@ -205,8 +205,7 @@ describe('stars and birthday', () => {
         expect(today.player(1).birthday).toBe(false);
         expect(form.players[1]!.birthday).toBe(true);
 
-        vi.useFakeTimers({ now: new Date('2026-12-25T12:00:00+01:00') });
-        form.pickPlayer(2, { nickname: 'Born', code: '9-TST03', rank: 100, birthday: '2000-12-25T00:00:00+01:00' });
+        form.pickPlayer(2, { nickname: 'Born', code: '9-TST03', rank: 100, birthdayToday: true });
         expect(form.players[2]!.birthday).toBe(true);
         form.setName(2, 'Somebody else');
         expect(form.players[2]!.birthday).toBe(false);

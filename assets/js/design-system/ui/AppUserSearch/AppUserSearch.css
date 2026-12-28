@@ -50,10 +50,6 @@
         outline-offset: -0.125rem;
     }
 
-    .app-user-search__email {
-        color: var(--text-muted);
-    }
-
     .app-user-search__state {
         display: flex;
         align-items: center;

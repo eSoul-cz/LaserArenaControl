@@ -12,7 +12,7 @@ import {
 } from 'vue';
 import { buildExport, buildLoadBody, type FormSnapshot, type GroupLineup } from './export';
 import { groupGame } from './groupGame';
-import { asSkill, blankPlayer, isActive, isAnotherName, isBirthday, starScale } from './players';
+import { asSkill, blankPlayer, isActive, isAnotherName, starScale } from './players';
 import type {
     FormCatalog,
     FormPlayer,
@@ -367,9 +367,9 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         release(player);
         player.realSkill = record.rank;
         player.handSkill = false;
-        if (record.birthday) {
-            player.birthday = isBirthday(record.birthday);
-            player.birthdayOfRecord = player.birthday;
+        if (record.birthdayToday != null) {
+            player.birthday = record.birthdayToday;
+            player.birthdayOfRecord = record.birthdayToday;
         } else if (player.birthdayOfRecord || replaced) {
             player.birthday = false;
             player.birthdayOfRecord = false;

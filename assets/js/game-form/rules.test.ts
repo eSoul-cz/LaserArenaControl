@@ -10,10 +10,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const birthdayToday = () => {
-    vi.useFakeTimers({ now: new Date('2026-12-25T12:00:00+01:00') });
-    return { nickname: 'Born', code: '9-TST03', rank: 100, birthday: '2000-12-25T00:00:00+01:00' };
-};
+const birthdayPlayer = { nickname: 'Born', code: '9-TST03', rank: 100, birthdayToday: true };
 
 describe('rows', () => {
     it('trade their codes with each other when swapped', () => {
@@ -35,7 +32,7 @@ describe('rows', () => {
 
     it('a birthday marked by hand stays, even over one that came with a player', () => {
         const form = newForm();
-        form.pickPlayer(1, birthdayToday());
+        form.pickPlayer(1, birthdayPlayer);
         form.update(1, { birthday: false });
         form.update(1, { birthday: true });
         form.setName(1, 'Born!');
@@ -44,7 +41,7 @@ describe('rows', () => {
 
     it('the birthday of one registered player does not stay for the next one picked', () => {
         const form = newForm();
-        form.pickPlayer(1, birthdayToday());
+        form.pickPlayer(1, birthdayPlayer);
         form.pickPlayer(1, { nickname: 'Unknown date', code: 'u', rank: 100 });
         expect(form.players[1]!.birthday).toBe(false);
     });

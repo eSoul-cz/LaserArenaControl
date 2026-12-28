@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Http\Response\FoundPlayer;
 use App\Models\Auth\Player;
 use App\Services\LaserLiga\PlayerProvider;
+use App\Services\LaserLiga\PlayerSearchMatch;
 use App\Tasks\PlayersSyncTask;
 use InvalidArgumentException;
 use Lsr\Core\Controllers\Controller;
@@ -36,7 +38,7 @@ class Players extends Controller
         if ( ! isset($player)) {
             return $this->respond(['error' => 'Player not found'], 404);
         }
-        return $this->respond($player);
+        return $this->respond(FoundPlayer::of($player));
     }
 
     public function syncPlayer(string $code): ResponseInterface {
@@ -47,17 +49,20 @@ class Players extends Controller
         if ( ! $player->save()) {
             return $this->respond(['error' => 'Save failed'], 500);
         }
-        return $this->respond($player);
+        return $this->respond(FoundPlayer::of($player));
     }
 
     public function find(Request $request): ResponseInterface {
         /** @var string $search */
         $search = $request->getGet('search', '');
         return $this->respond(
-            array_values(
-                $this->playerProvider->findPlayersLocal(
-                    $search,
-                    empty($request->getGet('nomail', '')),
+            array_map(
+                FoundPlayer::of(...),
+                array_values(
+                    $this->playerProvider->findPlayersLocal(
+                        $search,
+                        empty($request->getGet('nomail', '')),
+                    ),
                 ),
             ),
         );
@@ -66,9 +71,11 @@ class Players extends Controller
     public function findPublic(Request $request): ResponseInterface {
         /** @var string $search */
         $search = $request->getGet('search', '');
-        return $this->respond(
+        $found = array_filter(
             $this->playerProvider->findPlayersPublic($search) ?? [],
+            static fn (Player $player): bool => PlayerSearchMatch::matches($player, $search),
         );
+        return $this->respond(array_map(FoundPlayer::of(...), array_values($found)));
     }
 
     public function sync(): ResponseInterface {

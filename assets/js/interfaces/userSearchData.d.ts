@@ -1,9 +1,7 @@
+/** A registered player as `/players/find` and `/players/public/find` answer (App\Http\Response\FoundPlayer). */
 export interface UserSearchData {
-	id: number;
 	nickname: string;
 	code: string;
-	email: string;
 	rank: number;
-	birthday?: string | null;
-	connections: { type: string, identifier: string }[];
+	birthdayToday: boolean | null;
 }

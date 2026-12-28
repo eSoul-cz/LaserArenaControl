@@ -55,7 +55,7 @@ export default function initNewGamePage() {
 		'./userSearch'
 		)
 		.then(module => {
-				const userSearch = new module.default(true);
+				const userSearch = new module.default();
 				userSearch.init();
 				userSearch.initGame(game);
 			},

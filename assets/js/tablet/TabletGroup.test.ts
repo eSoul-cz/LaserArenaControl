@@ -30,6 +30,8 @@ const group = (): Group => ({
             queued: 0,
             playing: false,
             onTurn: false,
+            round: null,
+            last: null,
         },
     ],
     teams: [],

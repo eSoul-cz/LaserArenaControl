@@ -11,6 +11,7 @@ import {
     similarNames,
     type NameOption,
     type Person,
+    type QueuedGame,
     type SessionGroup,
     type SessionTeam,
     type SkillLevel,
@@ -62,6 +63,8 @@ export interface GameToLoad {
     solo: boolean;
     sides: readonly { color: TeamKey; teamId: number | null; people: readonly number[] }[];
     queueItem?: number;
+    /** The click that loads it also put it into the line: the way back takes it out again. */
+    added?: boolean;
 }
 
 export interface VestPeopleOptions {
@@ -590,12 +593,25 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     // The message outlives the page: it must not offer a form that is gone
     if (getCurrentScope()) onScopeDispose(() => forgetWayBack());
 
-    /** Keeps the form and what is remembered beside it; what it returns offers them back under `text`. */
-    function beforeReplacing(): (text: string) => void {
+    /** Out of the line again, unless somebody changed it or a console took it meanwhile: that is asked of LAC itself. */
+    function unline(groupId: number, added: QueuedGame) {
+        const held = (game: QueuedGame) => JSON.stringify([game.solo, game.sides]);
+        void store.write(groupId, async (api) => {
+            const group = await api.get(groupId);
+            const now = group.queue.find((game) => game.id === added.id);
+            return now && held(now) === held(added) ? api.unqueue(groupId, added.id) : group;
+        });
+    }
+
+    /**
+     * Keeps the form and what is remembered beside it; what it returns offers them back under `text`, with whatever else
+     * has to be undone with them.
+     */
+    function beforeReplacing(): (text: string, also?: () => void) => void {
         const restore = form.keep();
         const wasGuests = [...guests];
         const wasTyped = [...typed];
-        return (text) => {
+        return (text, also) => {
             forgetWayBack();
             const { notify, dismiss: close } = useNotifications();
             const undo = () => {
@@ -604,6 +620,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
                 restore();
                 for (const group of wasGuests) guests.add(group);
                 for (const [person, code] of wasTyped) typed.set(person, code);
+                also?.();
             };
             const message = notify({
                 type: 'warning',
@@ -686,7 +703,8 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             paused.length ? langText('sessionGroups.vests.without', { names: paused.join(', ') }) : '',
             left > 0 ? langText('sessionGroups.vests.short', { count: String(left) }) : '',
         ];
-        if (lost) offerBack(sentences(said));
+        const added = game.added ? group.queue.find((item) => item.id === game.queueItem) : undefined;
+        if (lost) offerBack(sentences(said), added && (() => unline(group.id, added)));
         else if (said.some(Boolean)) useNotifications().notify({ type: 'warning', content: sentences(said) });
     }
 

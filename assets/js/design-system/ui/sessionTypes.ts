@@ -78,8 +78,12 @@ export interface Person {
     averageSkill: number | null;
     /** For calculations; never shown beside a person. */
     strength: number;
+    /** Next by turns, prepared games counted too. */
     onTurn: boolean;
+    /** The round of their turns, of the played and running games. */
     round: number | null;
+    /** Start of their last played or running game. */
+    last: string | null;
     owed: number;
     prepaid: number;
     similarTo: number[];
@@ -100,6 +104,8 @@ export interface SessionTeam {
     /** Somebody in it has stars, a game or a rating. */
     rated: boolean;
     sort: number;
+    /** Start of its last played or running game. */
+    last: string | null;
 }
 
 export interface SessionGame {

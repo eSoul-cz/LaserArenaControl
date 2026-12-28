@@ -23,6 +23,8 @@ final readonly class Team
         /** Somebody in it has stars, a game or a LaserLiga rating: without any the strength is a guess */
         public bool   $rated,
         public int    $sort,
+        /** Start of its last played or running game */
+        public ?string $last,
     ) {
     }
 }

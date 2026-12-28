@@ -20,6 +20,7 @@ final readonly class TabletTeam
         public ?int   $continues,
         public int    $games,
         public int    $sort,
+        public ?string $last,
     ) {
     }
 
@@ -34,6 +35,7 @@ final readonly class TabletTeam
             $team->continues,
             $team->games,
             $team->sort,
+            $team->last,
         );
     }
 }

@@ -21,6 +21,8 @@ final readonly class TabletPerson
         public int    $queued,
         public bool   $playing,
         public bool   $onTurn,
+        public ?int    $round,
+        public ?string $last,
     ) {
     }
 
@@ -37,6 +39,8 @@ final readonly class TabletPerson
             $person->queued,
             $person->playing,
             $person->onTurn,
+            $person->round,
+            $person->last,
         );
     }
 }

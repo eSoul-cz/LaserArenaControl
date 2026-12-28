@@ -176,10 +176,19 @@ readonly class AgentMessageHandler
                 return [['type' => 'pong', 'at' => $this->text($message['at'] ?? null) ?? $this->time($now)]];
             case 'state':
                 $state = $this->state($message);
+                $was = $connection->state;
+                $wasArmed = ($was['console'] ?? null) === 'ARMED';
+                if ($state['console'] === 'ARMED') {
+                    // Since when the console has shown this game as armed; another number is another game
+                    $same = $wasArmed && ( ! isset($was['game'], $state['game']) || $was['game'] === $state['game']);
+                    $state['armedSince'] = $same ? $was['armedSince'] ?? $now->getTimestamp() : $now->getTimestamp();
+                }
                 $this->store->saveConnection($device->id, $connection->withState($state, $now));
-                // Armed or counting down, and now standing by: the game was given up, and no file of the console says so
-                if ($state['console'] === 'STANDBY' && ($connection->state['console'] ?? null) === 'ARMED') {
-                    $this->groups?->cancelled((int) $device->systemId);
+                // Armed or counting down, and now standing by: the game was given up, and no file of the console says so.
+                // The agent also stands by between cancelling the armed game and loading the next one, which LAC has sent
+                // by then: only what was there when the console turned armed is given up.
+                if ($wasArmed && $state['console'] === 'STANDBY') {
+                    $this->groups?->cancelled((int) $device->systemId, (int) ($was['armedSince'] ?? 0));
                 }
                 $this->live->refreshRules($device->systemId, $connection->run, $this->text($message['game'] ?? null));
                 return [];

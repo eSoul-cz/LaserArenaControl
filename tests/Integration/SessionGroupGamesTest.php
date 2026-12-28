@@ -9,6 +9,7 @@ use App\Core\Info;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
 use App\Game\Application\Query\GameReader;
@@ -32,6 +33,7 @@ use DateTimeImmutable;
 use Lsr\Core\App;
 use Lsr\Db\Connection;
 use Lsr\Db\DB;
+use Lsr\Lg\Results\Enums\GameModeType;
 use Lsr\LgDomain\Game\Player;
 use Lsr\Logging\Logger;
 use Lsr\Orm\ModelRepository;
@@ -69,6 +71,8 @@ final class SessionGroupGamesTest extends TestCase
 
     /** @var array<string,object> */
     private array $replacedServices = [];
+
+    private ?Device $agent = null;
 
     #[Before]
     protected function silenceMetrics(): void {
@@ -612,6 +616,32 @@ final class SessionGroupGamesTest extends TestCase
         self::assertSame(422, $this->api('POST', '/groups/' . $group . '/queue', ['origin' => 'people', 'sides' => [['people' => [999_999]]]])[0]);
     }
 
+    /** A round is what has been played: a prepared game gives its turn for the order only */
+    #[Test]
+    public function rounds_are_counted_from_played_games_and_the_last_one_of_each_is_told(): void {
+        $group = SessionGroupWorld::birthday(games: 2);
+        $before = $this->ok('GET', '/groups/' . $group);
+        $rounds = array_column($before['persons'], 'round', 'id');
+        self::assertGreaterThan(0, $before['rotation']['round']);
+
+        $detail = $this->ok('POST', '/groups/' . $group . '/queue/generate', ['size' => 4]);
+
+        self::assertSame($before['rotation'], $detail['rotation']);
+        self::assertSame($rounds, array_column($detail['persons'], 'round', 'id'));
+        // The order counts them all the same: not everybody who has not played the round is still on turn
+        self::assertNotSame(array_column($before['persons'], 'onTurn'), array_column($detail['persons'], 'onTurn'));
+        $starts = [];
+        foreach ($detail['gamesPlayed'] as $game) {
+            foreach ($game['players'] as $player) {
+                $starts[$player['personId']] = max($starts[$player['personId']] ?? '', $game['start']);
+            }
+        }
+        self::assertNotEmpty($starts);
+        foreach ($detail['persons'] as $person) {
+            self::assertSame($starts[$person['id']] ?? null, $person['last']);
+        }
+    }
+
     #[Test]
     public function the_game_of_named_people_is_drawn_from_them_alone(): void {
         $group = SessionGroupWorld::birthday(games: 0);
@@ -941,6 +971,80 @@ final class SessionGroupGamesTest extends TestCase
         $this->stop();
 
         self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+    }
+
+    /**
+     * A load over an armed game, in the agent's order: it cancels the armed one, says it stands by and only then loads.
+     * LAC has the next game sent by then, which that standby must not end.
+     */
+    #[Test]
+    public function the_standby_between_two_loads_ends_the_armed_game_and_not_the_one_just_sent(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $kuba = ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1'];
+        [$first, $second] = $this->prepare($group, $this->people($group), 2);
+        $armed = $this->load($group, [2 => $kuba], [], $first);
+        $this->onConsole('loaded', $armed, [1 => [2 => 'Kuba']]);
+        $this->consoleStates('ARMED');
+        // The operator's next load comes seconds after the console showed the first one as armed
+        sleep(1);
+        $next = $this->load($group, [2 => ['name' => 'Nový', 'team' => '1']], [], $second);
+
+        $this->consoleStates('STANDBY');
+
+        $running = $this->ok('GET', '/groups/running?system=evo5');
+        self::assertSame(['evo5-loaded', ['Nový']], [$running['code'], $running['names']]);
+        self::assertSame([$first], $this->line($group), 'the game just sent is on its way, not back in the line');
+
+        // The console arms it, and it is given up in the countdown: now that standby ends it
+        $this->consoleStates('ARMED');
+        $this->starting($next, '+20 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+
+        $this->consoleStates('STANDBY');
+
+        self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertSame([$first, $second], $this->line($group));
+    }
+
+    /** @return iterable<string,array{string,bool}> */
+    public static function clocks(): iterable {
+        yield 'stopped in LAC' => ['lac', true];
+        yield 'stopped on the console' => ['console', true];
+        yield 'stopped in LAC without the session groups' => ['lac', false];
+    }
+
+    /** The console writes nothing more for a game given up in its countdown: the pages' clock would count it down */
+    #[Test]
+    #[DataProvider('clocks')]
+    public function the_clock_ends_with_a_game_cancelled_in_the_countdown(string $where, bool $groups): void {
+        if ( ! $groups) {
+            self::switches(false);
+        }
+        $this->starting('ddd-100', '+20 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+
+        $where === 'lac' ? $this->stop() : $this->consoleStates('ARMED', 'STANDBY');
+
+        self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+        // The same load started again, without a new one: LAC sends its last load file anew, or the console arms it
+        $this->starting('ddd-100', '+40 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+    }
+
+    /** Stop right after Start: the console's file of the start is still on its way */
+    #[Test]
+    public function a_start_file_that_comes_after_the_stop_is_of_the_cancelled_start(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $load = $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1']], []);
+        $this->stop();
+
+        $this->starting($load, '+18 seconds');
+        self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+
+        $this->starting($load, '+40 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
     }
 
     /** The console's file of the load says the game starts then: a countdown writes its start ahead */
@@ -948,20 +1052,25 @@ final class SessionGroupGamesTest extends TestCase
         $this->onConsole('started', $loadId, [1 => [2 => 'Kuba']]);
         $state = Info::get('evo5-game-started');
         $state->start = new DateTimeImmutable($start);
+        // The page's clock reads the whole game, which needs its mode
+        $state->mode = GameModeFactory::findByName('Team deathmatch', GameModeType::TEAM, 'evo5');
         Info::set('evo5-game-started', $state);
     }
 
-    /** What the agent of the console says of it, one state after another */
+    /** What the agent of the console says of it, one state after another; one agent for the whole test */
     private function consoleStates(string ...$states): void {
-        $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
-        $registry = App::getContainer()->getByType(DeviceRegistry::class);
-        $device = $registry->register(DeviceType::AGENT, 'groups test', $system)->device;
-        $lines = [['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => 'run-groups']];
+        $lines = [];
+        if ($this->agent === null) {
+            $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+            $registry = App::getContainer()->getByType(DeviceRegistry::class);
+            $this->agent = $registry->register(DeviceType::AGENT, 'groups test', $system)->device;
+            $lines[] = ['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => 'run-groups'];
+        }
         foreach ($states as $state) {
             $lines[] = ['type' => 'state', 'console' => $state];
         }
         App::getContainer()->createInstance(AgentMessageHandler::class, ['heartbeatSeconds' => 15])->handleBody(
-            $device,
+            $this->agent,
             implode('', array_map(static fn (array $line) => json_encode($line, JSON_THROW_ON_ERROR) . "\n", $lines)),
         );
     }

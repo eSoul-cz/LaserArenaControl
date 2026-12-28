@@ -12,7 +12,7 @@ use DateTimeImmutable;
  *
  * @phpstan-type ConsoleState array{
  *     at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string,
- *     queue?: array{pending?: int, rejected?: int}
+ *     queue?: array{pending?: int, rejected?: int}, armedSince?: int
  * }
  * @phpstan-type ResultState array{at?: string, file: string, hash: string, status: string, error?: string}
  */
@@ -20,7 +20,7 @@ final readonly class AgentConnection
 {
     /**
      * @param list<string> $capabilities
-     * @param ConsoleState|null $state The last `state` message, as the agent sent it
+     * @param ConsoleState|null $state The last `state` message, as the agent sent it; `armedSince` is LAC's own
      * @param ResultState|null $lastResult The last `result` message
      */
     public function __construct(

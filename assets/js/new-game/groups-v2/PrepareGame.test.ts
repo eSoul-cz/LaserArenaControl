@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { useNotifications } from '@/composables/useNotifications';
 import { loadTexts } from '@/copy';
+import type { SessionGroup } from '@/design-system';
 import { catalog, memoryStorage, newForm } from '@/game-form/testing/catalog';
 import { expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
@@ -85,7 +86,7 @@ async function prepare() {
         await nextTick();
     };
     const vestNames = () => form.activeVests.value.map((vest) => form.players[vest]!.name).sort();
-    return { fake, store, form, host, app, button, tab, vestNames, loaded };
+    return { fake, store, people, form, host, app, button, tab, vestNames, loaded };
 }
 
 it('suggests who is next by turns and puts exactly them on the vests, as the next game in the line', async () => {
@@ -104,6 +105,75 @@ it('suggests who is next by turns and puts exactly them on the vests, as the nex
     expect(vestNames()).toEqual(['Cyril', 'Dana']);
     expect(form.lineup()?.queueItem).toBe(fake.group(1).queue[0]!.id);
     expect(useNotifications().notifications.value.at(-1)?.content).toContain('Rozepsaná hra byla přepsána');
+    app.unmount();
+});
+
+/** "Na vesty" of the suggestion over a typed game. */
+async function suggestOntoVests() {
+    const page = await prepare();
+    page.form.setName(6, 'Typed by hand');
+    await page.tab('Střídání');
+    page.button('Na vesty').click();
+    await vi.waitFor(() => expect(page.loaded).toHaveBeenCalledOnce());
+    /** Once every write asked for so far has had its turn. */
+    const written = () => page.store.write(1, () => Promise.resolve(undefined));
+    return { ...page, written };
+}
+
+it('takes the game the click put into the line out again with the way back', async () => {
+    const { fake, people, app, vestNames, written } = await suggestOntoVests();
+
+    people.wayBack.value!();
+    await written();
+
+    expect(vestNames()).toEqual(['Typed by hand']);
+    expect(fake.group(1).queue).toEqual([]);
+    app.unmount();
+});
+
+it.each([
+    ['changed', (group: SessionGroup) => (group.queue[0]!.sides[0]!.people = [11])],
+    ['taken by a console', (group: SessionGroup) => (group.queue = [])],
+])('leaves the line as it is when that game was %s meanwhile', async (_, meanwhile) => {
+    const { fake, people, app, written } = await suggestOntoVests();
+    // Elsewhere: this window has not heard of it yet
+    fake.change(1, meanwhile);
+
+    people.wayBack.value!();
+    await written();
+
+    expect(fake.log.filter((request) => request.method === 'DELETE')).toEqual([]);
+    app.unmount();
+});
+
+it('counts the round by what was played and shows a prepared game as prepared', async () => {
+    const fake = new FakeGroups([
+        fakeGroup(1, 'Testers', {
+            rotation: { round: 2 },
+            persons: [
+                fakePerson(11, 'Anna', { played: 2, round: 2 }),
+                // A game of Bob's waits in the line: the order counts it, the round does not yet
+                fakePerson(12, 'Bob', { played: 1, round: 1, queued: 1 }),
+                fakePerson(13, 'Cyril', { played: 1, round: 1, onTurn: true }),
+            ],
+        }),
+    ]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    const group = (await store.load(1))!;
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({ render: () => h(PrepareGame, { group, store, teams: [], vests: [] }) });
+    app.mount(host);
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].at(-1)!.click();
+    await nextTick();
+
+    expect(host.querySelector('[role="status"]')!.textContent!.trim()).toBe('2. kolo: čeká ještě 2 z 3.');
+    const states = Object.fromEntries(
+        [...host.querySelectorAll('tbody tr')].map((row) => [
+            row.querySelector('th')!.textContent!.trim(),
+            row.lastElementChild!.textContent!.trim(),
+        ]),
+    );
+    expect(states).toEqual({ Anna: 'odehráno', Bob: '1 připravená', Cyril: 'čeká' });
     app.unmount();
 });
 

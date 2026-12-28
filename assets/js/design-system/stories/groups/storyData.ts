@@ -140,7 +140,9 @@ export function turnsGroup(size: number, inGame: number): SessionGroup {
     const queued = lineUp(inGame * 2, inGame);
     const count = (at: number) => games.filter((game) => game.players.some((item) => item.personId === id(at))).length;
     const turns = names.map((_, at) => count(at) + Number(queued.includes(at)));
-    const round = Math.max(...turns);
+    // A round is what was played; who is on turn counts the prepared game too
+    const round = Math.max(...names.map((_, at) => count(at)));
+    const order = Math.max(...turns);
     return fakeGroup(1, size > 10 ? 'ZŠ Dolní Lhota' : 'Narozeniny Matyáš', {
         games: games.length,
         gamesPlayed: games,
@@ -164,14 +166,19 @@ export function turnsGroup(size: number, inGame: number): SessionGroup {
                 teamId: side(at) === 0 ? 21 : 22,
                 played: count(at),
                 queued: Number(queued.includes(at)),
-                onTurn: turns[at]! < round,
-                round: turns[at] || null,
+                onTurn: turns[at]! < order,
+                round: count(at) || null,
+                last: count(at) ? games.findLast((game) => game.players.some((item) => item.personId === id(at)))!.start : null,
                 paused: at === size - 1,
             }),
         ),
-        teams: [
-            fakeTeam(21, 'Draci', 0, { games: 2, fixed: true, people: names.flatMap((_, at) => (side(at) === 0 ? [id(at)] : [])) }),
-            fakeTeam(22, 'Sovy', 1, { games: 2, fixed: true, people: names.flatMap((_, at) => (side(at) === 1 ? [id(at)] : [])) }),
-        ],
+        teams: ([0, 1] as const).map((color) =>
+            fakeTeam(21 + color, color === 0 ? 'Draci' : 'Sovy', color, {
+                games: 2,
+                fixed: true,
+                last: games[1]!.start,
+                people: names.flatMap((_, at) => (side(at) === color ? [id(at)] : [])),
+            }),
+        ),
     });
 }

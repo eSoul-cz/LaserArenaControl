@@ -159,6 +159,10 @@ final readonly class GroupDetails
 
         // The people of every game, oldest first, for the turns
         $turns = [];
+        // Of the games that were or are being played: a round is made of these, and the last game of each is among them
+        $begun = [];
+        /** @var array{people:array<int,DateTimeInterface>,teams:array<int,DateTimeInterface>} $last Start of the last one */
+        $last = ['people' => [], 'teams' => []];
         $games = [];
         /** @var array<string,string> $modes Names by system, number and the console's code */
         $modes = [];
@@ -190,6 +194,11 @@ final readonly class GroupDetails
                 );
             }
             $turns[] = $people;
+            $begun[] = $people;
+            if ($game->start !== null) {
+                $last['people'] = self::latest($last['people'], $people, $game->start);
+                $last['teams'] = self::latest($last['teams'], array_values($teamGames[(string) $game->code] ?? []), $game->start);
+            }
             $games[] = new GroupGame(
                 (string) $game->code,
                 $number + 1,
@@ -242,6 +251,14 @@ final readonly class GroupDetails
                 $gameSides[] = new Side($color, $name, $entry['teams'][$color] ?? null, null, null);
             }
             $turns[] = $people;
+            // A loaded game is only prepared: it counts for the order of the turns, not for the rounds
+            if ($game->state === 'playing') {
+                $begun[] = $people;
+                if ($game->start !== null) {
+                    $last['people'] = self::latest($last['people'], $people, $game->start);
+                    $last['teams'] = self::latest($last['teams'], array_values($entry['teams']), $game->start);
+                }
+            }
             $games[] = new GroupGame(
                 $game->code,
                 count($games) + 1,
@@ -331,7 +348,9 @@ final readonly class GroupDetails
                 $similar[$id] = $others;
             }
         }
+        // Who is next counts what is prepared too; the rounds that are told count what was played
         $rotation = Rotation::state($memberIds, $turns);
+        $rounds = Rotation::state($memberIds, $begun);
 
         $persons = [];
         $paid = [];
@@ -369,7 +388,8 @@ final readonly class GroupDetails
                 $averages[$id],
                 $strength[$id] ?? 0.0,
                 $rotation->onTurn($id),
-                $rotation->rounds[$id] ?? null,
+                $rounds->rounds[$id] ?? null,
+                ($last['people'][$id] ?? null)?->format(DateTimeInterface::ATOM),
                 count($standing->owed),
                 $standing->prepaid,
                 $similar[$id] ?? [],
@@ -394,6 +414,7 @@ final readonly class GroupDetails
                 array_sum(array_map(static fn (int $id): float => $strength[$id] ?? 0.0, $people)),
                 array_any($people, static fn (int $id): bool => isset($rated[$id])),
                 (int) $team->sort,
+                ($last['teams'][$teamId] ?? null)?->format(DateTimeInterface::ATOM),
             );
         }
 
@@ -414,10 +435,26 @@ final readonly class GroupDetails
             $queue,
             $paid,
             $this->suggest($row, $persons, $teamRows, $teamPeople, $gameRows, $games, $queue),
-            ['round' => $rotation->round],
+            ['round' => $rounds->round],
             GroupRanking::of($groupId, $members, $teamRows, $teamPeople, $gameRows, $players, $sides, $teamGames, $this->winners($gameRows)),
             $this->phone->available(),
         );
+    }
+
+    /**
+     * @param array<int,DateTimeInterface> $last
+     * @param array<int>                   $ids  Who played a game that started then
+     *
+     * @return array<int,DateTimeInterface>
+     */
+    private static function latest(array $last, array $ids, DateTimeInterface $start): array {
+        foreach ($ids as $id) {
+            if ( ! isset($last[$id]) || $last[$id] < $start) {
+                $last[$id] = $start;
+            }
+        }
+
+        return $last;
     }
 
     /**

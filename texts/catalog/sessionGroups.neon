@@ -290,6 +290,10 @@ sessionGroups:
 		state: 'Stav'
 		onTurn: 'čeká'
 		had: 'odehráno'
+		coming:
+			one: '%{count} připravená'
+			few: '%{count} připravené'
+			plural: '%{count} připravených'
 		paused: 'pauza'
 		with: 'Spolu: %{list}'
 		against: 'Proti: %{list}'

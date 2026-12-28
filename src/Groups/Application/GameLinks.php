@@ -12,6 +12,7 @@ use App\Groups\Domain\NameKey;
 use App\Groups\Domain\TeamChange;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
+use App\Models\System;
 use Closure;
 use Dibi\Exception as DibiException;
 use Lsr\LgDomain\Game\Game;
@@ -44,11 +45,11 @@ final readonly class GameLinks
      * joins the group of the load. A prepared game that was loaded on the console before and never started goes back
      * into its line. Nothing here stops a load: a failure is logged.
      *
-     * @param int                 $system The console (`systems.id_system`)
-     * @param array<string,mixed> $meta   The meta data of the load file
-     * @param array<string,mixed> $data   The body of the load request
+     * @param System              $console The console of the load
+     * @param array<string,mixed> $meta    The meta data of the load file
+     * @param array<string,mixed> $data    The body of the load request
      */
-    public function loaded(int $system, array $meta, array $data): void {
+    public function loaded(System $console, array $meta, array $data): void {
         if ( ! $this->switch->enabled) {
             return;
         }
@@ -56,8 +57,9 @@ final readonly class GameLinks
         if ($loadId === null) {
             return;
         }
+        // On its own: a game of another group that cannot return does not keep this load from being recorded
+        $this->backInLine((int) $console->id);
         try {
-            $this->backInLine($system);
             $groupId = $meta['group'] ?? null;
             if ( ! is_numeric($groupId) || (int) $groupId < 1) {
                 return;
@@ -67,7 +69,7 @@ final readonly class GameLinks
             if ($group === null || ( ! $group->adopted && in_array($group->id, $this->repository->heldGroups(), true))) {
                 return;
             }
-            $this->record($loadId, $group->id, $system, $meta, $data);
+            $this->record($loadId, $group->id, $console, $meta, $data);
         } catch (Throwable $e) {
             Telemetry::logger(LOG_DIR, 'groups')->exception($e);
         }
@@ -82,13 +84,8 @@ final readonly class GameLinks
      * The loaded game was cancelled on the console before its start. Nothing here stops the console: a failure is logged.
      */
     public function cancelled(int $system): void {
-        if ( ! $this->switch->enabled) {
-            return;
-        }
-        try {
+        if ($this->switch->enabled) {
             $this->backInLine($system);
-        } catch (Throwable $e) {
-            Telemetry::logger(LOG_DIR, 'groups')->exception($e);
         }
     }
 
@@ -224,10 +221,10 @@ final readonly class GameLinks
      * @param array<string,mixed> $meta
      * @param array<string,mixed> $data
      */
-    private function record(string $loadId, int $groupId, int $system, array $meta, array $data): void {
+    private function record(string $loadId, int $groupId, System $console, array $meta, array $data): void {
         $rows = self::rows($data, (array) ($meta['vests'] ?? []));
         $others = [];
-        $this->changes->change($groupId, function () use ($loadId, $groupId, $system, $rows, $data, &$others): void {
+        $this->changes->change($groupId, function () use ($loadId, $groupId, $console, $rows, $data, &$others): void {
             $vests = $this->people($groupId, $rows);
             $others = array_diff($this->repository->memberGroups(array_values($vests)), [$groupId]);
             $teams = $this->sideTeams(
@@ -236,12 +233,13 @@ final readonly class GameLinks
                 $vests,
                 // A solo game has no sides: the form may still name the teams its rows stood in
                 is_array($data['team'] ?? null) && ! self::solo($data) ? $data['team'] : [],
+                $console->type->value,
             );
 
-            $queueId = null;
-            if (is_numeric($data['groupQueue'] ?? null)) {
-                $queueId = (int) $data['groupQueue'];
-                $this->repository->loadQueued($groupId, $queueId, $loadId, $system);
+            // A prepared game of another group stays where it is: the group was changed after the game was chosen
+            $queueId = is_numeric($data['groupQueue'] ?? null) ? (int) $data['groupQueue'] : null;
+            if ($queueId !== null && ! $this->repository->loadQueued($groupId, $queueId, $loadId, (int) $console->id)) {
+                $queueId = null;
             }
             $this->repository->recordLoad($loadId, $groupId, $vests, $teams, $queueId);
         });
@@ -258,10 +256,11 @@ final readonly class GameLinks
      * @param list<FormRow>   $rows
      * @param array<int,int>  $vests     Person by vest
      * @param array<mixed>    $formTeams By colour
+     * @param string          $system    Of the console: what it had loaded is replaced by this load
      *
      * @return array<int,list<int>> Vests by team
      */
-    private function sideTeams(int $groupId, array $rows, array $vests, array $formTeams): array {
+    private function sideTeams(int $groupId, array $rows, array $vests, array $formTeams, string $system): array {
         $sides = [];
         foreach ($rows as $row) {
             if ($row['team'] !== null && is_numeric($formTeams[$row['team']]['team'] ?? null)) {
@@ -271,10 +270,13 @@ final readonly class GameLinks
         if ($sides === []) {
             return [];
         }
-        $active = [];
+        $active = $successors = [];
         foreach ($this->repository->teams($groupId) as $team) {
             if ($team->retired_at === null) {
                 $active[(int) $team->id] = true;
+            }
+            if ($team->continues_team_id !== null) {
+                $successors[(int) $team->continues_team_id] = (int) $team->id;
             }
         }
         $teamPeople = $this->repository->teamPeople($groupId);
@@ -286,9 +288,15 @@ final readonly class GameLinks
                 $paused[] = $member->id;
             }
         }
+        // Paused people stay in their team, unless they play in this game, maybe for the other side
+        $paused = array_values(array_diff($paused, $vests));
         $claims = [];
         foreach ($sides as $color => $sideVests) {
             $teamId = (int) $formTeams[$color]['team'];
+            // The form may still hold a team that an earlier load gave a successor
+            while ( ! isset($active[$teamId]) && isset($successors[$teamId])) {
+                $teamId = $successors[$teamId];
+            }
             if ( ! isset($active[$teamId])) {
                 continue;
             }
@@ -306,7 +314,7 @@ final readonly class GameLinks
                 $wanted[$teamId] = $claim['people'];
             }
         }
-        $replaced = $wanted === [] ? [] : $this->teams->move($groupId, $wanted);
+        $replaced = $wanted === [] ? [] : $this->teams->move($groupId, $wanted, reloaded: $system);
         $teams = [];
         foreach ($claims as $teamId => $claim) {
             $teams[$replaced[$teamId] ?? $teamId] = $claim['vests'];
@@ -317,8 +325,12 @@ final readonly class GameLinks
 
     /** Put the games waiting on the console back into their lines and tell the windows */
     private function backInLine(int $system): void {
-        foreach ($this->repository->backInLine($system) as $groupId) {
-            $this->changes->publish($groupId, $this->repository->bump($groupId));
+        try {
+            foreach ($this->repository->backInLine($system) as $groupId) {
+                $this->changes->publish($groupId, $this->repository->bump($groupId));
+            }
+        } catch (Throwable $e) {
+            Telemetry::logger(LOG_DIR, 'groups')->exception($e);
         }
     }
 

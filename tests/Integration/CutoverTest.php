@@ -11,6 +11,7 @@ use App\Cli\Commands\Games\ImportGameCommand;
 use App\Cli\Commands\Games\RecalculateSkillsGameCommand;
 use App\Cli\Commands\Games\SyncGameCommand;
 use App\Cli\Commands\Games\WayBackCommand;
+use App\Cli\Commands\Groups\MigrateGroupsCommand;
 use App\Core\App;
 use App\Core\Info;
 use App\CQRS\Commands\ScanResultsDirectoryCommand;
@@ -23,6 +24,8 @@ use App\Game\Application\GameWriteLock;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\UnifiedImport;
 use App\Groups\Application\SessionGroupsSwitch;
+use App\Models\GameGroup;
+use App\Models\Group\PlayerPayInfoDto;
 use App\Services\GameSaver;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
 use App\Services\LaserLiga\Outbox\OutboxDelivery;
@@ -122,6 +125,59 @@ final class CutoverTest extends TestCase
             // What was taken over is nothing the staff would have to enter again
             $this->restart(true);
             self::assertStringContainsString('Nobody has entered or changed anything', $this->wayBack()->getDisplay());
+        } finally {
+            $replace($before);
+            DB::delete('session_groups', ['1 = 1']);
+            DB::delete('game_groups', ['1 = 1']);
+        }
+    }
+
+    /** A takeover after the move: by the next run of an interrupted cutover, or by its own command later */
+    #[Test]
+    #[TestWith(['games:cutover'])]
+    #[TestWith(['groups:migrate'])]
+    public function what_is_taken_over_after_the_move_is_nothing_to_enter_again(string $command): void {
+        $group = new GameGroup();
+        $group->name = 'Oslava';
+        $group->setMeta(['payment' => ['Kuba' => new PlayerPayInfoDto('Kuba', 1, 2)]]);
+        self::assertTrue($group->save());
+        DB::update('evo5_games', ['id_group' => $group->id], ['1 = 1']);
+        $this->restart(false);
+        $container = App::getContainer();
+        $before = $container->getService('groups.switch');
+        $replace = static function (object $switch) use ($container): void {
+            $container->removeService('groups.switch');
+            $container->addService('groups.switch', $switch);
+            foreach ([...$container->findByType(CutoverCommand::class), ...$container->findByType(MigrateGroupsCommand::class)] as $name) {
+                $container->removeService($name);
+            }
+        };
+        try {
+            $replace(new SessionGroupsSwitch(false, new UnifiedGamesSwitch(false)));
+            $first = $this->cutover();
+            self::assertSame(0, $first->getStatusCode(), $first->getDisplay());
+            self::assertSame(0, $this->count_('session_groups'));
+
+            if ($command === 'games:cutover') {
+                $replace(new SessionGroupsSwitch(true, new UnifiedGamesSwitch(false)));
+                $again = $this->cutover();
+                self::assertSame(0, $again->getStatusCode(), $again->getDisplay());
+            } else {
+                $this->restart(true);
+                $replace(new SessionGroupsSwitch(true, new UnifiedGamesSwitch(true)));
+                $migrate = new CommandTester($container->getByType(MigrateGroupsCommand::class));
+                self::assertSame(0, $migrate->execute([]), $migrate->getDisplay());
+            }
+
+            self::assertSame(1, $this->count_('session_groups'));
+            self::assertGreaterThan(0, $this->count_('session_payments'));
+            $this->restart(true);
+            self::assertStringContainsString('Nobody has entered or changed anything', $this->wayBack()->getDisplay());
+
+            // Games played since without the groups, as after a way back, have nobody of the group: the next run says so
+            $replace(new SessionGroupsSwitch(true, new UnifiedGamesSwitch(false)));
+            DB::update('game_players', ['roster_member_id' => null], ['1 = 1']);
+            self::assertStringContainsString('Oslava', $this->cutover()->getDisplay());
         } finally {
             $replace($before);
             DB::delete('session_groups', ['1 = 1']);

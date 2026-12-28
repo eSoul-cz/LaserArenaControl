@@ -21,6 +21,16 @@ final readonly class GroupTakeover
     }
 
     /**
+     * Session groups with games that have nobody of the group on them: played without the groups, as on the old version
+     * between two moves. A group taken over is not taken over again, so those games stay so.
+     *
+     * @return list<array{string, int}> Name of the group and how many such games it has
+     */
+    public function unlinked(): array {
+        return $this->repository->unlinkedGames();
+    }
+
+    /**
      * @param Closure(int, string, Throwable|null): void $report Each group taken over, or why it was not
      *
      * @return array{list<int>, int} The groups taken over and how many failed

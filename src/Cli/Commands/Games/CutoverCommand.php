@@ -164,8 +164,18 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 throw new LockConflictedException('The lock of the results scan is taken.');
             }
         };
+        // The groups a run that was stopped, or one before the variable was set, did not take over
+        $takeover = $this->groups->wanted && ! $check;
+        $stop = function (): void {
+            if ($this->stopRequested) {
+                throw new MigrationStopped('Stopped by a signal.');
+            }
+        };
         try {
-            if ($this->alreadyVerified()) {
+            if ($this->alreadyVerified($takeover)) {
+                if ($takeover) {
+                    $this->takeOverGroups($stop);
+                }
                 return self::SUCCESS;
             }
 
@@ -205,7 +215,10 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             }
 
             // Another run may have finished between the first look and the locks
-            if ($this->alreadyVerified()) {
+            if ($this->alreadyVerified($takeover)) {
+                if ($takeover) {
+                    $this->takeOverGroups($stop);
+                }
                 return self::SUCCESS;
             }
             if ($this->state->record() !== null) {
@@ -235,7 +248,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         }
     }
 
-    private function alreadyVerified(): bool {
+    private function alreadyVerified(bool $takeover): bool {
         $record = $this->state->record();
         if ($record === null || ! $this->state->matches($record)) {
             return false;
@@ -243,7 +256,9 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $at = $record['verifiedAt']->format('j. n. Y H:i');
         $this->report->ok(
             static fn (): string => sprintf(
-                lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
+                $takeover
+                    ? lang('Tato databáze už byla převedena a zkontrolována %s. Hry neměním.', context: 'cutover')
+                    : lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
                 $at,
             ),
         );
@@ -475,8 +490,6 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 );
             }
         });
-        // What was made of the old groups is nothing to enter again after a way back
-        $this->baseline->adoptGroups($taken);
         $count = count($taken);
         $this->report->info(static fn (): string => sprintf(lang('Převzaté skupiny: %d', context: 'cutover'), $count));
         if ($failed > 0) {
@@ -484,6 +497,15 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 static fn (): string => lang(
                     'Nepřevzaté skupiny převezme po zapnutí příkaz groups:migrate.',
                     context: 'cutover',
+                ),
+            );
+        }
+        foreach ($this->takeover->unlinked() as [$name, $games]) {
+            $this->report->warn(
+                static fn (): string => sprintf(
+                    lang('Skupina %s: her bez hráčů ze skupiny je %d, jejich hráče a platby doplňte ve skupině.', context: 'cutover'),
+                    $name,
+                    $games,
                 ),
             );
         }

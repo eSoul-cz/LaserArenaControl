@@ -398,27 +398,22 @@ final readonly class CutoverBaseline
     }
 
     /**
-     * Takes what `games:cutover` made of the old groups (their takeover) as part of what was verified: going back loses
-     * nothing staff would have to enter again. Only the rows of these groups, which were no session groups before.
-     *
-     * @param list<int> $groups
+     * Takes what was made of an old group that became a session group as known: the old version has it, so going back
+     * loses nothing staff would have to enter again. Once for a group, right when it is taken over.
      *
      * @throws Exception
      */
-    public function adoptGroups(array $groups): void {
-        if ($groups === []) {
-            return;
-        }
+    public function adoptGroup(int $groupId): void {
         $columns = $this->columns();
-        $this->fillSource(self::TABLE, 'session_groups', $columns, $groups);
+        $this->fillSource(self::TABLE, 'session_groups', $columns, [$groupId]);
         foreach (
             [
-                'roster_members'   => 'SELECT [id] FROM [roster_members] WHERE [session_group_id] IN %in',
+                'roster_members'   => 'SELECT [id] FROM [roster_members] WHERE [session_group_id] = %i',
                 'session_payments' => 'SELECT [p.id] AS [id] FROM [session_payments] [p]
-                                       JOIN [roster_members] [m] ON [m.id] = [p.member_id] WHERE [m.session_group_id] IN %in',
+                                       JOIN [roster_members] [m] ON [m.id] = [p.member_id] WHERE [m.session_group_id] = %i',
             ] as $source => $query
         ) {
-            $ids = array_map(static fn (LegacyRow $row): int => $row->int('id'), QueryRows::fetch($this->db, $query, $groups));
+            $ids = array_map(static fn (LegacyRow $row): int => $row->int('id'), QueryRows::fetch($this->db, $query, $groupId));
             if ($ids !== []) {
                 $this->fillSource(self::TABLE, $source, $columns, $ids);
             }

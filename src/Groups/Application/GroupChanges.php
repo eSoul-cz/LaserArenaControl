@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Game\Application\Cutover\CutoverBaseline;
 use App\Game\Application\GameWriteBusy;
 use App\Game\Application\GameWriteLock;
 use App\Groups\Application\View\GroupDetail;
@@ -29,6 +30,7 @@ final readonly class GroupChanges
         private GroupDetails    $details,
         private EventService    $events,
         private GameWriteLock   $gameWrites,
+        private CutoverBaseline $baseline,
     ) {
     }
 
@@ -54,7 +56,13 @@ final readonly class GroupChanges
      * @throws Throwable
      */
     public function adopt(GroupRow $group): void {
-        $this->games(fn () => $this->adoption->adopt($group));
+        $this->games(function () use ($group): void {
+            // In the same transaction, whoever takes the group over: what is made of the old group is nothing to enter
+            // again after a way back to the old version
+            if ($this->adoption->adopt($group)) {
+                $this->baseline->adoptGroup($group->id);
+            }
+        });
         $this->mirror->forget($group->id);
     }
 

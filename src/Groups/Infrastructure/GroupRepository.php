@@ -90,6 +90,23 @@ final readonly class GroupRepository
         );
     }
 
+    /**
+     * @return list<array{string, int}> Name of each session group with games none of whose players is one of its people,
+     *                                  and the number of those games
+     */
+    public function unlinkedGames(): array {
+        return array_map(
+            static fn (Row $row) => [(string) $row->name, (int) $row->games],
+            $this->db->query(
+                'SELECT [s.name], COUNT(*) AS [games] FROM [session_groups] [s] JOIN [games] [g] ON [g.group_id] = [s.id]
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM [game_players] [p] WHERE [p.game_id] = [g.id] AND [p.roster_member_id] IS NOT NULL
+                 )
+                 GROUP BY [s.id], [s.name] ORDER BY [s.id]',
+            )->fetchAll(),
+        );
+    }
+
     /** @return list<int> Ids of the groups a table or a tournament holds */
     public function heldGroups(): array {
         return array_map(
@@ -727,8 +744,16 @@ final readonly class GroupRepository
         return $groups;
     }
 
-    /** A prepared game put on the vests of a console leaves the line */
-    public function loadQueued(int $groupId, int $itemId, string $loadId, int $system): void {
+    /**
+     * A prepared game put on the vests of a console leaves the line.
+     *
+     * @return bool False when the group has no such prepared game
+     */
+    public function loadQueued(int $groupId, int $itemId, string $loadId, int $system): bool {
+        $item = $this->db->query('SELECT 1 FROM [session_queue] WHERE [id] = %i AND [group_id] = %i', $itemId, $groupId);
+        if ($item->fetch() === null) {
+            return false;
+        }
         $this->db->query(
             'UPDATE [session_queue] SET [loaded_code] = %s, [loaded_system] = %i WHERE [id] = %i AND [group_id] = %i',
             $loadId,
@@ -736,6 +761,8 @@ final readonly class GroupRepository
             $itemId,
             $groupId,
         );
+
+        return true;
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Core\Info;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
 use App\Game\Application\Query\GameReader;
@@ -70,6 +71,8 @@ final class SessionGroupGamesTest extends TestCase
 
     /** @var array<string,object> */
     private array $replacedServices = [];
+
+    private ?Device $agent = null;
 
     #[Before]
     protected function silenceMetrics(): void {
@@ -971,6 +974,40 @@ final class SessionGroupGamesTest extends TestCase
         self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
     }
 
+    /**
+     * A load over an armed game, in the agent's order: it cancels the armed one, says it stands by and only then loads.
+     * LAC has the next game sent by then, which that standby must not end.
+     */
+    #[Test]
+    public function the_standby_between_two_loads_ends_the_armed_game_and_not_the_one_just_sent(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $kuba = ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1'];
+        [$first, $second] = $this->prepare($group, $this->people($group), 2);
+        $armed = $this->load($group, [2 => $kuba], [], $first);
+        $this->onConsole('loaded', $armed, [1 => [2 => 'Kuba']]);
+        $this->consoleStates('ARMED');
+        // The operator's next load comes seconds after the console showed the first one as armed
+        sleep(1);
+        $next = $this->load($group, [2 => ['name' => 'Nový', 'team' => '1']], [], $second);
+
+        $this->consoleStates('STANDBY');
+
+        $running = $this->ok('GET', '/groups/running?system=evo5');
+        self::assertSame(['evo5-loaded', ['Nový']], [$running['code'], $running['names']]);
+        self::assertSame([$first], $this->line($group), 'the game just sent is on its way, not back in the line');
+
+        // The console arms it, and it is given up in the countdown: now that standby ends it
+        $this->consoleStates('ARMED');
+        $this->starting($next, '+20 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+
+        $this->consoleStates('STANDBY');
+
+        self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertSame([$first, $second], $this->line($group));
+    }
+
     /** @return iterable<string,array{string,bool}> */
     public static function clocks(): iterable {
         yield 'stopped in LAC' => ['lac', true];
@@ -1003,17 +1040,20 @@ final class SessionGroupGamesTest extends TestCase
         Info::set('evo5-game-started', $state);
     }
 
-    /** What the agent of the console says of it, one state after another */
+    /** What the agent of the console says of it, one state after another; one agent for the whole test */
     private function consoleStates(string ...$states): void {
-        $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
-        $registry = App::getContainer()->getByType(DeviceRegistry::class);
-        $device = $registry->register(DeviceType::AGENT, 'groups test', $system)->device;
-        $lines = [['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => 'run-groups']];
+        $lines = [];
+        if ($this->agent === null) {
+            $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+            $registry = App::getContainer()->getByType(DeviceRegistry::class);
+            $this->agent = $registry->register(DeviceType::AGENT, 'groups test', $system)->device;
+            $lines[] = ['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => 'run-groups'];
+        }
         foreach ($states as $state) {
             $lines[] = ['type' => 'state', 'console' => $state];
         }
         App::getContainer()->createInstance(AgentMessageHandler::class, ['heartbeatSeconds' => 15])->handleBody(
-            $device,
+            $this->agent,
             implode('', array_map(static fn (array $line) => json_encode($line, JSON_THROW_ON_ERROR) . "\n", $lines)),
         );
     }

@@ -224,7 +224,7 @@ class GameControl extends Controller
         // Only now, with the command at the console: nothing of the groups keeps a stop from it
         $systemId = ($system ?? System::getDefault())?->id;
         if ($systemId !== null) {
-            $this->groupLinks->cancelled($systemId, true);
+            $this->groupLinks->cancelled($systemId);
         }
         return $this->respond(new SuccessResponse());
     }

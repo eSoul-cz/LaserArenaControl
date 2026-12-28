@@ -94,18 +94,21 @@ final readonly class GameLinks
      * A stop was sent to the console, or the console says it stands by after it was armed: a game that did not start
      * will not be played. A failure is logged.
      *
-     * @param bool $byStaff LAC's own stop
+     * @param int|null $armedSince Of a console that stands by again: when it turned armed; null is LAC's own stop
      */
-    public function cancelled(int $system, bool $byStaff = false): void {
+    public function cancelled(int $system, ?int $armedSince = null): void {
+        $ended = [];
         // Also without the session groups: the pages' clock asks whether the game was given up
-        $this->beside(function () use ($system, $byStaff): void {
-            if ($this->current->cancel(System::get($system)->type->value, $byStaff)) {
+        $this->beside(function () use ($system, $armedSince, &$ended): void {
+            ['ended' => $ended, 'clock' => $clock] = $this->current->cancel(System::get($system)->type->value, $armedSince);
+            if ($clock) {
                 // As for a game that ended with nothing to save: the pages that follow the running game read it again
                 $this->events->trigger('game-imported', ['count' => 0, 'empty' => true]);
             }
         });
         if ($this->switch->enabled) {
-            $this->beside(fn () => $this->backInLine($system));
+            // LAC's own stop brings back every game not heard to have started; a console's, those of what it gave up
+            $this->beside(fn () => $this->backInLine($system, $armedSince === null ? null : $ended));
         }
     }
 
@@ -462,9 +465,10 @@ final readonly class GameLinks
     }
 
     /** Put the games waiting on the console back into their lines and tell the windows */
-    private function backInLine(int $system): void {
+    /** @param list<string>|null $loads Only the games of these loads */
+    private function backInLine(int $system, ?array $loads = null): void {
         try {
-            foreach ($this->repository->backInLine($system) as $groupId) {
+            foreach ($this->repository->backInLine($system, $loads) as $groupId) {
                 $this->changes->publish($groupId, $this->repository->bump($groupId));
             }
         } catch (Throwable $e) {

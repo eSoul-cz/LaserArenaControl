@@ -705,15 +705,22 @@ final readonly class GroupRepository
     /**
      * Put back into the line the games loaded on the console that were never started.
      *
+     * @param list<string>|null $loads Only those of these loads; null is every one of the console
+     *
      * @return list<int> Their groups
      */
-    public function backInLine(int $system): array {
+    public function backInLine(int $system, ?array $loads = null): array {
+        if ($loads === []) {
+            return [];
+        }
+        $where = $loads === null ? '%n = %i' : '%n = %i AND [loaded_code] IN %in';
+        $args = ['loaded_system', $system, ...($loads === null ? [] : [$loads])];
         $groups = array_values(array_unique(array_map(
             static fn (Row $row) => (int) $row->group_id,
-            $this->db->query('SELECT [group_id] FROM [session_queue] WHERE [loaded_system] = %i', $system)->fetchAll(),
+            $this->db->query('SELECT [group_id] FROM [session_queue] WHERE ' . $where, ...$args)->fetchAll(),
         )));
         if ($groups !== []) {
-            $this->db->query('UPDATE [session_queue] SET [loaded_code] = NULL, [loaded_system] = NULL WHERE [loaded_system] = %i', $system);
+            $this->db->query('UPDATE [session_queue] SET [loaded_code] = NULL, [loaded_system] = NULL WHERE ' . $where, ...$args);
         }
 
         return $groups;

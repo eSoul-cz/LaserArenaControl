@@ -102,41 +102,52 @@ final readonly class CurrentGames
      * The console of the system was told to stop, or says it stands by: a game that did not start will not be played.
      * A game under way is left for its result to end it.
      *
-     * @param bool $byStaff LAC's own stop, which gives up whatever was sent or loaded. A console that only says it stands
-     *                      by may be between two loads, the next game sent already.
+     * @param int|null $armedSince Of a console that stands by again: when it turned armed, by LAC's clock. It may be
+     *                             between two loads, the next game sent already, so only what was there by then is given
+     *                             up, and the countdown it showed. Null is LAC's own stop, which gives up everything.
      *
-     * @return bool Whether a clock of the pages may have to stop: see {@see wasCancelled()}
+     * @return array{ended:list<string>,clock:bool} The loads given up, and whether a clock of the pages may have to stop:
+     *                                             see {@see wasCancelled()}
      *
      * @throws Throwable
      */
-    public function cancel(string $system, bool $byStaff = false): bool {
+    public function cancel(string $system, ?int $armedSince = null): array {
         [, $startedFor] = $this->times();
         $memory = $this->memory();
         $playing = $this->file($system . '-game-started', $memory['ended']);
         $since = $playing?->start === null ? null : time() - $playing->start->getTimestamp();
         if ($since !== null && $since >= 0 && $since <= $startedFor) {
-            return false;
+            return ['ended' => [], 'clock' => false];
         }
         $loaded = $this->file($system . '-game-loaded', $memory['ended']);
+        $sent = self::sent($memory, $system);
+        if ($armedSince !== null) {
+            if ($loaded !== null && self::loadTime($loaded) > $armedSince) {
+                $loaded = null;
+            }
+            if ($sent !== null && $sent->loadedAt?->getTimestamp() > $armedSince) {
+                $sent = null;
+            }
+        }
         $countdown = $playing === null ? null : DibiLoadSnapshots::loadId($playing->getMeta());
         $given = array_values(array_filter([
             $countdown,
             $loaded === null ? null : DibiLoadSnapshots::loadId($loaded->getMeta()),
-            self::sent($memory, $system)?->loadId,
+            $sent?->loadId,
         ]));
         $this->ended(...$given);
 
         // A clock counts from the console's file of a start: the countdown that was on, and after LAC's own stop also a
         // load whose file of a start is still on its way
-        $clock = $byStaff ? $given : ($countdown === null ? [] : [$countdown]);
+        $clock = $armedSince === null ? $given : ($countdown === null ? [] : [$countdown]);
         if ($clock === []) {
-            return false;
+            return ['ended' => $given, 'clock' => false];
         }
         $memory = $this->memory();
         $memory['cancelled'] = array_slice([...array_diff($memory['cancelled'], $clock), ...$clock], -self::KEPT_ENDED);
         Info::set(self::MEMORY, $memory);
 
-        return true;
+        return ['ended' => $given, 'clock' => true];
     }
 
     /**

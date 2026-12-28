@@ -6,6 +6,7 @@ namespace App\Groups\Infrastructure;
 
 use App\Arena\Tables\Models\Table;
 use App\Competition\Models\Tournament;
+use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Dibi\Row;
@@ -125,6 +126,20 @@ final readonly class GroupRepository
         $row = $this->db->query('SELECT * FROM [game_groups] WHERE [id_group] = %i FOR UPDATE', $groupId)->fetch();
 
         return $row instanceof Row ? $row : null;
+    }
+
+    /**
+     * Runs the work with row locks of others waited for this long at most, instead of the server's fifty seconds.
+     *
+     * @param Closure(): void $work
+     */
+    public function waitingAtMost(int $seconds, Closure $work): void {
+        $this->db->query('SET @lac_lock_wait = @@SESSION.innodb_lock_wait_timeout, SESSION innodb_lock_wait_timeout = %i', $seconds);
+        try {
+            $work();
+        } finally {
+            $this->db->query('SET SESSION innodb_lock_wait_timeout = @lac_lock_wait');
+        }
     }
 
     /**
@@ -637,11 +652,6 @@ final readonly class GroupRepository
      */
     public function renameInTeams(int $from, int $to): void {
         $this->db->query('UPDATE IGNORE [session_team_people] SET [member_id] = %i WHERE [member_id] = %i', $to, $from);
-    }
-
-    /** Whether a prepared game loaded on the console waits to be started */
-    public function awaitsStart(int $system): bool {
-        return $this->db->query('SELECT 1 FROM [session_queue] WHERE [loaded_system] = %i LIMIT 1', $system)->fetch() !== null;
     }
 
     /**

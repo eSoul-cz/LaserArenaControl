@@ -40,10 +40,13 @@ final readonly class GameLinks
     ) {
     }
 
+    /** How long a command of the console waits for a write of a group or a game that is running, seconds */
+    private const int COMMAND_WAIT = 1;
+
     /**
      * After a game was loaded on a console: record its people and teams for the import. A name typed without a person
      * joins the group of the load. A prepared game that was loaded on the console before and never started goes back
-     * into its line. Nothing here stops a load: a failure is logged.
+     * into its line. Nothing here stops a load or keeps the form waiting for long: a failure is logged.
      *
      * @param System              $console The console of the load
      * @param array<string,mixed> $meta    The meta data of the load file
@@ -57,9 +60,9 @@ final readonly class GameLinks
         if ($loadId === null) {
             return;
         }
-        // On its own: a game of another group that cannot return does not keep this load from being recorded
-        $this->backInLine((int) $console->id);
-        try {
+        $this->beside(function () use ($console, $loadId, $meta, $data): void {
+            // On its own: a game of another group that cannot return does not keep this load from being recorded
+            $this->backInLine((int) $console->id);
             $groupId = $meta['group'] ?? null;
             if ( ! is_numeric($groupId) || (int) $groupId < 1) {
                 return;
@@ -69,23 +72,19 @@ final readonly class GameLinks
             if ($group === null || ( ! $group->adopted && in_array($group->id, $this->repository->heldGroups(), true))) {
                 return;
             }
+            if ( ! $group->adopted) {
+                $this->changes->adopt($group, self::COMMAND_WAIT);
+            }
             $this->record($loadId, $group->id, $console, $meta, $data);
-        } catch (Throwable $e) {
-            Telemetry::logger(LOG_DIR, 'groups')->exception($e);
-        }
-    }
-
-    /** Whether a stop on the console could cancel a prepared game */
-    public function awaitsStart(int $system): bool {
-        return $this->switch->enabled && $this->repository->awaitsStart($system);
+        });
     }
 
     /**
-     * The loaded game was cancelled on the console before its start. Nothing here stops the console: a failure is logged.
+     * A stop was sent to the console: a loaded game no start was heard of will not be played. A failure is logged.
      */
     public function cancelled(int $system): void {
         if ($this->switch->enabled) {
-            $this->backInLine($system);
+            $this->beside(fn () => $this->backInLine($system));
         }
     }
 
@@ -224,7 +223,7 @@ final readonly class GameLinks
     private function record(string $loadId, int $groupId, System $console, array $meta, array $data): void {
         $rows = self::rows($data, (array) ($meta['vests'] ?? []));
         $others = [];
-        $this->changes->change($groupId, function () use ($loadId, $groupId, $console, $rows, $data, &$others): void {
+        $this->changes->write($groupId, function () use ($loadId, $groupId, $console, $rows, $data, &$others): void {
             $vests = $this->people($groupId, $rows);
             $others = array_diff($this->repository->memberGroups(array_values($vests)), [$groupId]);
             $teams = $this->sideTeams(
@@ -321,6 +320,20 @@ final readonly class GameLinks
         }
 
         return $teams;
+    }
+
+    /**
+     * Group work a command of the console waits for: a lock somebody holds is given up on after a second, and no failure
+     * of it reaches the command.
+     *
+     * @param Closure(): void $work
+     */
+    private function beside(Closure $work): void {
+        try {
+            $this->repository->waitingAtMost(self::COMMAND_WAIT, $work);
+        } catch (Throwable $e) {
+            Telemetry::logger(LOG_DIR, 'groups')->exception($e);
+        }
     }
 
     /** Put the games waiting on the console back into their lines and tell the windows */

@@ -10,7 +10,9 @@ use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\Game\Application\Query\GameReader;
 use App\GameModels\Game\Game;
+use App\Groups\Infrastructure\GroupRepository;
 use App\Http\Controllers\GameControl;
+use App\Models\GameGroup;
 use App\Services\LaserLiga\StoredGameSender;
 use App\Services\ResultFileImporter;
 use App\Services\ResultFileImportFinalizer;
@@ -20,10 +22,12 @@ use App\Tools\Console\ConsoleGateway;
 use App\Tools\Console\ConsoleGatewayFactory;
 use DateTimeImmutable;
 use Lsr\Core\App;
+use Lsr\Db\Connection;
 use Lsr\Db\DB;
 use Lsr\LgDomain\Game\Player;
 use Lsr\Logging\Logger;
 use Lsr\Orm\ModelRepository;
+use mysqli;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
@@ -463,12 +467,17 @@ final class SessionGroupGamesTest extends TestCase
         // Cancelled on the console before it started
         $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1']], [], $first);
         self::assertNotContains($first, $this->line($group));
-        $this->stop('ARMED');
+        $this->stop();
         self::assertContains($first, $this->line($group));
 
-        // Stopping a running game is no cancel
-        $this->load($group, [2 => ['name' => 'Terka', 'person' => $people['Terka'], 'team' => '1']], [], $first);
-        $this->stop('PLAYING');
+        // Stopping a game whose start was heard of is no cancel
+        $running = $this->load($group, [2 => ['name' => 'Terka', 'person' => $people['Terka'], 'team' => '1']], [], $first);
+        App::getContainer()->getByType(ResultFileImportFinalizer::class)->triggerUnfinished(
+            $this->parse($this->resultFile($group, $running)),
+            'game-started',
+            new Logger(LOG_DIR, 'results'),
+        );
+        $this->stop();
         self::assertNotContains($first, $this->line($group));
     }
 
@@ -650,11 +659,11 @@ final class SessionGroupGamesTest extends TestCase
         return array_column($this->ok('GET', '/groups/' . $group)['queue'], 'id');
     }
 
-    /** Stop on the console's control, with the console in the given status */
-    private function stop(string $status): void {
-        $console = $this->createStub(ConsoleGateway::class);
-        $console->method('status')->willReturn($status);
-        $console->method('end')->willReturn('ok');
+    /** Stop on the console's control; the console is only told to end, nobody asks what it was doing */
+    private function stop(): void {
+        $console = $this->createMock(ConsoleGateway::class);
+        $console->expects(self::once())->method('end')->willReturn('ok');
+        $console->expects(self::never())->method('status');
         $gateways = $this->createStub(ConsoleGatewayFactory::class);
         $gateways->method('forSystem')->willReturn($console);
         $container = App::getContainer();
@@ -666,6 +675,96 @@ final class SessionGroupGamesTest extends TestCase
             $container->removeService($control);
         }
         $this->ok('POST', '/control/stop/' . DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false));
+    }
+
+    /** Every query of the groups fails from now on: their repository talks to a database that is not there */
+    private function breakGroups(): void {
+        $container = App::getContainer();
+        $gone = $container->createInstance(Connection::class, [
+            'config' => ['driver' => 'mysqli', 'host' => '127.0.0.1', 'port' => 1, 'user' => 'nobody', 'database' => 'none', 'lazy' => true],
+        ]);
+        $this->replacedServices['groups.repository'] ??= $container->getService('groups.repository');
+        $container->removeService('groups.repository');
+        $container->addService('groups.repository', new GroupRepository($gone));
+        foreach (['groups.details', 'groups.changes', 'groups.people', 'groups.teams', 'groups.gameLinks', 'gamesLoad'] as $name) {
+            $container->removeService($name);
+        }
+        foreach ($container->findByType(GameControl::class) as $control) {
+            $container->removeService($control);
+        }
+    }
+
+    /** Another connection to the database, outside the test's transaction */
+    private function otherConnection(): mysqli {
+        return new mysqli(
+            (string) getenv('DB_HOST'),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            (string) getenv('DB_NAME'),
+            (int) getenv('DB_PORT'),
+        );
+    }
+
+    /** @param callable(): void $command */
+    private static function seconds(callable $command): float {
+        $start = hrtime(true);
+        $command();
+
+        return (hrtime(true) - $start) / 1e9;
+    }
+
+    #[Test]
+    public function stop_reaches_the_console_while_the_groups_cannot_be_read(): void {
+        $this->breakGroups();
+
+        $this->stop();
+    }
+
+    #[Test]
+    public function a_game_is_loaded_while_the_groups_cannot_be_read(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $this->breakGroups();
+
+        $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1']], []);
+    }
+
+    #[Test]
+    public function a_load_does_not_wait_while_a_game_is_being_written(): void {
+        // A group of the old drawer: the load would take it over, which no write of a game may run beside
+        $group = new GameGroup();
+        $group->name = 'Stará';
+        self::assertTrue($group->save());
+        $other = $this->otherConnection();
+        $other->query("SELECT GET_LOCK(CONCAT(DATABASE(), ':unified-game-import'), 0)");
+
+        $seconds = self::seconds(fn () => $this->load((int) $group->id, [2 => ['name' => 'Kuba', 'team' => '1']], []));
+        $other->close();
+
+        self::assertGreaterThan(0.5, $seconds, 'it did try');
+        self::assertLessThan(5, $seconds);
+    }
+
+    #[Test]
+    public function a_load_does_not_wait_for_a_locked_group(): void {
+        $other = $this->otherConnection();
+        $other->query("INSERT INTO `game_groups` (`name`, `active`) VALUES ('Zamčená', 1)");
+        $group = (int) $other->insert_id;
+        $other->query("INSERT INTO `session_groups` (`id`, `name`, `active`, `created_at`) VALUES ({$group}, 'Zamčená', 1, NOW())");
+        $other->query("INSERT INTO `session_group_state` (`group_id`, `last_activity_at`) VALUES ({$group}, NOW())");
+        try {
+            $other->begin_transaction();
+            $other->query("SELECT 1 FROM `game_groups` WHERE `id_group` = {$group} FOR UPDATE");
+
+            $seconds = self::seconds(fn () => $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1']], []));
+        } finally {
+            $other->rollback();
+            $other->query("DELETE FROM `session_groups` WHERE `id` = {$group}");
+            $other->query("DELETE FROM `game_groups` WHERE `id_group` = {$group}");
+            $other->close();
+        }
+
+        self::assertGreaterThan(0.5, $seconds, 'it did try');
+        self::assertLessThan(5, $seconds);
     }
 
     #[Test]

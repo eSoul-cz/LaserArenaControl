@@ -31,15 +31,17 @@ final readonly class GameWriteLock
      * @template T
      *
      * @param Closure(): T $write
+     * @param int|null     $waitSeconds Instead of the lock's own
      *
      * @return T
      * @throws Throwable When it failed; then nothing of it is stored
      */
-    public function write(Closure $write): mixed {
+    public function write(Closure $write, ?int $waitSeconds = null): mixed {
         // A game written beside the ones not moved yet would be lost to the move
         $this->cutover->assertVerified();
         // A lock of the database connection: a process that dies while it holds it leaves nothing behind.
-        $locked = $this->db->query('SELECT GET_LOCK(CONCAT(DATABASE(), %s), %i)', self::LOCK, $this->waitSeconds)->fetchSingle();
+        $locked = $this->db->query('SELECT GET_LOCK(CONCAT(DATABASE(), %s), %i)', self::LOCK, $waitSeconds ?? $this->waitSeconds)
+            ->fetchSingle();
         if ((int) $locked !== 1) {
             throw new GameWriteBusy('Another write holds the games; this one was not stored.');
         }

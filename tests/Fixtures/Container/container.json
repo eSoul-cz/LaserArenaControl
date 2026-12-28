@@ -342,6 +342,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Groups\\Http\\JoinController": {
+            "type": "App\\Groups\\Http\\JoinController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Groups\\Http\\PaymentsController": {
             "type": "App\\Groups\\Http\\PaymentsController",
             "tags": {
@@ -1108,6 +1115,10 @@
             "type": "App\\Cron\\GamesSyncJob",
             "tags": []
         },
+        "cron.groupPhone": {
+            "type": "App\\Cron\\GroupPhoneJob",
+            "tags": []
+        },
         "cron.ligaOutbox": {
             "type": "App\\Cron\\LigaOutboxJob",
             "tags": []
@@ -1544,6 +1555,10 @@
             "type": "App\\Groups\\Application\\GroupHiding",
             "tags": []
         },
+        "groups.joinRepository": {
+            "type": "App\\Groups\\Infrastructure\\JoinRepository",
+            "tags": []
+        },
         "groups.merges": {
             "type": "App\\Groups\\Infrastructure\\MergeJournal",
             "tags": []
@@ -1562,6 +1577,18 @@
         },
         "groups.people": {
             "type": "App\\Groups\\Application\\People",
+            "tags": []
+        },
+        "groups.phoneEntries": {
+            "type": "App\\Groups\\Application\\PhoneEntries",
+            "tags": []
+        },
+        "groups.phoneJoin": {
+            "type": "App\\Groups\\Application\\PhoneJoin",
+            "tags": []
+        },
+        "groups.phoneSetup": {
+            "type": "App\\Groups\\Application\\PhoneSetup",
             "tags": []
         },
         "groups.queue": {
@@ -2234,6 +2261,10 @@
                 "lsr": true,
                 "scheduler": true
             }
+        },
+        "scheduler.job.2996f9d8db00d25c8af17eb20bed611a": {
+            "type": "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider",
+            "tags": []
         },
         "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94": {
             "type": "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider",
@@ -3182,6 +3213,7 @@
                 "cron.clearGroups",
                 "cron.gamesPrecache",
                 "cron.gamesSync",
+                "cron.groupPhone",
                 "cron.ligaOutbox",
                 "cron.ligaPlayerSync",
                 "cron.liveEventsCleanup",
@@ -3198,6 +3230,11 @@
         "App\\Cron\\GamesSyncJob": [
             [
                 "cron.gamesSync"
+            ]
+        ],
+        "App\\Cron\\GroupPhoneJob": [
+            [
+                "cron.groupPhone"
             ]
         ],
         "App\\Cron\\LigaOutboxJob": [
@@ -3780,6 +3817,21 @@
                 "groups.people"
             ]
         ],
+        "App\\Groups\\Application\\PhoneEntries": [
+            [
+                "groups.phoneEntries"
+            ]
+        ],
+        "App\\Groups\\Application\\PhoneJoin": [
+            [
+                "groups.phoneJoin"
+            ]
+        ],
+        "App\\Groups\\Application\\PhoneSetup": [
+            [
+                "groups.phoneSetup"
+            ]
+        ],
         "App\\Groups\\Application\\Queue": [
             [
                 "groups.queue"
@@ -3813,6 +3865,7 @@
         "App\\Groups\\Http\\GroupController": [
             [
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\JoinController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
                 "#App\\Groups\\Http\\PrintController",
@@ -3827,6 +3880,11 @@
         "App\\Groups\\Http\\GroupsController": [
             [
                 "#App\\Groups\\Http\\GroupsController"
+            ]
+        ],
+        "App\\Groups\\Http\\JoinController": [
+            [
+                "#App\\Groups\\Http\\JoinController"
             ]
         ],
         "App\\Groups\\Http\\PaymentsController": [
@@ -3897,6 +3955,11 @@
         "App\\Groups\\Infrastructure\\GroupRepository": [
             [
                 "groups.repository"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\JoinRepository": [
+            [
+                "groups.joinRepository"
             ]
         ],
         "App\\Groups\\Infrastructure\\MergeJournal": [
@@ -4674,6 +4737,7 @@
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\JoinController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
                 "#App\\Groups\\Http\\PrintController",
@@ -4877,6 +4941,7 @@
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\JoinController",
                 "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
                 "#App\\Groups\\Http\\PrintController",
@@ -5306,6 +5371,7 @@
         },
         "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider": {
             "2": [
+                "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
                 "scheduler.job.8b34c9ed2216c2fe99849b8abdf89e6d",
@@ -5322,6 +5388,7 @@
                 "cron.clearGroups",
                 "cron.gamesPrecache",
                 "cron.gamesSync",
+                "cron.groupPhone",
                 "cron.ligaOutbox",
                 "cron.ligaPlayerSync",
                 "cron.liveEventsCleanup",
@@ -5594,6 +5661,7 @@
         ],
         "Stringable": {
             "2": [
+                "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
                 "scheduler.job.8b34c9ed2216c2fe99849b8abdf89e6d",
@@ -5985,6 +6053,7 @@
         },
         "Symfony\\Component\\Scheduler\\Trigger\\MessageProviderInterface": {
             "2": [
+                "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
                 "scheduler.job.8b34c9ed2216c2fe99849b8abdf89e6d",

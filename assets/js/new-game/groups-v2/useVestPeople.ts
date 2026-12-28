@@ -58,6 +58,13 @@ export type VestQuestion =
     | { kind: 'colour'; team: SessionTeam; colours: TeamKey[]; pick(colour: TeamKey): void }
     | { kind: 'vests'; team: SessionTeam; free: number; waiting: number; put(): void };
 
+/** What `loadGame` can take back. */
+export interface WayBack {
+    /** What happened: the form was replaced, or the game went into the line as well. */
+    headline: string;
+    undo(): void;
+}
+
 /** A game to put into the form: a prepared one (`queueItem`) or two suggested teams. */
 export interface GameToLoad {
     solo: boolean;
@@ -115,10 +122,10 @@ export interface VestPeople {
     /** For a load that has to wait: answers later whether the form is still as it is now. */
     formNow(): () => boolean;
     /**
-     * After `loadGame` replaced rows: puts the form back as it was before. Null once the form has changed since, or
-     * was sent to the console.
+     * After `loadGame` replaced rows or a click put its game into the line: says which, and puts the form back as it was
+     * before. Null once the form has changed since, or was sent to the console.
      */
-    wayBack: Readonly<ShallowRef<(() => void) | null>>;
+    wayBack: Readonly<ShallowRef<WayBack | null>>;
     /** The form goes to the console: what was there before is history. */
     forgetWayBack(): void;
     /** The vest a person is being dragged over. */
@@ -588,7 +595,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 
     /** Takes the last game put on the vests back off them, while the form is as that left it. */
-    const wayBack = shallowRef<(() => void) | null>(null);
+    const wayBack = shallowRef<WayBack | null>(null);
     let forgetWayBack = () => {};
     // The message outlives the page: it must not offer a form that is gone
     if (getCurrentScope()) onScopeDispose(() => forgetWayBack());
@@ -607,21 +614,22 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
      * Keeps the form and what is remembered beside it; what it returns offers them back under `text`, with whatever else
      * has to be undone with them.
      */
-    function beforeReplacing(): (text: string, also?: () => void) => void {
+    function beforeReplacing(): (headline: string, text: string, also?: () => void) => void {
         const restore = form.keep();
         const wasGuests = [...guests];
         const wasTyped = [...typed];
-        return (text, also) => {
+        return (headline, text, also) => {
             forgetWayBack();
             const { notify, dismiss: close } = useNotifications();
             const undo = () => {
-                if (wayBack.value !== undo) return;
+                if (wayBack.value !== offered) return;
                 forgetWayBack();
                 restore();
                 for (const group of wasGuests) guests.add(group);
                 for (const [person, code] of wasTyped) typed.set(person, code);
                 also?.();
             };
+            const offered = { headline, undo };
             const message = notify({
                 type: 'warning',
                 content: text,
@@ -636,7 +644,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
                 wayBack.value = null;
                 forgetWayBack = () => {};
             };
-            wayBack.value = undo;
+            wayBack.value = offered;
         };
     }
 
@@ -698,13 +706,15 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             if (HELD.some((field) => now[field] !== was[field])) return true;
             return was.team !== null && (now.team !== was.team || (was.team in names && namesNow[was.team] !== names[was.team]));
         });
+        const added = game.added ? group.queue.find((item) => item.id === game.queueItem) : undefined;
+        // What there is to take back: something typed, or the game the click put into the line
+        const headline = lost ? langText('sessionGroups.vests.overwritten') : added ? langText('sessionGroups.vests.queuedSuggestion') : '';
         const said = [
-            lost ? langText('sessionGroups.vests.overwritten') : '',
+            headline,
             paused.length ? langText('sessionGroups.vests.without', { names: paused.join(', ') }) : '',
             left > 0 ? langText('sessionGroups.vests.short', { count: String(left) }) : '',
         ];
-        const added = game.added ? group.queue.find((item) => item.id === game.queueItem) : undefined;
-        if (lost) offerBack(sentences(said), added && (() => unline(group.id, added)));
+        if (headline) offerBack(headline, sentences(said), added && (() => unline(group.id, added)));
         else if (said.some(Boolean)) useNotifications().notify({ type: 'warning', content: sentences(said) });
     }
 

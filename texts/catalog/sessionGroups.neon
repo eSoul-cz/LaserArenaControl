@@ -209,6 +209,7 @@ sessionGroups:
 		useSimilar: 'To je %{name}'
 		short: 'Vesty nestačí, bez vesty zůstalo: %{count}'
 		overwritten: 'Rozepsaná hra byla přepsána'
+		queuedSuggestion: 'Navržená hra je ve formuláři a ve frontě'
 		without: 'Bez: %{names} (pauza)'
 	parts: 'Části skupiny'
 	part:

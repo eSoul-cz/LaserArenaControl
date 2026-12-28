@@ -120,10 +120,28 @@ async function suggestOntoVests() {
     return { ...page, written };
 }
 
+it('offers the way back over empty vests too, since the click put a game into the line', async () => {
+    const { fake, store, people, app, button, tab, vestNames, loaded } = await prepare();
+    await tab('Střídání');
+
+    button('Na vesty').click();
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledOnce());
+
+    // Nothing was replaced, and the message does not say so
+    expect(people.wayBack.value?.headline).toBe('Navržená hra je ve formuláři a ve frontě');
+    expect(useNotifications().notifications.value.at(-1)?.content).toBe('Navržená hra je ve formuláři a ve frontě.');
+    people.wayBack.value!.undo();
+    await store.write(1, () => Promise.resolve(undefined));
+
+    expect(vestNames()).toEqual([]);
+    expect(fake.group(1).queue).toEqual([]);
+    app.unmount();
+});
+
 it('takes the game the click put into the line out again with the way back', async () => {
     const { fake, people, app, vestNames, written } = await suggestOntoVests();
 
-    people.wayBack.value!();
+    people.wayBack.value!.undo();
     await written();
 
     expect(vestNames()).toEqual(['Typed by hand']);
@@ -139,7 +157,7 @@ it.each([
     // Elsewhere: this window has not heard of it yet
     fake.change(1, meanwhile);
 
-    people.wayBack.value!();
+    people.wayBack.value!.undo();
     await written();
 
     expect(fake.log.filter((request) => request.method === 'DELETE')).toEqual([]);

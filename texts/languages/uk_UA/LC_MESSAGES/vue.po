@@ -2661,6 +2661,11 @@ msgid "%{name}: vesta %{vest}"
 msgstr "%{name}: жилет %{vest}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.queuedSuggestion"
+msgid "Navržená hra je ve formuláři a ve frontě"
+msgstr "Запропонована гра у формі та в черзі"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.replaced"
 msgid "Na vestě %{vest} je teď %{name} místo: %{before}"
 msgstr "На жилеті %{vest} тепер %{name} замість: %{before}"

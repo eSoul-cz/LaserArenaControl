@@ -215,7 +215,10 @@ class LigaApi
      * The accounts LaserLiga holds for the players of a game it knows, by vest. Asked before the game is sent, so that
      * a player who registered it there keeps the account.
      *
-     * @return array<int|string, LigaPlayerData> Empty when LaserLiga does not answer 200
+     * The answer names the vests by its keys. A list holds only positions, which say nothing of who wore which vest (a
+     * player of a game here has no other code to match by), so nothing is taken from it.
+     *
+     * @return array<int|string, LigaPlayerData> Empty when LaserLiga does not answer 200 or names no vests
      *
      * @throws GuzzleException
      * @throws ValidationException
@@ -226,10 +229,14 @@ class LigaApi
             return [];
         }
         $response->getBody()->rewind();
+        $body = $response->getBody()->getContents();
+        if (str_starts_with(ltrim($body), '[')) {
+            return [];
+        }
 
         /** @var array<int|string, LigaPlayerData> $users */
         $users = $this->serializer->deserialize(
-            $response->getBody()->getContents(),
+            $body,
             LigaPlayerData::class . '[]',
             'json',
         );

@@ -9,6 +9,10 @@ use App\GameModels\Vest;
 use App\Models\System;
 use App\Services\LaserLiga\LigaApi;
 use DateTimeImmutable;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use Lsr\Db\DB;
 use Lsr\LaserLiga\Enums\VestStatus;
 use Lsr\Orm\ModelRepository;
@@ -24,6 +28,27 @@ use Tests\Mocks\GuzzleFactoryMock;
  */
 class LigaApiTest extends TestCase
 {
+    /**
+     * The keys of LaserLiga's answer are vests. A list (LaserLiga before it named them) holds only positions, and an
+     * account taken by its position lands on somebody else's vest.
+     */
+    public function test_game_users_are_taken_only_by_a_vest_the_answer_names(): void {
+        $user = static fn (string $code): array => ['id' => 1, 'nickname' => 'Player', 'code' => $code, 'email' => 'player@example.com'];
+        $client = new Client(['handler' => HandlerStack::create(new MockHandler([
+            new Response(200, [], json_encode([$user('1-AAAAA'), $user('1-BBBBB')], JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode([3 => $user('1-AAAAA'), 7 => $user('1-BBBBB')], JSON_THROW_ON_ERROR)),
+        ]))]);
+        $serializer = App::getService('symfony.serializer');
+        self::assertInstanceOf(Serializer::class, $serializer);
+        $api = new LigaApi('', '', $this->createStub(Metrics::class), $serializer, new GuzzleFactoryMock($client));
+
+        self::assertSame([], $api->getGameUsers('game'));
+        self::assertSame(
+            [3 => '1-AAAAA', 7 => '1-BBBBB'],
+            array_map(static fn ($data) => $data->code, $api->getGameUsers('game')),
+        );
+    }
+
     public function test_sync_vest(): void {
         $metrics = $this->createStub(Metrics::class);
         /** @var Serializer $serializer */

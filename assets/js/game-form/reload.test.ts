@@ -35,9 +35,8 @@ describe('a reload', () => {
     });
 
     it('does not give one child’s birthday to the next name typed over it', () => {
-        vi.useFakeTimers({ now: new Date('2026-12-25T12:00:00+01:00') });
         const form = newForm();
-        form.pickPlayer(1, { nickname: 'Born', code: '9-TST03', rank: 100, birthday: '2000-12-25T00:00:00+01:00' });
+        form.pickPlayer(1, { nickname: 'Born', code: '9-TST03', rank: 100, birthdayToday: true });
         const next = reloaded(form);
         expect(next.players[1]!.birthday).toBe(true);
         next.setName(1, 'Other');

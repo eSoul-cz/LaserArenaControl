@@ -35,7 +35,7 @@ readonly class PlayerProvider implements PlayerProviderInterface
 
     /**
      * @param  string  $search
-     * @param  bool  $includeMail  If true, the search checks an user's email too
+     * @param  bool  $includeMail  If true, a whole e-mail address finds its player too
      *
      * @return Player[]
      * @throws ValidationException
@@ -50,8 +50,8 @@ readonly class PlayerProvider implements PlayerProviderInterface
                 ['[code] LIKE %~like~', $search],
                 ['[nickname] LIKE %~like~', $search],
             ];
-            if ($includeMail) {
-                $where[] = ['[email] LIKE %~like~', $search];
+            if ($includeMail && str_contains($search, '@')) {
+                $where[] = ['[email] = %s', trim($search)];
             }
             $query->where(
                 '%or',

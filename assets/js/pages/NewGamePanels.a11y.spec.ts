@@ -8,8 +8,8 @@ import { czech, name, open, type Server } from './newGamePage';
 const json = (body: unknown) => (route: Route) => route.fulfill({ json: body });
 
 const players = [
-    { id: 1, nickname: 'Alpha Test', code: '9-TST01', email: 'alpha@example.invalid', rank: 350, birthday: null },
-    { id: 2, nickname: 'Alphonse', code: '9-TST02', email: 'alphonse@example.invalid', rank: 120, birthday: null },
+    { nickname: 'Alpha Test', code: '9-TST01', rank: 350, birthdayToday: null },
+    { nickname: 'Alphonse', code: '9-TST02', rank: 120, birthdayToday: null },
 ];
 const packs = {
     vests: { 3: { severity: 'bad', label: 'Vesta 3', battery: true, reasons: [{ text: 'Vybitá baterie', hint: 'Nabít.' }] } },

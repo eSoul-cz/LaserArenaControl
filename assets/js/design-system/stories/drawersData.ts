@@ -3,8 +3,7 @@ import { defineComponent, h, ref, type PropType, type VNodeChild } from 'vue';
 import type { LiveSnapshot, LiveView } from '../../includes/liveFeed';
 import { paymentRows, type PriceGroup, type StoredPayment } from '../ui/AppGroupDetail/payments';
 import type { MusicCard } from '../ui/AppMusicModes/AppMusicModes.vue';
-import type { SearchResult } from '../ui/AppUserSearch/AppUserSearch.vue';
-import type { GroupSummary, PlanTable, PreparedGame, TeamKey } from '../ui/gameTypes';
+import type { GroupSummary, PlanTable, PlayerRecord, PreparedGame, TeamKey } from '../ui/gameTypes';
 
 export const longName = 'Velmi dlouhý název narozeninové oslavy Maximiliána a jeho kamarádů z fotbalového oddílu';
 
@@ -124,19 +123,12 @@ export const cards: MusicCard[] = [
     { name: 'Group E', modes: [28, 30, 2].map((id) => ({ id, name: `Music ${id}` })) },
 ];
 
-export const searchResults: SearchResult[] = [
-    { code: '9-TST01', nickname: 'Alpha Test', email: 'alpha@example.invalid', rank: 350 },
-    { code: '9-TST02', nickname: 'Alpine', email: 'alpine@example.invalid', rank: 410 },
-    { code: '9-TST03', nickname: 'Alto', email: 'alto@example.invalid', rank: 120 },
+export const searchResults: PlayerRecord[] = [
+    { code: '9-TST01', nickname: 'Alpha Test', rank: 350 },
+    { code: '9-TST02', nickname: 'Alpine', rank: 410 },
+    { code: '9-TST03', nickname: 'Alto', rank: 120 },
 ];
-export const searchLong: SearchResult[] = [
-    {
-        code: '9-TSTLONG',
-        nickname: 'Maximiliána Dlouhá',
-        email: 'maximiliana.dlouha-velmi-dlouha-adresa@example.invalid',
-        rank: 500,
-    },
-];
+export const searchLong: PlayerRecord[] = [{ code: '9-TSTLONG', nickname: 'Maximiliána Dlouhá', rank: 500 }];
 
 const livePlayer = (vest: number, name: string, team: number, position: number, hits: number, deaths: number, score: number) => ({
     vest,

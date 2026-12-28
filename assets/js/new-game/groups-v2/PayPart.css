@@ -1,0 +1,29 @@
+/* The part "Placení". */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-group-pay {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-xs);
+    }
+
+    .app-group-pay__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+    }
+
+    .app-group-pay__empty {
+        margin: 0;
+        color: var(--text-muted);
+    }
+
+    /* The last payment, the one "Zpět" takes back; its line is there before there is one */
+    .app-group-pay__last {
+        margin: 0;
+        min-block-size: 1lh;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+}

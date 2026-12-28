@@ -1467,6 +1467,26 @@ msgid "Na vestách z této skupiny: %{count}"
 msgstr "Na vestách z této skupiny: %{count}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.part.games"
+msgid "Hry"
+msgstr "Hry"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.part.pay"
+msgid "Placení"
+msgstr "Placení"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.part.people"
+msgid "Hráči a týmy"
+msgstr "Hráči a týmy"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.parts"
+msgid "Části skupiny"
+msgstr "Části skupiny"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pause.hint"
 msgid "Pauza: nenavrhovat do další hry"
 msgstr "Pauza: nenavrhovat do další hry"
@@ -1475,6 +1495,161 @@ msgstr "Pauza: nenavrhovat do další hry"
 msgctxt "sessionGroups.pause.resumeHint"
 msgid "Pokračovat: zase nabízet do her"
 msgstr "Pokračovat: zase nabízet do her"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.actions"
+msgid "Akce"
+msgstr "Akce"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.all"
+msgid "Zaplatil vše"
+msgstr "Zaplatil vše"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.allNamed"
+msgid "Zaplatil vše: %{name}"
+msgstr "Zaplatil vše: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.box"
+msgid "%{name}, hra %{number}"
+msgstr "%{name}, hra %{number}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.caption"
+msgid "Hráči a jejich hry. Šipkami se pohybujete mezi políčky."
+msgstr "Hráči a jejich hry. Šipkami se pohybujete mezi políčky."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.enterPays"
+msgid "Enter zaplatí: %{games}"
+msgstr "Enter zaplatí: %{games}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.everybody"
+msgid "N her všem"
+msgstr "N her všem"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.everybodyCount"
+msgid "Kolik her má každý zaplaceno"
+msgstr "Kolik her má každý zaplaceno"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.everybodyHint"
+msgid "Neodehrané zaplacené hry zůstanou předplacené."
+msgstr "Neodehrané zaplacené hry zůstanou předplacené."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.everybodyWhat"
+msgid "všem %{games}"
+msgstr "všem %{games}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.found"
+msgid "Nalezení"
+msgstr "Nalezení"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.freeOnes"
+msgid "Zdarma"
+msgstr "Zdarma"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.hint"
+msgid "Napište první písmena a stiskněte Enter. Pole se vyčistí a čeká na dalšího."
+msgstr "Napište první písmena a stiskněte Enter. Pole se vyčistí a čeká na dalšího."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.mark"
+msgid "Označit jako zaplacené"
+msgstr "Označit jako zaplacené"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.more"
+msgid "shod: %{count}, šipkami vyberte"
+msgstr "shod: %{count}, šipkami vyberte"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.name"
+msgid "Jméno"
+msgstr "Jméno"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.nobody"
+msgid "Nikdo takový ve skupině není."
+msgstr "Nikdo takový ve skupině není."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.notPlayed"
+msgid "Ještě nedohráli žádnou hru"
+msgstr "Ještě nedohráli žádnou hru"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.nothingOwed"
+msgid "už nic nedluží"
+msgstr "už nic nedluží"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.owes"
+msgid "Dluží"
+msgstr "Dluží"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.paid"
+msgid "Zaplaceno"
+msgstr "Zaplaceno"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.paidWhat"
+msgid "Zaplaceno: %{what}"
+msgstr "Zaplaceno: %{what}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.played"
+msgid "hrál"
+msgstr "hrál"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.prepaid"
+msgid "předplaceno: %{games}"
+msgstr "předplaceno: %{games}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.running"
+msgid "hraje"
+msgstr "hraje"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.undo"
+msgid "Zpět"
+msgstr "Zpět"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.unfinished"
+msgid "nedohrál"
+msgstr "nedohrál"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.unpaid"
+msgid "Nezaplatili"
+msgstr "Nezaplatili"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.unpaidWhat"
+msgid "Nezaplaceno: %{what}"
+msgstr "Nezaplaceno: %{what}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.who"
+msgid "Kdo platí?"
+msgstr "Kdo platí?"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.wholeGame"
+msgid "Celá hra %{number} zaplacena, zbývá lidí: %{owing}"
+msgstr "Celá hra %{number} zaplacena, zbývá lidí: %{owing}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.person.edit"
@@ -1575,6 +1750,246 @@ msgstr "Preferovaná vesta: %{name}"
 msgctxt "sessionGroups.person.wishHint"
 msgid "Preferovaná vesta"
 msgstr "Preferovaná vesta"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.count"
+msgid "her: %{count}"
+msgstr "her: %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.customer"
+msgid "od zákazníka"
+msgstr "od zákazníka"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.down"
+msgid "Posunout dozadu"
+msgstr "Posunout dozadu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.firstTeam"
+msgid "První tým"
+msgstr "První tým"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.from"
+msgid "Z čeho hru připravit"
+msgstr "Z čeho hru připravit"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.fromPeople"
+msgid "Z hráčů"
+msgstr "Z hráčů"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.fromTeams"
+msgid "Z týmů"
+msgstr "Z týmů"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.generate"
+msgid "Vytvořit hry"
+msgstr "Vytvořit hry"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.howMany"
+msgid "Počet her"
+msgstr "Počet her"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.later"
+msgid "Potom (%{place}.)"
+msgstr "Potom (%{place}.)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.load"
+msgid "Na vesty"
+msgstr "Na vesty"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.loaded"
+msgid "Nahraná na vestách"
+msgstr "Nahraná na vestách"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.met"
+msgid "už spolu hráli nebo jsou ve frontě: %{count}×"
+msgstr "už spolu hráli nebo jsou ve frontě: %{count}×"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.needTeams"
+msgid "Na hru z týmů jsou potřeba aspoň dva týmy s hráči."
+msgstr "Na hru z týmů jsou potřeba aspoň dva týmy s hráči."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.next"
+msgid "Připraví se"
+msgstr "Připraví se"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.noPlayed"
+msgid "Skupina ještě nehrála."
+msgstr "Skupina ještě nehrála."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.noQueue"
+msgid "Žádná hra není připravená."
+msgstr "Žádná hra není připravená."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.nobody"
+msgid "Nikdo ze skupiny"
+msgstr "Nikdo ze skupiny"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.notMet"
+msgid "ještě spolu nehráli"
+msgstr "ještě spolu nehráli"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.number"
+msgid "Hra %{number}"
+msgstr "Hra %{number}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.onTurn"
+msgid "na řadě"
+msgstr "na řadě"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.paused"
+msgid "pauza: %{names}"
+msgstr "pauza: %{names}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.played"
+msgid "Odehrané hry"
+msgstr "Odehrané hry"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.prepare"
+msgid "Připravit hru"
+msgstr "Připravit hru"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.queue"
+msgid "Do fronty"
+msgstr "Do fronty"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.queued"
+msgid "Připravené hry"
+msgstr "Připravené hry"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.remove"
+msgid "Smazat z fronty"
+msgstr "Smazat z fronty"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.rotation"
+msgid "Střídání"
+msgstr "Střídání"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.rotationHint"
+msgid "Každý hraje jednou, než někdo hraje znovu."
+msgstr "Každý hraje jednou, než někdo hraje znovu."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.round"
+msgid "Teď je kolo %{round}."
+msgstr "Teď je kolo %{round}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.score"
+msgid "Skóre"
+msgstr "Skóre"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.search"
+msgid "Hledat ve skupině"
+msgstr "Hledat ve skupině"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.secondTeam"
+msgid "Druhý tým"
+msgstr "Druhý tým"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.select"
+msgid "Vybrat"
+msgstr "Vybrat"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.selectNamed"
+msgid "Vybrat %{name} k prohození"
+msgstr "Vybrat %{name} k prohození"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.sideOf"
+msgid "Strana hráče %{name}"
+msgstr "Strana hráče %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.sides"
+msgid "Strany"
+msgstr "Strany"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.size"
+msgid "Hráčů ve hře"
+msgstr "Hráčů ve hře"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.solo"
+msgid "Sólo"
+msgstr "Sólo"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.soloGame"
+msgid "Hra bez týmů (každý sám za sebe)"
+msgstr "Hra bez týmů (každý sám za sebe)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.suggestion"
+msgid "Návrh"
+msgstr "Návrh"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.swap"
+msgid "Prohodit vybrané dva"
+msgstr "Prohodit vybrané dva"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.swapOnly"
+msgid "Prohodit jde jen dva hráče z této skupiny."
+msgstr "Prohodit jde jen dva hráče z této skupiny."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.up"
+msgid "Posunout dopředu"
+msgstr "Posunout dopředu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.waiting"
+msgid "čekají %{first} a %{second} min"
+msgstr "čekají %{first} a %{second} min"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.who"
+msgid "Byl to někdo jiný"
+msgstr "Byl to někdo jiný"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.whoNamed"
+msgid "%{name}: byl to někdo jiný"
+msgstr "%{name}: byl to někdo jiný"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.whoTitle"
+msgid "Hra %{number}: kdo hrál jako %{name}?"
+msgstr "Hra %{number}: kdo hrál jako %{name}?"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.playing"
@@ -1757,6 +2172,11 @@ msgid "Je to někdo jiný"
 msgstr "Je to někdo jiný"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.overwritten"
+msgid "Rozepsaná hra byla přepsána"
+msgstr "Rozepsaná hra byla přepsána"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.put"
 msgid "%{name}: vesta %{vest}"
 msgstr "%{name}: vesta %{vest}"
@@ -1765,6 +2185,11 @@ msgstr "%{name}: vesta %{vest}"
 msgctxt "sessionGroups.vests.replaced"
 msgid "Na vestě %{vest} je teď %{name} místo: %{before}"
 msgstr "Na vestě %{vest} je teď %{name} místo: %{before}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.short"
+msgid "Vesty nestačí, bez vesty zůstalo: %{count}"
+msgstr "Vesty nestačí, bez vesty zůstalo: %{count}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.taken"
@@ -1785,6 +2210,11 @@ msgstr "Stejné jméno je už na vestě %{vest}"
 msgctxt "sessionGroups.vests.wishes"
 msgid "Chce vestu %{vest}"
 msgstr "Chce vestu %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.without"
+msgid "Bez: %{names} (pauza)"
+msgstr "Bez: %{names} (pauza)"
 
 #: texts/catalog/setup.neon
 msgctxt "setup.clearAll"

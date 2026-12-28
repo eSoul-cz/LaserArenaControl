@@ -211,3 +211,81 @@ test('a search finds an archived group: the archive opens', async ({ page }) => 
     await expect(drawer(page).getByRole('button', { name: /^Firma/ })).toBeVisible();
     await expect(drawer(page).getByText('Nic nenalezeno.')).toBeHidden();
 });
+
+const openPart = async (page: Page, name: RegExp | string) => {
+    await openStory(page, story('skupina'));
+    await drawer(page).getByRole('tab', { name }).click();
+};
+
+test('"Hry": the arrows move between the parts; a prepared game goes onto the vests', async ({ page }) => {
+    await openStory(page, story('skupina'));
+    await drawer(page).getByRole('tab', { name: 'Hráči a týmy' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(drawer(page).getByRole('tab', { name: 'Hry' })).toHaveAttribute('aria-selected', 'true');
+    await expect(drawer(page).getByRole('tab', { name: 'Hry' })).toBeFocused();
+    await expectNoAxeViolations(page, 'games');
+
+    await drawer(page).getByRole('button', { name: 'Na vesty' }).last().click();
+    await expect(vestName(page, 1)).toHaveValue('Anna');
+    await expect(vestName(page, 5)).toHaveValue('Bořek');
+});
+
+test('"Hry": a game is prepared from people, and a result is given to somebody else', async ({ page }) => {
+    await openPart(page, 'Hry');
+    await drawer(page).getByRole('tab', { name: 'Z hráčů' }).click();
+    const add = drawer(page).getByRole('button', { name: 'Do fronty' });
+    await expect(add).toBeDisabled();
+    for (const [name, at] of [
+        ['Anna', 0],
+        ['Cyril', 1],
+    ] as const) {
+        const picker = drawer(page).getByRole('radiogroup', { name: `Strana hráče ${name}` });
+        await picker.getByRole('radio').nth(at).focus();
+        await page.keyboard.press('Space');
+    }
+    await add.click();
+    await expect(drawer(page).locator('.app-group-games__list .app-game-card')).toHaveCount(2);
+    await expectNoAxeViolations(page, 'from people');
+
+    const game = drawer(page).locator('.app-played-game', { hasText: 'Hra 2' });
+    await game.getByRole('button', { name: /Hra 2/ }).click();
+    await game.getByRole('button', { name: 'Anna: byl to někdo jiný' }).click();
+    const ask = page.getByRole('dialog', { name: /kdo hrál jako Anna/ });
+    await ask.getByRole('searchbox').fill('emil');
+    await ask.getByRole('button', { name: 'Emil', exact: true }).click();
+    await expect(game.locator('tbody th').first()).toHaveText('Emil');
+});
+
+test('"Placení": a name and Enter pays everything, "Zpět" takes it back', async ({ page }) => {
+    await openPart(page, /Placení/);
+    await expectNoAxeViolations(page, 'payments');
+    const who = drawer(page).getByRole('textbox', { name: 'Kdo platí?' });
+    const anna = drawer(page).getByRole('checkbox', { name: /^Anna, hra/ });
+    await expect(anna.first()).not.toBeChecked();
+    await who.fill('an');
+    await page.keyboard.press('Enter');
+    await expect(who).toHaveValue('');
+    await expect(who).toBeFocused();
+    await expect(anna.first()).toBeChecked();
+    await expect(anna.last()).toBeChecked();
+    await drawer(page).getByRole('button', { name: 'Zpět', exact: true }).click();
+    await expect(anna.first()).not.toBeChecked();
+
+    await anna.first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(drawer(page).getByRole('checkbox', { name: 'Bořek, hra 1' })).toBeFocused();
+});
+
+for (const width of [1440, 1024, 834]) {
+    test(`"Hry" and "Placení" fit at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        for (const part of ['Hry', /Placení/]) {
+            await openPart(page, part);
+            expect(
+                await drawer(page)
+                    .locator('.app-dialog__body')
+                    .evaluate((body) => body.scrollWidth <= body.clientWidth),
+            ).toBe(true);
+        }
+    });
+}

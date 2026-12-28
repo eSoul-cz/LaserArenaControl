@@ -263,7 +263,9 @@ const vestStatus = useVestStatus(() => props.vests);
 
 /** Session groups take the drawer "Skupiny" over; their code comes only where they are on. */
 const sessions =
-    props.sessionGroups && props.groups ? useSessionGroups({ form, eventsUrl: shell.eventsUrl, vests: () => vestStatus.vests.value }) : null;
+    props.sessionGroups && props.groups
+        ? useSessionGroups({ form, eventsUrl: shell.eventsUrl, vests: () => vestStatus.vests.value, modes: () => props.modes })
+        : null;
 const SessionGroups = defineAsyncComponent(() => import('@/new-game/groups-v2/SessionGroups.vue'));
 function showGroup(id: number): void {
     sessions!.shown.value = id;

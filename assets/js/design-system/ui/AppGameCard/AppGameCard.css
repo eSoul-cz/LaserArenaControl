@@ -1,0 +1,55 @@
+/* AppGameCard: a bordered card as AppPreparedGames draws its games. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-game-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            'kind actions'
+            'title actions'
+            'players players'
+            'more more';
+        align-items: center;
+        gap: var(--space-2xs);
+        padding: var(--space-s);
+        border: 0.25rem solid var(--border);
+        border-radius: var(--radius-surface);
+    }
+
+    .app-game-card[data-tone='loaded'] {
+        border-color: var(--success);
+    }
+
+    .app-game-card__kind {
+        grid-area: kind;
+        margin: 0;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+        font-weight: 600;
+    }
+
+    .app-game-card__title {
+        grid-area: title;
+        margin: 0;
+        font-size: var(--step-0);
+        overflow-wrap: anywhere;
+    }
+
+    .app-game-card__actions {
+        grid-area: actions;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-2xs);
+    }
+
+    .app-game-card__players {
+        grid-area: players;
+    }
+
+    .app-game-card__more {
+        grid-area: more;
+        min-inline-size: 0;
+    }
+}

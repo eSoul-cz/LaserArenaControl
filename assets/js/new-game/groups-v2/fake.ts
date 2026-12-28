@@ -2,10 +2,10 @@
  * The `/groups` endpoints in memory, for tests and Storybook: the routes and answers of LAC's server, with its rules only as
  * far as the drawer can see them.
  */
-import type { Person, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
+import type { Payment, Person, QueuedGame, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
 import { nameKey } from '@/design-system';
 import { HttpError, type RequestOptions } from '@/utils/http';
-import type { NewGroup, NewPerson, PersonPatch, SameName, Send, TeamPatch } from './api';
+import type { NewGroup, NewPerson, PaymentRequest, PersonPatch, SameName, Send, TeamPatch } from './api';
 
 export function fakePerson(id: number, name: string, extra: Partial<Person> = {}): Person {
     return {
@@ -95,6 +95,8 @@ export class FakeGroups {
     /** Every request: method, URL and body. */
     readonly log: { method: string; url: string; body?: Record<string, unknown> }[] = [];
     private next = 1000;
+    /** The payments before each click, by the id LAC takes it back with; null once taken back. */
+    private readonly clicks = new Map<string, Payment[] | null>();
 
     constructor(groups: SessionGroup[] = []) {
         for (const group of groups) this.groups.set(group.id, derive(structuredClone(group)));
@@ -150,6 +152,11 @@ export class FakeGroups {
         const group = this.group(id);
         if (method === 'GET') return group;
         const [, resource, item, action] = parts;
+        if (resource === 'queue' && !item && method === 'PATCH') {
+            return this.change(id, (g) => {
+                for (const game of g.queue) game.sort = (body.order as number[]).indexOf(game.id);
+            });
+        }
         if (!resource) return this.change(id, (g) => Object.assign(g, body));
         if (resource === 'archive') return this.change(id, (g) => (g.state = 'archived'));
         if (resource === 'restore') return this.change(id, (g) => (g.state = 'active'));
@@ -214,7 +221,109 @@ export class FakeGroups {
                     );
             });
         }
+        if (resource === 'queue') {
+            if (!item) return this.change(id, (g) => g.queue.push(this.queued(g, body as unknown as QueuedGame)));
+            if (item === 'generate') {
+                return this.change(id, (g) => {
+                    const people = g.persons.filter((person) => !person.paused).map((person) => person.id);
+                    const size = Number(body.size);
+                    for (let game = 0; game < Number(body.games); game++) {
+                        const chosen = people.slice((game * size) % people.length, ((game * size) % people.length) + size);
+                        const sides = [0, 1].map((side) => ({
+                            color: side as TeamKey,
+                            teamId: null,
+                            people: chosen.filter((_, at) => at % 2 === side),
+                        }));
+                        g.queue.push(this.queued(g, { origin: 'rotation', solo: false, sides } as unknown as QueuedGame));
+                    }
+                });
+            }
+            return this.change(id, (g) => {
+                if (method === 'DELETE') g.queue = g.queue.filter((game) => game.id !== Number(item));
+                else
+                    Object.assign(
+                        g.queue.find((game) => game.id === Number(item))!,
+                        body,
+                    );
+            });
+        }
+        if (resource === 'payments') {
+            if (item === 'undo') {
+                const before = this.clicks.get(String(body.undo));
+                if (before === undefined) throw error(422, { values: { reason: 'invalid' } });
+                // The same click again changes nothing
+                this.clicks.set(String(body.undo), null);
+                if (before === null) return group;
+                return this.change(id, (g) => {
+                    g.payments = before;
+                    this.owe(g);
+                });
+            }
+            const undo = String(this.next++);
+            this.clicks.set(undo, structuredClone(group.payments));
+            return { ...this.change(id, (g) => this.pay(g, body as unknown as PaymentRequest)), undo };
+        }
+        if (resource === 'games' && action === 'persons') {
+            return this.change(id, (g) => {
+                const game = g.gamesPlayed.find((played) => played.code === item)!;
+                const assignments = body.assignments as { vest: number; personId: number | null }[];
+                for (const { vest, personId } of assignments) {
+                    const player = game.players.find((played) => played.vest === vest)!;
+                    player.personId = personId;
+                    player.name = g.persons.find((person) => person.id === personId)?.displayName ?? player.name;
+                }
+                const ids = game.players.flatMap((player) => player.personId ?? []);
+                if (new Set(ids).size !== ids.length) throw error(409, { values: { reason: 'same-game' } });
+            });
+        }
         throw error(404);
+    }
+
+    private queued(group: SessionGroup, game: QueuedGame): QueuedGame {
+        const sides = game.sides.map((side) => ({
+            ...side,
+            people: side.people.length ? side.people : (group.teams.find((team) => team.id === side.teamId)?.people ?? []),
+        }));
+        const sort = Math.max(0, ...group.queue.map((item) => item.sort)) + 1;
+        return { id: this.next++, sort, origin: game.origin, addedBy: 'staff', solo: game.solo, sides };
+    }
+
+    private pay(group: SessionGroup, request: PaymentRequest): void {
+        const played = (person: number) => this.played(group, person);
+        const set = (person: number, code: string, value: boolean) => {
+            group.payments = group.payments.filter((payment) => payment.personId !== person || payment.code !== code);
+            if (value) group.payments.push({ personId: person, code });
+        };
+        if ('cells' in request) for (const cell of request.cells) set(cell.personId, cell.code, cell.paid);
+        else if ('person' in request) for (const game of played(request.person)) set(request.person, game.code, true);
+        else if ('game' in request) {
+            for (const person of group.persons) {
+                if (!person.free && played(person.id).some((game) => game.code === request.game)) set(person.id, request.game, true);
+            }
+        } else {
+            for (const person of group.persons.filter((item) => !item.free)) {
+                const games = played(person.id);
+                for (const game of games.slice(0, request.everybody)) set(person.id, game.code, true);
+                group.payments = group.payments.filter((payment) => payment.personId !== person.id || payment.code !== null);
+                for (let left = games.length; left < request.everybody; left++) group.payments.push({ personId: person.id, code: null });
+            }
+        }
+        this.owe(group);
+    }
+
+    private played(group: SessionGroup, person: number) {
+        return group.gamesPlayed.filter((game) => game.state === 'finished' && game.players.some((player) => player.personId === person));
+    }
+
+    /** What each person owes and has ahead, after the payments changed. */
+    private owe(group: SessionGroup): void {
+        for (const person of group.persons) {
+            const unpaid = this.played(group, person.id).filter(
+                (game) => !group.payments.some((payment) => payment.personId === person.id && payment.code === game.code),
+            );
+            person.owed = person.free ? 0 : unpaid.length;
+            person.prepaid = group.payments.filter((payment) => payment.personId === person.id && payment.code === null).length;
+        }
     }
 
     /** A team that has played is not changed: another takes its place. */

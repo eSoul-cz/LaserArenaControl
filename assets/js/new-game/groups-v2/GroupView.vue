@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { langText, langTextPlural } from '@/copy';
-import type { SessionGroup } from '@/design-system';
-import { AppBadge, AppButton, AppColorButton, type TeamDef } from '@/design-system';
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
+import { AppBadge, AppButton, AppColorButton, AppTabs, type SessionGroup, type TeamDef } from '@/design-system';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue';
+import GamesPart from './GamesPart.vue';
 import './GroupView.css';
+import PayPart from './PayPart.vue';
 import PeoplePart from './PeoplePart.vue';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
@@ -19,6 +20,14 @@ const props = defineProps<{
     maxSkill: 3 | 6;
 }>();
 const emit = defineEmits<{ back: []; showVests: []; changed: [] }>();
+
+type Part = 'people' | 'games' | 'pay';
+const part = shallowRef<Part>('people');
+/** The parts opened so far; they stay, with what is typed in them. */
+const seen = reactive(new Set<Part>());
+watch(part, (value) => seen.add(value));
+const undo = shallowRef<string[]>([]);
+const unpaid = computed(() => props.group.persons.filter((person) => person.owed > 0 && !person.free).length);
 
 /** The name typed in the header; null while it is only shown. */
 const renaming = shallowRef<string | null>(null);
@@ -126,6 +135,40 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                 langText('sessionGroups.showVests')
             }}</AppColorButton>
         </div>
-        <PeoplePart :group="group" :store="store" :people="people" :teams="teams" :vests="vests" :max-skill="maxSkill" />
+        <AppTabs
+            v-model="part"
+            :label="langText('sessionGroups.parts')"
+            :tabs="[
+                { id: 'people', label: langText('sessionGroups.part.people') },
+                { id: 'games', label: langText('sessionGroups.part.games') },
+                {
+                    id: 'pay',
+                    label: langText('sessionGroups.part.pay'),
+                    count: unpaid,
+                    countLabel: langTextPlural('sessionGroups.unpaid.one', 'sessionGroups.unpaid.plural', unpaid, { count: unpaid }),
+                },
+            ]"
+        >
+            <PeoplePart
+                v-show="part === 'people'"
+                :group="group"
+                :store="store"
+                :people="people"
+                :teams="teams"
+                :vests="vests"
+                :max-skill="maxSkill"
+            />
+            <GamesPart
+                v-if="seen.has('games')"
+                v-show="part === 'games'"
+                :group="group"
+                :store="store"
+                :people="people"
+                :teams="teams"
+                :vests="vests"
+                @loaded="covers && emit('showVests')"
+            />
+            <PayPart v-if="seen.has('pay')" v-show="part === 'pay'" v-model:undo="undo" :group="group" :store="store" :teams="teams" />
+        </AppTabs>
     </div>
 </template>

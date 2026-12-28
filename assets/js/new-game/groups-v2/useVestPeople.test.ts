@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+import { useNotifications } from '@/composables/useNotifications';
 import { loadTexts } from '@/copy';
 import { catalog, memoryStorage, newForm } from '@/game-form/testing/catalog';
+import { useSavedForm } from '@/game-form/useSavedForm';
 import { describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { effectScope, nextTick } from 'vue';
 import { GroupsApi } from './api';
 import { fakeGroup, FakeGroups, fakePerson, fakeTeam } from './fake';
 import { useGroupStore } from './useGroupStore';
@@ -267,5 +269,134 @@ describe('people of a group on the vests', () => {
         form.group.value = 1;
 
         expect(people.offer.value.map((item) => item.displayName)).toEqual(['Emil', 'Anna', 'Bob', 'Cyril']);
+    });
+
+    it('a prepared game takes over the vests, and the load says which one it was', async () => {
+        const { form, people, a, b, person, rows } = await setup();
+        people.put(b, person(61));
+
+        people.loadGame(a, {
+            solo: false,
+            sides: [
+                { color: 0, teamId: 21, people: [11, 12] },
+                { color: 1, teamId: 22, people: [13] },
+            ],
+            queueItem: 900,
+        });
+
+        // The other group's person is gone, the wished vest kept, each side in its colour and name.
+        expect(rows()).toEqual({ 1: 'Anna', 5: 'Bob', 2: 'Cyril' });
+        const body = form.toLoadBody('load');
+        expect(body).toMatchObject({
+            groupSelect: '1',
+            groupQueue: 900,
+            team: { 0: { name: 'Draci', team: '21' }, 1: { name: 'Sovy', team: '22' } },
+        });
+
+        form.group.value = 6;
+        expect(form.toLoadBody('load')).not.toHaveProperty('groupQueue');
+    });
+
+    it('a side without a team does not keep a team’s name on its colour', async () => {
+        const { form, people, a } = await setup();
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11] }] });
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: null, people: [15] }] });
+
+        expect(form.toLoadBody('load').team[0]).toEqual({ name: 'Red team' });
+    });
+
+    it('leaves a paused member of a prepared team off the vests and says so', async () => {
+        const { people, a, rows } = await setup();
+        people.loadGame(a, { solo: false, sides: [{ color: 1, teamId: 22, people: [13, 14] }], queueItem: 900 });
+
+        expect(Object.values(rows())).toEqual(['Cyril']);
+        expect(useNotifications().notifications.value.at(-1)?.content).toBe('Bez: Dana (pauza).');
+    });
+
+    it('reads no team into a side put together from people, also when half of it is one team', async () => {
+        const { form, people, a } = await setup();
+        form.group.value = 1;
+        people.loadGame(a, {
+            solo: false,
+            sides: [
+                { color: 0, teamId: null, people: [11, 12, 13, 15] },
+                { color: 1, teamId: 22, people: [14] },
+            ],
+        });
+
+        expect(form.toLoadBody('load').team[0]).not.toHaveProperty('team');
+    });
+
+    it('drops the prepared game once other people took over the vests', async () => {
+        const { form, people, a, person } = await setup();
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11, 12] }], queueItem: 900 });
+
+        for (const vest of form.activeVests.value) form.clearPlayer(vest);
+        people.put(a, person(13));
+        people.put(a, person(15));
+
+        expect(form.toLoadBody('load')).not.toHaveProperty('groupQueue');
+    });
+
+    it('a reload keeps which prepared game is on the vests and that its side is no team', async () => {
+        const storage = memoryStorage();
+        const scope = effectScope();
+        const page = () =>
+            scope.run(() => {
+                const form = newForm(catalog(), storage);
+                useSavedForm(form, storage, vi.fn()).restore();
+                return form;
+            })!;
+        const { store, a } = await setup();
+        const first = page();
+        useVestPeople({
+            form: first,
+            store,
+            vests: catalog().vests.map(({ num }) => ({ num, status: 'ok' as const })),
+            storage: memoryStorage(),
+        }).loadGame(a, {
+            solo: false,
+            sides: [{ color: 0, teamId: null, people: [11, 12] }],
+            queueItem: 900,
+        });
+        await nextTick();
+
+        const again = page();
+        useVestPeople({ form: again, store, vests: catalog().vests.map(({ num }) => ({ num, status: 'ok' as const })), storage: memoryStorage() });
+
+        expect(again.toLoadBody('load')).toMatchObject({ groupQueue: 900 });
+        expect(again.toLoadBody('load').team[0]).not.toHaveProperty('team');
+        scope.stop();
+    });
+
+    it('clearing the vests forgets the prepared game', async () => {
+        const { form, people, a } = await setup();
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11] }], queueItem: 900 });
+        await nextTick();
+        form.clearPlayer(1);
+        await nextTick();
+        form.setName(1, 'Zed');
+
+        expect(form.toLoadBody('load')).not.toHaveProperty('groupQueue');
+    });
+
+    it('a solo game switches to a solo mode and wears no colours', async () => {
+        const server = new FakeGroups([testers()]);
+        const store = useGroupStore(new GroupsApi(server.send), '');
+        const form = newForm();
+        const offer = catalog();
+        const people = useVestPeople({
+            form,
+            store,
+            vests: offer.vests.map(({ num }) => ({ num, status: 'ok' })),
+            modes: offer.modes,
+            storage: memoryStorage(),
+        });
+        const group = (await store.load(1))!;
+
+        people.loadGame(group, { solo: true, sides: [{ color: 0, teamId: null, people: [11, 15] }] });
+
+        expect(form.mode.value.type).toBe('SOLO');
+        expect(form.activeVests.value).toEqual([1, 2]);
     });
 });

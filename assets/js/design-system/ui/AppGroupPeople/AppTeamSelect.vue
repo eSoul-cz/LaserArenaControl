@@ -7,9 +7,10 @@ import './AppTeamSelect.css';
 
 /**
  * A team by its name, its colour beside it: the APG combobox of `AppPlayerName` over the group's teams. Type to filter;
- * a name no team has offers a new team of that name.
+ * a name no team has offers a new team of that name, unless
+ * only an `existing` team can be chosen.
  */
-const props = defineProps<{ label: string; teams: readonly { id: number; name: string; color: string }[] }>();
+const props = defineProps<{ label: string; teams: readonly { id: number; name: string; color: string }[]; existing?: boolean }>();
 /** A team's id, the name of a new team, or no team. */
 const model = defineModel<number | string | null>({ default: null });
 
@@ -28,13 +29,15 @@ const active = shallowRef(0);
 const chosen = computed(() => props.teams.find((team) => team.id === model.value));
 const shown = computed(() => typed.value ?? (typeof model.value === 'string' ? model.value : (chosen.value?.name ?? '')));
 
+const empty = computed(() => (props.existing ? '–' : langText('sessionGroups.team.none')));
+
 const options = computed<Option[]>(() => {
     const text = typed.value?.trim() ?? '';
     const key = nameKey(text);
     const teams = props.teams.filter((team) => !key || nameKey(team.name).includes(key));
     const list: Option[] = teams.map((team) => ({ value: team.id, text: team.name, color: team.color }));
-    if (!key) list.unshift({ value: null, text: langText('sessionGroups.team.none'), color: null });
-    else if (!props.teams.some((team) => nameKey(team.name) === key)) {
+    if (!key) list.unshift({ value: null, text: empty.value, color: null });
+    else if (!props.existing && !props.teams.some((team) => nameKey(team.name) === key)) {
         list.push({ value: text, text: langText('sessionGroups.team.newNamed', { name: text }), color: null });
     }
     return list;
@@ -91,7 +94,9 @@ function onBlur() {
     const key = typed.value === null ? '' : nameKey(typed.value);
     if (typed.value !== null) {
         const team = props.teams.find((item) => nameKey(item.name) === key);
-        model.value = team ? team.id : key ? typed.value.trim() : null;
+        if (team) model.value = team.id;
+        else if (!key) model.value = null;
+        else if (!props.existing) model.value = typed.value.trim();
     }
     close();
 }
@@ -113,7 +118,7 @@ function onBlur() {
             :aria-controls="`${id}-list`"
             :aria-activedescendant="open ? `${id}-${active}` : undefined"
             :value="shown"
-            :placeholder="langText('sessionGroups.team.none')"
+            :placeholder="empty"
             @input="onInput"
             @click="show"
             @focus="($event.target as HTMLInputElement).select()"

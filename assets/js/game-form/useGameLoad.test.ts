@@ -69,7 +69,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function open({ control = true, keepLoaded = false, named = true, storage = memoryStorage() } = {}) {
+function open({ control = true, keepLoaded = false, named = true, storage = memoryStorage(), onSent = () => {} } = {}) {
     const scope = effectScope();
     scopes.push(scope);
     return scope.run(() => {
@@ -83,7 +83,7 @@ function open({ control = true, keepLoaded = false, named = true, storage = memo
         const console_ = control ? useConsoleControl(SYSTEM, '') : null;
         const saved = useSavedForm(form, storage, () => {});
         const onKept = vi.fn();
-        const game = useGameLoad({ systemId: SYSTEM, form, control: console_, saved, keepLoaded, onKept });
+        const game = useGameLoad({ systemId: SYSTEM, form, control: console_, saved, keepLoaded, onKept, onSent });
         const stored = () => JSON.parse(storage.getItem('new-game-data') ?? 'null');
         return { form, game, console: console_, saved, onKept, stored, storage, leave: () => scope.stop() };
     })!;
@@ -138,6 +138,20 @@ describe('Load (NG-010)', () => {
         await expect(page.game.load()).resolves.toBe(false);
         expect(addresses()).toEqual([LOAD]);
         expect(messages()).toEqual(['Invalid system type']);
+    });
+
+    it('says the form went only when LAC took it', async () => {
+        const onSent = vi.fn();
+        await open({ named: false, onSent }).game.load();
+        const page = open({ onSent });
+        answers[`/api/game/load/${SYSTEM}`] = { code: 400, body: { error: 'Invalid system type', trace: [] } };
+        await page.game.load();
+        expect(onSent).not.toHaveBeenCalled();
+
+        delete answers[`/api/game/load/${SYSTEM}`];
+        await page.game.load();
+
+        expect(onSent).toHaveBeenCalledOnce();
     });
 
     it('ignores another press while it is on its way, and finishes after the page was left', async () => {

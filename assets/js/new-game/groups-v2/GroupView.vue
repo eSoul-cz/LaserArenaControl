@@ -145,6 +145,13 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                 {{ archived ? langText('sessionGroups.restore') : langText('sessionGroups.archive') }}
             </AppButton>
         </header>
+        <!-- The same for a game put on the vests over what was typed there; in sight wherever the drawer is scrolled. -->
+        <div v-if="people.wayBack.value" class="app-session-group__on-vests app-session-group__way-back" role="status">
+            <span>{{ langText('sessionGroups.vests.overwritten') }}</span>
+            <AppColorButton size="s" outline icon="rotate-left" @click="people.wayBack.value?.()">{{
+                langText('sessionGroups.archiving.undo')
+            }}</AppColorButton>
+        </div>
         <!-- The toast with "Zpět" lies under the drawer: the way back is here too. -->
         <div v-if="archiving.pending(group.id)" class="app-session-group__on-vests" role="status">
             <span>{{

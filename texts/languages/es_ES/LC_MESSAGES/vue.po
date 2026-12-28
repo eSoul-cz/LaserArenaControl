@@ -1910,6 +1910,11 @@ msgid "Na vesty"
 msgstr "A los chalecos"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.loadNow"
+msgid "Rovnou na vesty"
+msgstr "Directo a los chalecos"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.loaded"
 msgid "Nahraná na vestách"
 msgstr "Cargada en los chalecos"
@@ -1998,11 +2003,6 @@ msgstr "Rotación"
 msgctxt "sessionGroups.play.rotationHint"
 msgid "Každý hraje jednou, než někdo hraje znovu."
 msgstr "Todos juegan una vez antes de que alguien repita."
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.play.round"
-msgid "Teď je kolo %{round}."
-msgstr "Ahora es la ronda %{round}."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.score"
@@ -2483,6 +2483,126 @@ msgstr "Equipos anteriores"
 msgctxt "sessionGroups.team.toVests"
 msgid "Celý tým na vesty"
 msgstr "Todo el equipo a los chalecos"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.against"
+msgid "Proti: %{list}"
+msgstr "Contra: %{list}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.allPaused"
+msgid "Všichni mají pauzu."
+msgstr "Todos están en pausa."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.andMore"
+msgid "%{names} a další %{count}"
+msgstr "%{names} y %{count} más"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.done"
+msgid "Všichni mají za sebou %{round}. kolo."
+msgstr "Todos han jugado la ronda %{round}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.firstRound"
+msgid "Zatím nikdo nehrál: začne 1. kolo."
+msgstr "Todavía no ha jugado nadie: empieza la ronda 1."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.had"
+msgid "odehráno"
+msgstr "ya jugó"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.last"
+msgid "Naposledy"
+msgstr "Última"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestNever"
+msgid "Nejdéle čeká: %{names} (ještě nehráli)"
+msgstr "Quienes más esperan: %{names} (aún sin jugar)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestSince"
+msgid "Nejdéle čeká: %{names} (naposledy %{time})"
+msgstr "Quienes más esperan: %{names} (última partida %{time})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.met"
+msgid "%{name} %{games}×"
+msgstr "%{name} %{games}×"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.name"
+msgid "Jméno"
+msgstr "Nombre"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.next"
+msgid "Další hra"
+msgstr "Próxima partida"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.onTurn"
+msgid "čeká"
+msgstr "espera"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.paused"
+msgid "pauza"
+msgstr "pausa"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.people"
+msgid "Lidé ve střídání"
+msgstr "Personas en rotación"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.played"
+msgid "Odehráno"
+msgstr "Jugadas"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.prepared"
+msgid "Připraveno"
+msgstr "Preparadas"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.round"
+msgid "Kolo"
+msgstr "Ronda"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.state"
+msgid "Stav"
+msgstr "Estado"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.suggestion"
+msgid "Návrh · kdo je na řadě"
+msgstr "Propuesta · a quién le toca"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.team"
+msgid "Tým"
+msgstr "Equipo"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.teams"
+msgid "Týmy ve střídání"
+msgstr "Equipos en rotación"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.waiting"
+msgid "%{round}. kolo: čeká ještě %{waiting} z %{here}."
+msgstr "Ronda %{round}: esperan todavía %{waiting} de %{here}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.with"
+msgid "Spolu: %{list}"
+msgstr "Con: %{list}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.guest"

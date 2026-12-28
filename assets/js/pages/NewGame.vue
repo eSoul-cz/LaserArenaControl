@@ -91,6 +91,7 @@ const loader = useGameLoad({
     saved,
     keepLoaded: props.features.preparedGames,
     onKept: () => void prepared.refresh(),
+    onSent: () => sessions?.people.forgetWayBack(),
 });
 watch(loader.failure, (failure) => {
     if (failure === 'mode-without-load-name') notifications.notify({ type: 'danger', content: langText('setup.error.noLoadName') });

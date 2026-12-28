@@ -608,6 +608,19 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function the_game_of_named_people_is_drawn_from_them_alone(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $ids = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'id');
+        $named = [$ids[6], $ids[2], $ids[4]];
+
+        $detail = $this->ok('POST', '/groups/' . $group . '/queue/generate', ['size' => 8, 'people' => $named]);
+
+        $sides = $detail['queue'][0]['sides'];
+        self::assertCount(2, $sides);
+        self::assertEqualsCanonicalizing($named, array_merge(...array_column($sides, 'people')));
+    }
+
+    #[Test]
     public function paid_games_are_marked_and_the_last_click_can_be_taken_back(): void {
         $group = SessionGroupWorld::birthday(games: 2);
         $path = '/groups/' . $group . '/payments';

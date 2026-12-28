@@ -4,7 +4,7 @@ import { loadTexts } from '@/copy';
 import { catalog, memoryStorage, newForm } from '@/game-form/testing/catalog';
 import { useSavedForm } from '@/game-form/useSavedForm';
 import { HttpError } from '@/utils/http';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { GroupsApi } from './api';
 import { fakeGroup, FakeGroups, fakePerson, fakeTeam } from './fake';
@@ -34,7 +34,7 @@ async function setup(vests = catalog().vests.map(({ num }) => ({ num, status: 'o
     const server = new FakeGroups([testers(), birthday()]);
     const store = useGroupStore(new GroupsApi(server.send), '');
     const form = newForm();
-    const people = useVestPeople({ form, store, vests, storage: memoryStorage() });
+    const people = useVestPeople({ form, store, vests, modes: catalog().modes, storage: memoryStorage() });
     const a = (await store.load(1))!;
     const b = (await store.load(6))!;
     const person = (id: number) => [...a.persons, ...b.persons].find((item) => item.id === id)!;
@@ -604,5 +604,125 @@ describe('a merge of two people', () => {
         await people.unmerge(1);
         expect(people.merged(1)).toBeUndefined();
         expect(unmerge).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('the way back after a game took the place of what was typed', () => {
+    const game = { solo: false, sides: [{ color: 0 as const, teamId: 21, people: [11, 12] }], queueItem: 900 };
+    const lastMessage = () => useNotifications().notifications.value.at(-1);
+    // The stack of messages is the application's: earlier tests left theirs in it
+    beforeEach(() => {
+        const { notifications, dismiss } = useNotifications();
+        for (const { id } of notifications.value) dismiss(id);
+    });
+
+    it('puts the whole form back exactly as it was: names, accounts, stars, marks, teams, mode, group', async () => {
+        const { form, people, a } = await setup();
+        form.group.value = 6;
+        form.pickPlayer(1, { nickname: 'Registered', code: '1-ABC12', rank: 400, birthdayToday: true });
+        form.setName(5, 'Typed by hand');
+        form.update(5, { skill: 3, team: 2, vip: true });
+        form.setTeamName(2, 'Sharks');
+        const snapshot = () => ({
+            rows: structuredClone(Object.fromEntries(Object.entries(form.players).map(([vest, row]) => [vest, { ...row }]))),
+            body: form.toLoadBody('load'),
+            saved: form.toExport(),
+            mode: form.modeId.value,
+            group: form.group.value,
+            maxSkill: form.maxSkill.value,
+        });
+        const before = snapshot();
+
+        // Without teams: the mode changes too
+        people.loadGame(a, { ...game, solo: true });
+        expect([form.group.value, form.modeId.value]).toEqual([1, 2]);
+        expect(lastMessage()).toMatchObject({ autohide: false, action: { label: 'Zpět' } });
+        lastMessage()!.action!.run();
+
+        expect(snapshot()).toEqual(before);
+        expect(people.wayBack.value).toBeNull();
+        expect(useNotifications().notifications.value.some((message) => message.action)).toBe(false);
+    });
+
+    it('is gone once a row changes by hand or the form goes to the console', async () => {
+        const { form, people, a } = await setup();
+        form.setName(3, 'Typed');
+        people.loadGame(a, game);
+        const offered = people.wayBack.value!;
+        form.setName(6, 'Somebody later');
+        await nextTick();
+        expect(people.wayBack.value).toBeNull();
+        expect(lastMessage()?.action).toBeUndefined();
+        // A button still on screen for that moment does nothing
+        offered();
+        expect(form.players[6]!.name).toBe('Somebody later');
+
+        people.loadGame(a, game);
+        expect(people.wayBack.value).not.toBeNull();
+        people.forgetWayBack();
+        expect(people.wayBack.value).toBeNull();
+        expect(useNotifications().notifications.value.some((message) => message.action)).toBe(false);
+    });
+
+    it('outlives the same game loaded twice; another game offers the form as it was just before it', async () => {
+        const { form, people, a, rows } = await setup();
+        form.setName(3, 'Typed');
+        people.loadGame(a, game);
+        people.loadGame(a, game);
+        await nextTick();
+        people.wayBack.value!();
+        expect(rows()).toEqual({ 3: 'Typed' });
+
+        people.loadGame(a, game);
+        const first = rows();
+        people.loadGame(a, { solo: false, sides: [{ color: 1, teamId: 22, people: [13] }] });
+        await nextTick();
+        people.wayBack.value!();
+        expect(rows()).toEqual(first);
+    });
+
+    it('says nothing and offers nothing when every row stays as it was and others only join', async () => {
+        const { form, people, a, person, rows } = await setup();
+        // Anna as a click on her name put her, without a colour; the game brings her one, and Bob
+        form.group.value = 1;
+        people.put({ ...a, teams: [] }, person(11));
+        expect(rows()).toEqual({ 1: 'Anna' });
+
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11, 15] }] });
+
+        expect(rows()).toEqual({ 1: 'Anna', 2: 'Emil' });
+        expect(people.wayBack.value).toBeNull();
+        expect(useNotifications().notifications.value).toEqual([]);
+    });
+
+    it('is gone once another prepared game is loaded, also one that leaves every row as it was', async () => {
+        const { form, people, a } = await setup();
+        form.setName(3, 'Typed');
+        people.loadGame(a, game);
+        await nextTick();
+
+        people.loadGame(a, { ...game, queueItem: 901 });
+        await nextTick();
+
+        expect(people.wayBack.value).toBeNull();
+    });
+
+    it('is offered when the load takes away a team name typed by hand, though the rows stay', async () => {
+        const { form, people, a } = await setup();
+        people.loadGame(a, game);
+        form.setTeamName(0, 'Sharks');
+        await nextTick();
+
+        people.loadGame(a, game);
+        await nextTick();
+        people.wayBack.value!();
+
+        expect(form.toLoadBody('load').team[0]).toMatchObject({ name: 'Sharks' });
+    });
+
+    it('is not offered when nothing was typed', async () => {
+        const { people, a } = await setup();
+        people.loadGame(a, game);
+        expect(people.wayBack.value).toBeNull();
     });
 });

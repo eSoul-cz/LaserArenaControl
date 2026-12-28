@@ -58,9 +58,9 @@ export const storyGroups = (): SessionGroup[] => [
             fakePerson(12, 'Bořek', { teamId: 21, played: 2, preferredVest: 5, strength: 140, owed: 2 }),
             fakePerson(13, 'Cyril', { teamId: 22, played: 2, strength: 90 }),
             fakePerson(14, 'Dana', { teamId: 22, paused: true, strength: 80, played: 2, owed: 2 }),
-            fakePerson(15, 'Emil', { similarTo: [16] }),
-            fakePerson(16, 'Emila', { similarTo: [15], code: '1-ABC12' }),
-            fakePerson(17, 'Paní učitelka', { free: true, stars: 3 }),
+            fakePerson(15, 'Emil', { similarTo: [16], onTurn: true }),
+            fakePerson(16, 'Emila', { similarTo: [15], code: '1-ABC12', onTurn: true }),
+            fakePerson(17, 'Paní učitelka', { free: true, stars: 3, onTurn: true }),
         ],
         teams: [fakeTeam(21, 'Draci', 0, { games: 2, fixed: true }), fakeTeam(22, 'Sovy', 1, { games: 2, fixed: true })],
     }),
@@ -90,3 +90,88 @@ export const rankedGroup = (): SessionGroup => {
         teams: [fakeTeam(21, 'Draci', 0, { games: 1, fixed: true }), fakeTeam(22, 'Sovy', 1, { games: 1, fixed: true })],
     });
 };
+
+const CLASS = [
+    'Adam',
+    'Anička',
+    'Bára',
+    'David',
+    'Dominik',
+    'Ela',
+    'Ema',
+    'Filip',
+    'Honza K.',
+    'Honza M.',
+    'Jakub',
+    'Julie',
+    'Klárka',
+    'Kuba',
+    'Marek',
+    'Matyáš',
+    'Natálka',
+    'Nela',
+    'Ondra',
+    'Patrik',
+    'Rozárka',
+    'Sofie',
+    'Šimon',
+    'Štěpán',
+    'Tadeáš',
+    'Tereza',
+    'Viktorka',
+    'Vojta',
+    'Zuzka',
+    'paní učitelka Nováková',
+];
+
+/**
+ * A group in the middle of taking turns: two games of the first `inGame` people in two teams, one more prepared, the
+ * last person on a pause. 30 people make a school class, five a small party.
+ */
+export function turnsGroup(size: number, inGame: number): SessionGroup {
+    const names = CLASS.slice(0, size);
+    const id = (at: number) => 11 + at;
+    const side = (at: number) => (at % 2) as 0 | 1;
+    const lineUp = (from: number, count: number) => Array.from({ length: count }, (_, at) => (from + at) % (size - 1));
+    const games = [lineUp(0, inGame), lineUp(inGame, inGame)].map((who, number) => ({
+        ...played(number + 1),
+        players: who.map((at, vest) => player(vest + 1, names[at]!, id(at), side(vest), 1000 - vest)),
+    }));
+    const queued = lineUp(inGame * 2, inGame);
+    const count = (at: number) => games.filter((game) => game.players.some((item) => item.personId === id(at))).length;
+    const turns = names.map((_, at) => count(at) + Number(queued.includes(at)));
+    const round = Math.max(...turns);
+    return fakeGroup(1, size > 10 ? 'ZŠ Dolní Lhota' : 'Narozeniny Matyáš', {
+        games: games.length,
+        gamesPlayed: games,
+        rotation: { round },
+        queue: [
+            {
+                id: 900,
+                sort: 1,
+                origin: 'rotation',
+                addedBy: 'staff',
+                solo: false,
+                sides: [0, 1].map((color) => ({
+                    color: color as 0 | 1,
+                    teamId: null,
+                    people: queued.filter((_, at) => side(at) === color).map(id),
+                })),
+            },
+        ],
+        persons: names.map((name, at) =>
+            fakePerson(id(at), name, {
+                teamId: side(at) === 0 ? 21 : 22,
+                played: count(at),
+                queued: Number(queued.includes(at)),
+                onTurn: turns[at]! < round,
+                round: turns[at] || null,
+                paused: at === size - 1,
+            }),
+        ),
+        teams: [
+            fakeTeam(21, 'Draci', 0, { games: 2, fixed: true, people: names.flatMap((_, at) => (side(at) === 0 ? [id(at)] : [])) }),
+            fakeTeam(22, 'Sovy', 1, { games: 2, fixed: true, people: names.flatMap((_, at) => (side(at) === 1 ? [id(at)] : [])) }),
+        ],
+    });
+}

@@ -5,11 +5,9 @@ import {
     AppCheckbox,
     AppColorButton,
     AppGameCard,
-    AppRadioChips,
     AppTabs,
     AppTeamPicker,
     AppTeamSelect,
-    AppTextField,
     type Person,
     type SessionGroup,
     type TeamDef,
@@ -18,6 +16,7 @@ import {
 import { computed, reactive, ref, shallowReactive } from 'vue';
 import type { GroupsApi } from './api';
 import './PrepareGame.css';
+import RotationPart, { type RotationSettings } from './RotationPart.vue';
 import { pill, sideName, teamSides } from './sides';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
@@ -35,7 +34,7 @@ const emit = defineEmits<{ loaded: [] }>();
 
 /** A second click while the first write runs would put the games into the line twice: LAC does not tell them apart. */
 const writing = ref(false);
-async function write(task: (api: GroupsApi) => Promise<unknown>) {
+async function write<T>(task: (api: GroupsApi) => Promise<T>) {
     if (writing.value) return undefined;
     writing.value = true;
     const answer = await props.store.write(props.group.id, task);
@@ -127,24 +126,23 @@ const manual = computed(() => {
     });
     return sides.length > 1 ? sides : null;
 });
-async function queuePeople() {
-    if (!manual.value || !(await queueSides('people', manual.value, solo.value))) return;
+function clearPicks() {
     colours.clear();
     ticked.clear();
 }
+async function queuePeople() {
+    if (manual.value && (await queueSides('people', manual.value, solo.value))) clearPicks();
+}
+/** The people picked here straight onto the vests, as the next game: nothing goes into the line. */
+function loadPeople(people: VestPeople) {
+    if (!manual.value) return;
+    people.loadGame(props.group, { solo: solo.value, sides: manual.value });
+    clearPicks();
+    emit('loaded');
+}
 
-/* By turns. */
-const rotation = reactive({ size: '', games: '1', fair: 'random' as 'random' | 'fair', solo: false });
-const size = computed(() => Number(rotation.size) || Math.min(props.vests.length || 1, waiting.value.length, 10));
-const generate = () =>
-    write((api) =>
-        api.generate(props.group.id, {
-            size: size.value,
-            games: Number(rotation.games) || 1,
-            solo: rotation.solo,
-            fair: rotation.fair === 'fair',
-        }),
-    );
+/* By turns: what was typed stays while the other ways are looked at. */
+const rotation = ref<RotationSettings>({ size: '', games: '1', fair: 'random', solo: false });
 </script>
 
 <template>
@@ -183,7 +181,7 @@ const generate = () =>
                             icon="circle-chevron-up"
                             :aria-describedby="titleId"
                             @click="toVests(people, suggestion!.sides)"
-                            >{{ langText('sessionGroups.person.toVest') }}</AppColorButton
+                            >{{ langText('sessionGroups.play.load') }}</AppColorButton
                         >
                     </template>
                 </AppGameCard>
@@ -228,42 +226,31 @@ const generate = () =>
                         </template>
                     </li>
                 </ul>
-                <AppColorButton class="app-prepare-game__queue" type="submit" icon="plus" :disabled="!manual || writing">{{
-                    langText('sessionGroups.play.queue')
-                }}</AppColorButton>
-            </form>
-            <form v-else class="app-prepare-game__panel" @submit.prevent="generate">
-                <p class="app-prepare-game__note">
-                    {{ langText('sessionGroups.play.rotationHint') }}
-                    <template v-if="group.rotation.round">{{
-                        langText('sessionGroups.play.round', { round: String(group.rotation.round) })
-                    }}</template>
-                </p>
-                <div class="app-prepare-game__numbers">
-                    <AppTextField
-                        :model-value="rotation.size"
-                        :placeholder="String(size)"
-                        type="number"
-                        min="1"
-                        :label="langText('sessionGroups.play.size')"
-                        @update:model-value="rotation.size = $event"
-                    />
-                    <AppTextField v-model="rotation.games" type="number" min="1" max="20" :label="langText('sessionGroups.play.howMany')" />
+                <div class="app-prepare-game__queue">
+                    <AppColorButton type="submit" icon="plus" :disabled="!manual || writing">{{
+                        langText('sessionGroups.play.queue')
+                    }}</AppColorButton>
+                    <AppColorButton
+                        v-if="people"
+                        color="warning"
+                        icon="circle-chevron-up"
+                        :disabled="!manual || writing"
+                        @click="loadPeople(people)"
+                        >{{ langText('sessionGroups.play.loadNow') }}</AppColorButton
+                    >
                 </div>
-                <AppCheckbox v-model="rotation.solo" :label="langText('sessionGroups.play.soloGame')" />
-                <AppRadioChips
-                    v-if="!rotation.solo"
-                    v-model="rotation.fair"
-                    :label="langText('sessionGroups.play.sides')"
-                    :options="[
-                        { value: 'random', label: langText('sessionGroups.divide.random') },
-                        { value: 'fair', label: langText('sessionGroups.divide.fair') },
-                    ]"
-                />
-                <AppColorButton type="submit" color="purple" icon="shuffle" :disabled="waiting.length < 2 || writing">{{
-                    langText('sessionGroups.play.generate')
-                }}</AppColorButton>
             </form>
+            <RotationPart
+                v-else
+                v-model:settings="rotation"
+                :group="group"
+                :people="people"
+                :teams="teams"
+                :vests="vests"
+                :busy="writing"
+                :write="write"
+                @loaded="emit('loaded')"
+            />
         </AppTabs>
     </section>
 </template>

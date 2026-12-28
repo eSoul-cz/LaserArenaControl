@@ -41,6 +41,7 @@ class QueueController extends GroupController
                 $input->int('games', 1, 20) ?? 1,
                 $input->bool('solo'),
                 $input->bool('fair'),
+                only: $input->ids('people'),
             );
         });
     }

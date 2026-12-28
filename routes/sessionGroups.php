@@ -10,6 +10,7 @@ declare(strict_types=1);
 use App\Core\App;
 use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Http\GroupsController;
+use App\Groups\Http\JoinController;
 use App\Groups\Http\PaymentsController;
 use App\Groups\Http\PeopleController;
 use App\Groups\Http\PrintController;
@@ -74,6 +75,7 @@ $payments->post('undo', [PaymentsController::class, 'undo']);
 
 $group->group('games')->group('{code}')->post('persons', [ResultsController::class, 'assign']);
 $group->post('tablet', [TabletsController::class, 'send']);
+$group->post('join', [JoinController::class, 'open']);
 
 $tablets = $this->group('/tablets');
 $tablets->get('', [TabletsController::class, 'list']);
@@ -90,6 +92,7 @@ $public->get('device', [TabletDeviceController::class, 'device']);
 $sent = $public->group('group');
 $sent->get('', [TabletGroupController::class, 'show']);
 $sent->patch('', [TabletGroupController::class, 'rename']);
+$sent->post('join', [TabletGroupController::class, 'join']);
 $sent->get('games/{code}', [TabletGroupController::class, 'game']);
 $sent->get('players', [TabletGroupController::class, 'players']);
 $sent->post('people', [TabletGroupController::class, 'addPeople']);

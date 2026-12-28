@@ -186,6 +186,8 @@ final readonly class CutoverBaseline
         'session_divide_undo'        => 'own',
         'session_merge_undo'         => 'own',
         'session_tablets'            => 'own',
+        'session_join_links'         => 'own',
+        'session_join_entries'       => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
         'print_templates'            => 'own',

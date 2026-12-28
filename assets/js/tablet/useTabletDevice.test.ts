@@ -87,6 +87,7 @@ describe('what the tablet sends and takes', () => {
         queue: [],
         suggestion: null,
         rotation: { round: 0 },
+        phone: false,
     };
 
     it('asks under its token with what it showed, and knows nothing of money or accounts', async () => {

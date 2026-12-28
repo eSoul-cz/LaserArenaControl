@@ -37,6 +37,7 @@ const group = (): Group => ({
     queue: [],
     suggestion: null,
     rotation: { round: 0 },
+    phone: false,
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 

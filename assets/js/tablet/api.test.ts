@@ -67,6 +67,7 @@ class Lac {
             queue: [],
             suggestion: null,
             rotation: { round: 0 },
+            phone: false,
         }) as unknown as TabletGroup;
     }
 

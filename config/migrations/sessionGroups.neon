@@ -338,3 +338,42 @@ tables:
 				refColumn: id
 				onDelete: SET NULL
 				onUpdate: CASCADE
+	# Joining by phone (App\Groups\Application\PhoneJoin): the open codes. No foreign key on the group, so a deleted
+	# group's code is still ended at LaserLiga.
+	session_join_links:
+		order: 81
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`url` varchar(255) NOT NULL,
+			`cursor` int unsigned NOT NULL DEFAULT 0,
+			`ok_at` datetime NULL,
+			`failed` tinyint(1) NOT NULL DEFAULT 0,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+	# What each entry of a phone became: `sent` as last applied, `agreed` as LaserLiga was last told
+	session_join_entries:
+		order: 82
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`entry_id` int unsigned NOT NULL,
+			`kind` enum('person','team') NOT NULL,
+			`member_id` int unsigned NULL,
+			`team_id` int unsigned NULL,
+			`owned` tinyint(1) NOT NULL DEFAULT 1,
+			`revision` int unsigned NOT NULL,
+			`sent` text NOT NULL,
+			`agreed` text NOT NULL,
+			`report` tinyint(1) NOT NULL DEFAULT 1,
+			PRIMARY KEY (`group_id`, `entry_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_join_links
+				refColumn: group_id
+				onDelete: CASCADE
+				onUpdate: CASCADE

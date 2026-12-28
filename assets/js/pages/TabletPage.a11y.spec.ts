@@ -71,6 +71,7 @@ function world() {
             queue: [],
             suggestion: null,
             rotation: { round: 0 },
+            phone: false,
         },
     };
     return state;

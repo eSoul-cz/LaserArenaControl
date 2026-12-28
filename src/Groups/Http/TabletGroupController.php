@@ -11,6 +11,7 @@ use App\Groups\Application\GroupError;
 use App\Groups\Application\Groups;
 use App\Groups\Application\OperatorWins;
 use App\Groups\Application\People;
+use App\Groups\Application\PhoneJoin;
 use App\Groups\Application\Queue;
 use App\Groups\Application\Tablet\TabletGameLink;
 use App\Groups\Application\Tablet\TabletGroup;
@@ -47,6 +48,7 @@ class TabletGroupController extends GroupController
         private readonly Queue          $queue,
         private readonly OperatorWins   $operator,
         private readonly TabletAccounts $accounts,
+        private readonly PhoneJoin      $phones,
     ) {
     }
 
@@ -242,6 +244,11 @@ class TabletGroupController extends GroupController
             $this->operator->removable($groupId, $itemId);
             $this->queue->delete($groupId, $itemId);
         });
+    }
+
+    /** The code for phones, as the drawer's (G-61) */
+    public function join(Request $request): ResponseInterface {
+        return $this->answer(fn () => PhoneCode::of($this->phones->open($this->token($request))));
     }
 
     /**

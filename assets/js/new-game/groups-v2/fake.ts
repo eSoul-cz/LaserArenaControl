@@ -5,7 +5,7 @@
 import type { Payment, Person, QueuedGame, Ranking, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
 import { nameKey, similarNames } from '@/design-system';
 import { HttpError, type RequestOptions } from '@/utils/http';
-import type { CustomerTablet, NewGroup, NewPerson, PaymentRequest, PersonPatch, SameName, Send, TeamPatch } from './api';
+import type { CustomerTablet, NewGroup, NewPerson, PaymentRequest, PersonPatch, PhoneCodeAnswer, SameName, Send, TeamPatch } from './api';
 
 export function fakePerson(id: number, name: string, extra: Partial<Person> = {}): Person {
     return {
@@ -72,6 +72,7 @@ export function fakeGroup(id: number, name: string, extra: Partial<SessionGroup>
         suggestion: null,
         rotation: { round: 0 },
         ranking: { people: [], teams: [] },
+        phone: false,
         ...extra,
     };
 }
@@ -130,6 +131,8 @@ const error = (status: number, body: Record<string, unknown> = {}) => new HttpEr
 export class FakeGroups {
     readonly groups = new Map<number, SessionGroup>();
     tablets: CustomerTablet[] = [];
+    /** The code for phones LAC answers with. */
+    code: Omit<PhoneCodeAnswer, 'name'> = { url: 'https://liga.test/join/abc', qr: '<svg></svg>', working: true };
     /** Every request: method, URL and body. */
     readonly log: { method: string; url: string; body?: Record<string, unknown> }[] = [];
     private next = 1000;
@@ -211,6 +214,7 @@ export class FakeGroups {
         }
         if (!resource) return this.change(id, (g) => Object.assign(g, body));
         if (resource === 'tablet') return this.tablet(method, Number(body.tabletId), group);
+        if (resource === 'join') return { name: group!.name, ...this.code };
         if (resource === 'archive') return this.change(id, (g) => (g.state = 'archived'));
         if (resource === 'restore') return this.change(id, (g) => (g.state = 'active'));
         if (resource === 'announce') return this.change(id, (g) => (g.resultsHidden = false));

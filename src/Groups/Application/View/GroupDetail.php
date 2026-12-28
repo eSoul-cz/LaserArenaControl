@@ -37,6 +37,7 @@ final readonly class GroupDetail extends GroupSummary
         public ?Suggested  $suggestion,
         public array       $rotation,
         public Ranking     $ranking,
+        public bool        $phone,
     ) {
         parent::__construct($id, $name, $state, $people, $games, $unpaidPeople, $playing, $lastActivity, $resultsHidden);
     }

@@ -28,6 +28,11 @@ services:
 	groups.hiding: App\Groups\Application\GroupHiding
 	groups.tabletRepository: App\Groups\Infrastructure\TabletRepository
 	groups.tablets: App\Groups\Application\Tablets
+	# Joining by phone through LaserLiga
+	groups.joinRepository: App\Groups\Infrastructure\JoinRepository
+	groups.phoneSetup: App\Groups\Application\PhoneSetup
+	groups.phoneEntries: App\Groups\Application\PhoneEntries
+	groups.phoneJoin: App\Groups\Application\PhoneJoin
 	groups.operatorWins: App\Groups\Application\OperatorWins
 	groups.tabletAccounts: App\Groups\Application\TabletAccounts
 

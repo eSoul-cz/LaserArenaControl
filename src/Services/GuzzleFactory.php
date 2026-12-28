@@ -23,11 +23,14 @@ class GuzzleFactory
     }
 
 
-    public function makeClient(string $url, #[SensitiveParameter] string $apiKey): Client {
+    /** @param bool $log False for calls whose requests and answers must not be written to the log */
+    public function makeClient(string $url, #[SensitiveParameter] string $apiKey, bool $log = true): Client {
         // Add logging to handler and set handler to cUrl
         $stack = new HandlerStack();
         $stack->setHandler(new CurlHandler(['handle_factory' => new CurlFactory(99)]));
-        $stack->push(Middleware::log($this->logger, new MessageFormatter(MessageFormatter::DEBUG)));
+        if ($log) {
+            $stack->push(Middleware::log($this->logger, new MessageFormatter(MessageFormatter::DEBUG)));
+        }
 
         // Initialize client
         return new Client(

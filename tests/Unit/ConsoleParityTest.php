@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Cron\ClearGroupsJob;
 use App\Cron\CronJob;
 use App\Cron\GamesSyncJob;
+use App\Cron\GroupPhoneJob;
 use App\Cron\LigaOutboxJob;
 use App\Cron\LiveEventsCleanupJob;
 use App\Cron\LogArchiveJob;
@@ -86,6 +87,7 @@ final class ConsoleParityTest extends TestCase
         'logArchive'    => LogArchiveJob::class,
         'playersSync'   => PlayersSyncJob::class,
         'ligaOutbox'    => LigaOutboxJob::class,
+        'groupPhone'    => GroupPhoneJob::class,
         'resultsImport' => ResultsImportJob::class,
         'clearGroups'   => ClearGroupsJob::class,
     ];
@@ -97,7 +99,7 @@ final class ConsoleParityTest extends TestCase
      * Jobs that run at an interval in seconds, unlike anything in the orisai schedule: the results scan replaced the
      * file watcher (LAC-24), the LaserLiga outbox is new (LAC-16).
      */
-    private const array INTERVAL_JOBS = ['resultsImport' => 5, 'ligaOutbox' => 10];
+    private const array INTERVAL_JOBS = ['resultsImport' => 5, 'ligaOutbox' => 10, 'groupPhone' => 5];
 
     private Container $container;
 
@@ -238,7 +240,7 @@ final class ConsoleParityTest extends TestCase
     public function the_results_import_has_a_process_of_its_own_and_every_job_is_in_one_group(): void {
         $groups = [
             'results'     => ['resultsImport'],
-            'liga'        => ['gamesSync', 'ligaOutbox', 'playersSync', 'vestSync'],
+            'liga'        => ['gamesSync', 'groupPhone', 'ligaOutbox', 'playersSync', 'vestSync'],
             'maintenance' => ['clearGroups', 'liveEventsCleanup', 'logArchive'],
         ];
 

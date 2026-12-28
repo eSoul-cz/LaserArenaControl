@@ -36,7 +36,7 @@ export interface TeamWas {
 }
 
 /** A group as LAC gives it to a tablet (App\Groups\Application\Tablet\TabletGroup): every field of it. */
-export interface TabletGroup extends Pick<SessionGroup, 'id' | 'name' | 'revision' | 'suggestion' | 'rotation'> {
+export interface TabletGroup extends Pick<SessionGroup, 'id' | 'name' | 'revision' | 'suggestion' | 'rotation' | 'phone'> {
     persons: (Pick<Person, 'id' | 'displayName' | 'stars' | 'preferredVest' | 'paused' | 'teamId' | 'played' | 'queued' | 'playing' | 'onTurn'> & {
         registered: boolean;
     })[];

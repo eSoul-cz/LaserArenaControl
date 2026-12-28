@@ -23,6 +23,8 @@ export interface SessionGroup extends SessionGroupSummary {
     payments: Payment[];
     suggestion: Suggestion | null;
     rotation: { round: number };
+    /** Customers can join by phone: "QR kód" is offered. */
+    phone: boolean;
     ranking: Ranking;
 }
 

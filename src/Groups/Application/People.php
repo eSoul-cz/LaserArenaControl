@@ -100,7 +100,7 @@ final readonly class People
                     }
                     continue;
                 }
-                [$name, $label] = self::split($suggestion);
+                [$name, $label] = Distinction::split($suggestion);
             }
             $new[] = ['name' => $name, 'label' => $label] + $person;
             $entries[$index] = ['new' => count($new) - 1];
@@ -284,6 +284,7 @@ final readonly class People
 
         $before = $this->merges->capture($groupId, $personId, $into);
         $this->repository->relinkPlayers($personId, $into);
+        $this->repository->moveJoinEntries($personId, $into);
 
         $payments = $this->repository->payments([$personId, $into]);
         $paid = array_filter($payments[$into] ?? []);
@@ -468,16 +469,5 @@ final readonly class People
         $key = NameKey::of($name);
 
         return array_values(array_filter($known, static fn (array $person) => NameKey::of($person['name']) === $key));
-    }
-
-    /**
-     * @return array{string,string|null} A suggested "Honza 2" as name and label
-     */
-    private static function split(string $suggestion): array {
-        $space = mb_strrpos($suggestion, ' ');
-
-        return $space === false
-            ? [$suggestion, null]
-            : [mb_substr($suggestion, 0, $space), mb_substr($suggestion, $space + 1)];
     }
 }

@@ -16,21 +16,27 @@ final class SimilarNames
     }
 
     /**
-     * @param array<int,string>    $names    Name by person id
-     * @param list<array{int,int}> $distinct Pairs the staff marked as two different people
+     * @param array<int,string>    $names     Name by person id
+     * @param list<array{int,int}> $distinct  Pairs the staff marked as two different people
+     * @param list<array{int,int}> $namesakes Pairs given one name by people who could not know of each other (two phones):
+     *                                        the number that tells them apart is nobody's choice yet
      *
      * @return array<int,list<int>> The similar people by person id; people without one are left out
      */
-    public static function among(array $names, array $distinct = []): array {
+    public static function among(array $names, array $distinct = [], array $namesakes = []): array {
         $keys = array_map(NameKey::of(...), $names);
         $apart = [];
         foreach ($distinct as [$a, $b]) {
             $apart[$a][$b] = $apart[$b][$a] = true;
         }
+        $alike = [];
+        foreach ($namesakes as [$a, $b]) {
+            $alike[$a][$b] = $alike[$b][$a] = true;
+        }
         $similar = [];
         foreach ($keys as $id => $key) {
             foreach ($keys as $other => $otherKey) {
-                if ($id !== $other && ! isset($apart[$id][$other]) && self::near($key, $otherKey)) {
+                if ($id !== $other && ! isset($apart[$id][$other]) && (isset($alike[$id][$other]) || self::near($key, $otherKey))) {
                     $similar[$id][] = $other;
                 }
             }

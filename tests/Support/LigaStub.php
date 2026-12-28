@@ -6,6 +6,8 @@ namespace Tests\Support;
 
 use App\Competition\Services\TournamentProvider;
 use App\Core\App;
+use App\Groups\Application\PhoneJoin;
+use App\Groups\Application\TabletAccounts;
 use App\Services\GuzzleFactory;
 use App\Services\LaserLiga\LigaApi;
 use App\Services\LaserLiga\Outbox\OutboxDelivery;
@@ -24,7 +26,7 @@ use function assert;
 final class LigaStub
 {
     /** Services that keep the client they were built with */
-    private const array CLIENTS_OF_THE_API = [OutboxDelivery::class, StoredGameSender::class, TournamentProvider::class, PlayerProvider::class];
+    private const array CLIENTS_OF_THE_API = [OutboxDelivery::class, StoredGameSender::class, TournamentProvider::class, PlayerProvider::class, TabletAccounts::class, PhoneJoin::class];
 
     public LigaApi $api;
 

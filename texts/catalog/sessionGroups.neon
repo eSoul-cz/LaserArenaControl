@@ -301,6 +301,12 @@ sessionGroups:
 		one: '%{count} nezaplatil'
 		few: '%{count} nezaplatili'
 		plural: '%{count} nezaplatilo'
+	phone:
+		button: 'QR kód'
+		qr: 'QR kód pro přidání do skupiny'
+		scan: 'Namiřte na kód fotoaparát telefonu a přidejte se do skupiny.'
+		loading: 'Připravuji kód…'
+		broken: 'Kód teď nefunguje: LAC se nemůže spojit s LaserLigou.'
 	tablet:
 		send: 'Na tablet'
 		takeBack: 'Vzít zpět z: %{name}'

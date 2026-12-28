@@ -38,7 +38,7 @@ final class SessionGroupTabletTest extends TestCase
      * customers only when the tablet shows it.
      */
     private const array GROUP_FIELDS = [
-        'id', 'name', 'revision',
+        'id', 'name', 'revision', 'phone',
         'persons[].id', 'persons[].displayName', 'persons[].registered', 'persons[].stars', 'persons[].preferredVest',
         'persons[].paused', 'persons[].teamId', 'persons[].played', 'persons[].queued', 'persons[].playing', 'persons[].onTurn',
         'teams[].id', 'teams[].name', 'teams[].color', 'teams[].people[]', 'teams[].paused', 'teams[].retired',

@@ -30,6 +30,7 @@ final readonly class TabletGroup
         public array             $queue,
         public ?TabletSuggestion $suggestion,
         public array             $rotation,
+        public bool              $phone,
     ) {
     }
 
@@ -44,6 +45,7 @@ final readonly class TabletGroup
             array_map(TabletQueued::of(...), $group->queue),
             $group->suggestion === null ? null : TabletSuggestion::of($group->suggestion),
             ['round' => $group->rotation['round']],
+            $group->phone,
         );
     }
 }

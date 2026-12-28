@@ -3,6 +3,7 @@ import { langText } from '@/copy';
 import { activeTeams, AppTextField, type Person, type TeamDef } from '@/design-system';
 import type { PersonPatch } from '@/new-game/groups-v2/api';
 import { storedStars } from '@/new-game/groups-v2/people';
+import PhoneCode from '@/new-game/groups-v2/PhoneCode.vue';
 import { useGroupStore } from '@/new-game/groups-v2/useGroupStore';
 import { useTeamKeys } from '@/new-game/groups-v2/useTeamKeys';
 import { HttpError } from '@/utils/http';
@@ -190,6 +191,7 @@ const parts = computed<{ id: Part; icon: string; label: string }[]>(() => [
             @blur="saveTitle"
             @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
+        <PhoneCode v-if="group.phone" :group="group" :api="api" />
         <h2>{{ parts.find((item) => item.id === part)!.label }}</h2>
         <TabletPeople v-show="part === 'people'" :group="group" :store="store" :teams="teams" :vests="vests" :key-of="keyOf" :acts="acts" />
         <TabletTeams

@@ -93,6 +93,14 @@ export function sameNameConflict(error: unknown): SameNameConflict | null {
     return { existing: (data.existing as number[]) ?? [], suggestion: String(data.suggestion ?? '') };
 }
 
+/** A group's code for phones; `url` and `qr` are null while LaserLiga cannot be reached. */
+export interface PhoneCodeAnswer {
+    name: string;
+    url: string | null;
+    qr: string | null;
+    working: boolean;
+}
+
 export class GroupsApi {
     constructor(protected readonly send: Send = request) {}
 
@@ -233,6 +241,11 @@ export class GroupsApi {
     }
 
     /* The customers' tablets (G-34): each answers with all of them. */
+    /** Opens the group's code when it has none. */
+    phoneCode(id: number) {
+        return this.send<PhoneCodeAnswer>(`/groups/${id}/join`, { method: 'POST' });
+    }
+
     tablets() {
         return this.send<{ tablets: CustomerTablet[] }>('/tablets');
     }

@@ -188,7 +188,14 @@ export class FakeGroups {
     private handle(method: string, url: string, body: Record<string, unknown>): unknown {
         const [path, query] = url.split('?') as [string, string?];
         if (path === '/players/find') return [];
-        if (path === '/groups/running') return { code: null, group: null };
+        if (path === '/groups/running') return { code: null, group: null, names: [] };
+        if (path === '/groups/hidden') {
+            return {
+                groups: [...this.groups.values()]
+                    .filter((group) => group.resultsHidden && group.state === 'active')
+                    .map(({ id, name, playing }) => ({ id, name, playing })),
+            };
+        }
         if (path.startsWith('/tablets')) return this.tablet(method, Number(path.split('/')[2] ?? 0), null);
         const parts = path.split('/').slice(2);
         if (!parts.length) {

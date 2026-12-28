@@ -41,6 +41,10 @@ class GroupsController extends GroupController
         });
     }
 
+    public function hidden(): ResponseInterface {
+        return $this->answer(fn (): array => $this->details->hidden());
+    }
+
     public function create(Request $request): ResponseInterface {
         return $this->answer(function () use ($request) {
             $input = $this->input($request);

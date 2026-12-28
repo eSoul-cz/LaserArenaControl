@@ -483,6 +483,19 @@ describe('a name typed on a vest while a group is chosen', () => {
         expect(rows()).toEqual({ 4: 'Anna' });
     });
 
+    it('a new name that begins exactly one person’s gets their sign in the row, one of two gets none', async () => {
+        const { form, people, type, store } = await chosen();
+        type(3, 'Cyr');
+        people.commit(3);
+        expect(people.notes.value[3]!.sign).toBe('Cyril?');
+        await store.write(1, (api) => api.addPeople(1, [{ name: 'Cyrus' }]));
+        expect(people.notes.value[3]).toBeUndefined();
+        type(3, 'Cyri');
+        people.notes.value[3]!.action!.run();
+
+        expect(form.players[3]).toMatchObject({ name: 'Cyril', personId: 13 });
+    });
+
     it('a similar name gets a quiet sign that takes the person when clicked', async () => {
         const { form, people, type } = await chosen();
         type(3, 'Cyrill');

@@ -56,7 +56,8 @@ function clear() {
 function add() {
     const name = draft.name.trim();
     focus();
-    if (!name) return;
+    // Past the limit it stays in the line, marked, until it is shortened.
+    if (!name || (draft.code === null && name.length > NAME_MAX)) return;
     emit('add', { ...draft, name });
     clear();
 }
@@ -115,6 +116,7 @@ defineExpose({
                 :registered="draft.code !== null"
                 :label="langText('sessionGroups.add.name')"
                 :maxlength="NAME_MAX"
+                soft-limit
                 keep-typed
                 @update:model-value="draft.code = null"
                 @query="emit('query', $event)"

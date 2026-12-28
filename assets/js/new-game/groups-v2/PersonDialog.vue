@@ -41,7 +41,13 @@ function save() {
     <Teleport to="body">
         <AppModal :open="person !== null" :title="person?.displayName ?? ''" @update:open="!$event && emit('close')">
             <form v-if="person" id="app-person-dialog" class="app-person-dialog" @submit.prevent="save">
-                <AppTextField v-model="draft.name" :label="langText('sessionGroups.add.name')" :maxlength="NAME_MAX" autofocus />
+                <AppTextField
+                    v-model="draft.name"
+                    :label="langText('sessionGroups.add.name')"
+                    :hint="draft.name.length >= NAME_MAX ? langText('setup.name.limit', { max: String(NAME_MAX) }) : undefined"
+                    :maxlength="NAME_MAX"
+                    autofocus
+                />
                 <AppTextField
                     v-model="draft.label"
                     :label="langText('sessionGroups.dialog.label')"

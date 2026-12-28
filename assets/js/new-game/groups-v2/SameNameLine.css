@@ -21,4 +21,8 @@
         border-radius: var(--radius-control);
         overflow-wrap: anywhere;
     }
+
+    .app-same-name__long {
+        flex: 1 1 14rem;
+    }
 }

@@ -53,7 +53,7 @@ final class SessionGroupHidingTest extends TestCase
     }
 
     #[Test]
-    public function announcing_shows_the_results_whatever_hid_them(): void {
+    public function announcing_a_group_ends_only_its_own_hiding(): void {
         $group = SessionGroupWorld::birthday(games: 1);
         $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
         $this->ok('POST', '/api/results-hiding', ['mode' => 'open']);
@@ -65,12 +65,36 @@ final class SessionGroupHidingTest extends TestCase
         $this->ok('POST', '/api/results-hiding', ['mode' => 'open']);
         $this->ok('POST', '/groups/' . $group . '/announce');
 
-        self::assertFalse($this->ok('GET', '/api/results-hiding')['hidden']);
         self::assertFalse($this->ok('GET', '/groups/' . $group)['resultsHidden']);
-        // Hiding the group again takes its announced ranking off the gate
+        // The gate's switch is the gate's own: the ranking, asked for by hand, is shown all the same
+        self::assertTrue($this->ok('GET', '/api/results-hiding')['hidden']);
         self::assertStringContainsString('group_ranking', $this->gate());
+        self::assertStringContainsString('results.hidden', $this->shown($this->lastGame($group)));
+    }
+
+    #[Test]
+    public function hiding_a_group_takes_its_announced_ranking_off_the_gate(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $this->ok('POST', '/groups/' . $group . '/announce');
+        self::assertStringContainsString('group_ranking', $this->gate());
+
         $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+
         self::assertStringNotContainsString('group_ranking', $this->gate());
+    }
+
+    #[Test]
+    public function the_page_is_told_which_groups_hide_their_results(): void {
+        $hidden = SessionGroupWorld::birthday(games: 1);
+        SessionGroupWorld::birthday('Druhé narozeniny', games: 1);
+        self::assertSame([], $this->ok('GET', '/groups/hidden')['groups']);
+
+        $this->ok('PATCH', '/groups/' . $hidden, ['resultsHidden' => true]);
+
+        $listed = $this->ok('GET', '/groups/hidden')['groups'];
+        self::assertSame([$hidden], array_column($listed, 'id'));
+        self::assertFalse($listed[0]['playing']);
+        self::assertNotSame('', $listed[0]['name']);
     }
 
     private function lastGame(int $groupId): string {

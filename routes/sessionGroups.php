@@ -35,6 +35,7 @@ $groups = $this->group('/groups');
 $groups->get('', [GroupsController::class, 'list']);
 $groups->post('', [GroupsController::class, 'create']);
 $groups->get('running', [GroupsController::class, 'running']);
+$groups->get('hidden', [GroupsController::class, 'hidden']);
 
 $group = $groups->group('{groupId}');
 $group->get('', [GroupsController::class, 'detail']);

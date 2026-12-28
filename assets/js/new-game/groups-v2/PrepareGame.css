@@ -45,7 +45,8 @@
 
     .app-prepare-game__people {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+        /* Room for a name beside the six colours of a touch screen: two columns on a tablet lying down */
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
         gap: var(--space-3xs) var(--space-m);
         justify-self: stretch;
         margin: 0;
@@ -53,9 +54,10 @@
         list-style: none;
     }
 
-    /* A long name takes two lines beside its colours, so that the two columns stay in step */
+    /* A name breaks only between words; where it does not fit beside its colours, they take the line under it */
     .app-prepare-game__people li {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: var(--space-2xs);
@@ -63,9 +65,10 @@
     }
 
     .app-prepare-game__people .app-prepare-game__name {
-        flex: 1;
-        min-inline-size: 0;
-        overflow-wrap: anywhere;
+        flex: 1 1 auto;
+        /* A name of one word longer than the whole line: the only one that may break, rather than leave the screen */
+        max-inline-size: 100%;
+        overflow-wrap: break-word;
     }
 
     .app-prepare-game__people li > :last-child:not(:first-child) {

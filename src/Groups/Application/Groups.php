@@ -35,8 +35,8 @@ final readonly class Groups
         private Teams           $teams,
         private StoredGameEdits $edits,
         private GroupAnnouncement $announcement,
-        private EventService      $events,
         private ResultsHiding     $hiding,
+        private EventService      $events,
         private Tablets         $tablets,
     ) {
     }
@@ -171,8 +171,8 @@ final readonly class Groups
     }
 
     /**
-     * "Vyhlásit výsledky": the group's ranking on the gate, and its results are hidden no longer, by the group's switch
-     * or by the gate's (H-5).
+     * "Vyhlásit pořadí skupiny": the group's ranking on the gate, and its results are hidden no longer. The gate's own
+     * switch stays as it is: the ranking is shown all the same, because it was asked for by hand.
      *
      * @throws GroupError When the group has no result yet
      */
@@ -184,7 +184,6 @@ final readonly class Groups
         // The ranking is on first: a gate that reloads while the hiding ends must not show the last game in between
         $this->announcement->show($groupId);
         $group = $this->update($groupId, null, false);
-        $this->hiding->show();
         $this->events->trigger('gate-reload', ['type' => 'group-results', 'group' => $groupId, 'time' => time()]);
 
         return $group;

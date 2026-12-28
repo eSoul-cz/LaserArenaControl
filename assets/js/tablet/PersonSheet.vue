@@ -69,7 +69,13 @@ defineExpose({
                 <span aria-hidden="true">{{ langText('tablet.person.team') }}</span>
                 <AppTeamSelect v-model="draft.team" :teams="teams" :label="langText('tablet.person.team')" />
             </div>
-            <AppTextField v-model="draft.name" :label="langText('tablet.person.name')" :maxlength="NAME_MAX" autocomplete="off" />
+            <AppTextField
+                v-model="draft.name"
+                :label="langText('tablet.person.name')"
+                :hint="draft.name.length >= NAME_MAX ? langText('setup.name.limit', { max: String(NAME_MAX) }) : undefined"
+                :maxlength="NAME_MAX"
+                autocomplete="off"
+            />
             <label class="app-person-sheet__vest">
                 <span>{{ langText('tablet.person.vest') }}</span>
                 <select v-model="draft.preferredVest">

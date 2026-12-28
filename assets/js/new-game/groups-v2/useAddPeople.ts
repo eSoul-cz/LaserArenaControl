@@ -3,7 +3,7 @@
  * line points at (made first when it names a new one), pasted lists, and the question when the name is taken (G-13).
  * The question never takes the keyboard: the next name can be typed at once.
  */
-import { activeTeams, nameKey, type PersonDraft, type PlayerRecord, type SessionGroup, type SessionTeam } from '@/design-system';
+import { activeTeams, NAME_MAX, nameKey, type PersonDraft, type PlayerRecord, type SessionGroup, type SessionTeam } from '@/design-system';
 import { getCurrentScope, onScopeDispose, shallowReactive, shallowRef } from 'vue';
 import { sameNameConflict, type NewPerson, type SameNameConflict } from './api';
 import { distinctNames, storedStars } from './people';
@@ -16,6 +16,8 @@ export interface AddPeopleOptions {
     /** The lasting key of a team, as the lines choose teams. */
     keyOf: (team: SessionTeam) => number;
     maxSkill: () => 3 | 6;
+    /** The offer to take a second person of a name back goes after this long (a tablet a child may tap later). */
+    takenMs?: number;
 }
 
 /** A name that is there already, waiting for an answer under the line it was typed into. */
@@ -37,7 +39,7 @@ interface Line {
     restore(draft: PersonDraft): boolean;
 }
 
-export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions) {
+export function useAddPeople({ group, store, keyOf, maxSkill, takenMs }: AddPeopleOptions) {
     const suggestions = shallowRef<PlayerRecord[]>([]);
     let asked = 0;
     async function suggest(text: string) {
@@ -76,11 +78,22 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
     const same = shallowReactive<{ ask: SameName | null; taken: TakenName | null }>({ ask: null, taken: null });
     /** Names LAC did not take while the next one was in the line: shown until they are tried again. */
     const lost = shallowRef<{ draft: PersonDraft; at: number | null }[]>([]);
+    /** People just added whose name looks like somebody's: the sign stands by the line too, where the operator types. */
+    const alike = shallowRef<{ id: number; at: number | null }[]>([]);
+    /** Pasted names past the limit: not added, kept by the line to be shortened. */
+    const long = shallowRef<{ name: string; team: number | string | null; at: number | null }[]>([]);
 
     /** Back into its line, else beside it: nothing typed is lost. */
     function refused(draft: PersonDraft, line: Line | null, at: number | null) {
         if (!line?.restore(draft)) lost.value = [...lost.value, { draft, at }];
     }
+
+    /** Marks those of the answer who were not in the group before and resemble an earlier one. */
+    function signs(answer: SessionGroup, before: ReadonlySet<number>, at: number | null) {
+        const found = answer.persons.filter((person) => !before.has(person.id) && person.similarTo.some((other) => before.has(other)));
+        if (found.length) alike.value = [...alike.value, ...found.map(({ id }) => ({ id, at }))];
+    }
+    const ids = (id: number) => new Set(store.get(id)?.persons.map((person) => person.id));
 
     async function add(draft: PersonDraft, line: Line | null, at: number | null = null) {
         decide();
@@ -88,7 +101,10 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
         const answer = await store.write<SessionGroup | { same: SameNameConflict }>(id, async (api) => {
             const team = await teamId(id, draft.team);
             try {
-                return await api.addPeople(id, [newPerson(draft, team)]);
+                const before = ids(id);
+                const added = await api.addPeople(id, [newPerson(draft, team)]);
+                signs(added, before, at);
+                return added;
             } catch (error) {
                 const conflict = sameNameConflict(error);
                 if (conflict) return { same: conflict };
@@ -153,7 +169,10 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
         if (!ask) return;
         same.ask = null;
         void second(ask).then((person) => {
-            if (person) same.taken = { ...ask, id: person.id, name: person.displayName };
+            if (!person) return;
+            const taken = { ...ask, id: person.id, name: person.displayName };
+            same.taken = taken;
+            if (takenMs !== undefined) setTimeout(() => same.taken?.id === taken.id && (same.taken = null), takenMs);
         });
     }
 
@@ -172,18 +191,35 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
         if (done === undefined) same.taken ??= taken;
     }
 
-    function addLines(names: string[], team: number | string | null) {
+    /** A pasted list; a name past the limit is not cut, it waits by the line. */
+    function addLines(names: string[], team: number | string | null, at: number | null = null) {
         decide();
+        const fit = names.filter((name) => name.length <= NAME_MAX);
+        const over = names.filter((name) => name.length > NAME_MAX);
+        if (over.length) long.value = [...long.value, ...over.map((name) => ({ name, team, at }))];
+        if (!fit.length) return;
         const id = group().id;
         void store.write(id, async (api) => {
             const teamTo = await teamId(id, team);
-            const taken = store.get(id)!.persons.map((person) => person.displayName);
-            return api.addPeople(
+            const persons = store.get(id)!.persons;
+            const before = ids(id);
+            const answer = await api.addPeople(
                 id,
-                distinctNames(names, taken).map((name) => ({ name, ...(teamTo !== null && { teamId: teamTo }) })),
+                distinctNames(
+                    fit,
+                    persons.map((person) => person.displayName),
+                ).map((name) => ({ name, ...(teamTo !== null && { teamId: teamTo }) })),
                 'new',
             );
+            signs(answer, before, at);
+            return answer;
         });
+    }
+
+    /** A long name shortened by the line, or given up (null). */
+    function shortened(entry: (typeof long.value)[number], name: string | null) {
+        long.value = long.value.filter((other) => other !== entry);
+        if (name !== null) addLines([name], entry.team, entry.at);
     }
 
     // Leaving the part answers it too, also a question that comes after: the name stays typed nowhere else.
@@ -203,6 +239,9 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
         same,
         lost,
         retry,
+        alike,
+        long,
+        shortened,
         isSame,
         isAnother,
         takeBack,

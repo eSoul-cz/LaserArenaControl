@@ -11,18 +11,22 @@ import type { HidingMode, HidingStatus } from './types';
 
 /**
  * The gate's switch to hide results, on the new game page. Off: one button that asks how long. On: a strip that says
- * until when, with the buttons to show the results again or to announce them on the gate.
+ * until when, with the buttons to show the results again or to announce them on the gate. A group of the page that
+ * hides its own results has a strip of its own here, with the button to show them again (G-37).
  */
 const props = defineProps<{
     /** Null until LAC answered. */
     status: HidingStatus | null;
     /** A change is being sent. */
     busy?: boolean;
+    /** The groups chosen or playing that hide their results. */
+    groups?: readonly { id: number; name: string }[];
 }>();
 const emit = defineEmits<{
     hide: [mode: HidingMode, value: number];
     show: [];
     announce: [];
+    showGroup: [id: number];
 }>();
 
 const open = ref(false);
@@ -69,6 +73,13 @@ function act(event: 'show' | 'announce'): void {
     else emit('announce');
 }
 
+/** The group's strip was pressed here: its focus is given back when the strip goes. */
+let actedGroup = false;
+function showGroup(id: number): void {
+    actedGroup = true;
+    emit('showGroup', id);
+}
+
 const root = useTemplateRef<HTMLElement>('root');
 // The button that was pressed goes with its state: the focus would fall to the page, where Enter loads the game.
 watch(
@@ -85,6 +96,18 @@ watch(
     },
 );
 
+// As the gate's own strip: the pressed button goes, and Enter on the page would load the game.
+watch(
+    () => props.groups?.length ?? 0,
+    async (count, was) => {
+        if (count >= was || !actedGroup) return;
+        actedGroup = false;
+        say(langText('setup.hiding.shown'));
+        await nextTick();
+        if (document.activeElement === document.body) root.value?.querySelector<HTMLButtonElement>('[data-focus]')?.focus();
+    },
+);
+
 // An action that changed nothing (nothing to announce, a failed request) moves no focus later.
 watch(
     () => props.busy,
@@ -97,7 +120,7 @@ watch(
 </script>
 
 <template>
-    <div ref="root" class="app-results-hiding">
+    <div ref="root" class="app-results-hiding" :data-groups="groups?.length ? true : undefined">
         <AppNotice v-if="status?.hidden" :title="title" class="app-results-hiding__strip">
             <p class="app-results-hiding__detail">{{ detail }}</p>
             <template #actions>
@@ -115,6 +138,23 @@ watch(
         <AppColorButton v-else color="secondary" outline icon="eye-slash" data-focus :disabled="busy || !status" @click="open = true">
             {{ langText('setup.hiding.button') }}
         </AppColorButton>
+        <AppNotice
+            v-for="group in groups"
+            :key="group.id"
+            :title="langText('setup.hiding.groupTitle', { group: group.name })"
+            class="app-results-hiding__strip"
+        >
+            <template #actions>
+                <AppColorButton
+                    color="warning"
+                    icon="eye"
+                    :aria-label="langText('setup.hiding.showGroup', { group: group.name })"
+                    @click="showGroup(group.id)"
+                >
+                    {{ langText('setup.hiding.show') }}
+                </AppColorButton>
+            </template>
+        </AppNotice>
 
         <AppModal v-model:open="open" :title="langText('setup.hiding.dialogTitle')">
             <div class="app-results-hiding__choices">

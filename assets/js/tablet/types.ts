@@ -8,3 +8,6 @@ export interface PersonActs {
     stars(person: Person, shown: number | null): void;
     pause(person: Person): void;
 }
+
+/** How long a child can take a second person of a name back: later somebody else would tap it. */
+export const TAKEN_MS = 15_000;

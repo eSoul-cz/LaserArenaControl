@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue';
+import { computed, useId, watch } from 'vue';
 import { langText } from '../../../copy';
+import { announce } from '../announce';
 import AppBubble from '../AppBubble/AppBubble.vue';
 import AppPlayerName from '../AppPlayerName/AppPlayerName.vue';
 import AppTeamPicker from '../AppTeamPicker/AppTeamPicker.vue';
@@ -48,6 +49,7 @@ const props = withDefaults(
         keepTyped?: boolean;
         /** The longest name the field takes (see `AppPlayerName`). */
         maxlength?: number;
+        softLimit?: boolean;
         /** The chosen group's people offered under the name (see `AppPlayerName`). */
         people?: readonly NameOption[];
     }>(),
@@ -65,6 +67,7 @@ const props = withDefaults(
         note: undefined,
         keepTyped: false,
         maxlength: undefined,
+        softLimit: false,
         people: undefined,
     },
 );
@@ -120,6 +123,12 @@ function runNote(event: MouseEvent) {
 }
 
 installTooltips();
+
+// The sign is seen, not read: said once when it appears.
+watch(
+    () => props.note?.sign && props.note.text,
+    (text) => text && announce(text),
+);
 </script>
 
 <template>
@@ -170,6 +179,7 @@ installTooltips();
                 :tabindex="nameTabindex"
                 :keep-typed="keepTyped"
                 :maxlength="maxlength"
+                :soft-limit="softLimit"
                 :people="people"
                 @pick-person="emit('pickPerson', $event)"
                 @commit="emit('commit')"
@@ -180,7 +190,14 @@ installTooltips();
                 @team="teamAt"
                 @toggle-vip="!hideVip && emit('update', { vip: !player.vip })"
                 @clear="emit('clear')"
-            />
+            >
+                <template v-if="note?.sign && note.action" #sign>
+                    <!-- A press must not take the focus off the name: the field would commit under the click. -->
+                    <button type="button" class="app-player-row__sign" :title="note.action.label" @mousedown.prevent @click="note.action.run()">
+                        {{ note.sign }}<span class="visually-hidden"> {{ note.text }}. {{ note.action.label }}</span>
+                    </button>
+                </template>
+            </AppPlayerName>
             <button
                 type="button"
                 class="app-player-row__search"
@@ -245,7 +262,7 @@ installTooltips();
             <p v-if="error">{{ error }}</p>
         </div>
         <AppBubble v-else :id="errorId" class="app-player-row__bubble" :message="error" :tone="errorTone" />
-        <p v-if="note" class="app-player-row__note" role="status">
+        <p v-if="note && !note.sign" class="app-player-row__note" role="status">
             {{ note.text }}
             <button v-if="note.action" type="button" class="app-player-row__note-action" @click="runNote">{{ note.action.label }}</button>
         </p>

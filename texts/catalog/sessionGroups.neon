@@ -32,6 +32,14 @@ sessionGroups:
 		team: 'Tým (nepovinné)'
 		vest: 'Vesta'
 		submit: 'Přidat'
+		tooLong: 'Jména delší než %{max} znaků se nepřidala. Zkraťte je:'
+	archiving:
+		title: 'Skupina %{name} jde do archivu'
+		unpaid:
+			one: '%{count} člověk nezaplatil'
+			few: '%{count} lidé nezaplatili'
+			plural: '%{count} lidí nezaplatilo'
+		undo: 'Zpět'
 	team:
 		none: 'Bez týmu'
 		new: 'Nový tým'
@@ -59,7 +67,7 @@ sessionGroups:
 		weaker: 'slabší'
 	rank:
 		title: 'Pořadí'
-		announce: 'Vyhlásit výsledky'
+		announce: 'Vyhlásit pořadí skupiny'
 		announceOnGate: 'Vyhlásit na tabuli'
 		announceHidden: 'Vyhlášením se výsledky této skupiny přestanou skrývat.'
 		announceShown: 'Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně.'
@@ -183,6 +191,7 @@ sessionGroups:
 		empty: 'Všichni jsou na vestách, nebo mají pauzu.'
 		respect: 'Respektovat preferenci vesty'
 	vests:
+		sign: '%{name}?'
 		put: '%{name}: vesta %{vest}'
 		replaced: 'Na vestě %{vest} je teď %{name} místo: %{before}'
 		taken: '%{name}: sundáno z vesty %{vest}'

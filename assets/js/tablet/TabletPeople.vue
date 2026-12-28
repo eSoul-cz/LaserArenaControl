@@ -8,7 +8,7 @@ import type { GroupStore } from '@/new-game/groups-v2/useGroupStore';
 import type { TeamKeyOf } from '@/new-game/groups-v2/useTeamKeys';
 import { computed, useTemplateRef } from 'vue';
 import NickHint from './NickHint.vue';
-import type { PersonActs } from './types';
+import { TAKEN_MS, type PersonActs } from './types';
 
 /** "Lidé": the line that adds, and everybody by name. A tap on a person changes their team; nothing is dragged (G-72). */
 const props = defineProps<{
@@ -32,6 +32,7 @@ const adder = useAddPeople({
     store: props.store,
     keyOf: (team) => props.keyOf(team),
     maxSkill: () => 3,
+    takenMs: TAKEN_MS,
 });
 const { suggestions, suggest, add, addLines } = adder;
 const line = useTemplateRef<InstanceType<typeof AppPersonAdd>>('line');
@@ -47,7 +48,7 @@ const line = useTemplateRef<InstanceType<typeof AppPersonAdd>>('line');
             :vests="vests"
             :max-skill="3"
             @add="(draft) => add(draft, line)"
-            @lines="addLines"
+            @lines="(names, team) => addLines(names, team)"
             @query="suggest"
         >
             <template #hint><NickHint /></template>

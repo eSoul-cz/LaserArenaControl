@@ -2,7 +2,15 @@ import { langText } from '@/copy';
 import { HttpError } from '@/utils/http';
 import { readonly, shallowRef } from 'vue';
 
-export type Notification = { id: number; type: 'info' | 'success' | 'warning' | 'danger'; title: string; content: string; autohide: boolean };
+export type Notification = {
+    id: number;
+    type: 'info' | 'success' | 'warning' | 'danger';
+    title: string;
+    content: string;
+    autohide: boolean;
+    /** A button under the message, such as "Zpět". */
+    action?: { label: string; run: () => void };
+};
 
 export type NotificationInput = Partial<Omit<Notification, 'id' | 'content'>> & { content: string };
 

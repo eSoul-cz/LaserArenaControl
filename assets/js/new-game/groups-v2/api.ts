@@ -127,7 +127,12 @@ export class GroupsApi {
 
     /** The game on a console of the system, as a group can be made from it, and the group that has it. */
     running(system: number) {
-        return this.send<{ code: string | null; group: number | null }>(`/groups/running?system=${system}`);
+        return this.send<{ code: string | null; group: number | null; names: string[] }>(`/groups/running?system=${system}`);
+    }
+
+    /** The groups that hide their results, and whether a game of theirs is on a console. */
+    hidden() {
+        return this.send<{ groups: { id: number; name: string; playing: boolean }[] }>('/groups/hidden');
     }
 
     create(data: NewGroup) {
@@ -143,13 +148,14 @@ export class GroupsApi {
         return this.patch(`/groups/${id}`, { resultsHidden });
     }
 
-    /** "Vyhlásit výsledky": the ranking on the gate, and the group's results hidden no more. */
+    /** "Vyhlásit pořadí skupiny": the ranking on the gate, and the group's results hidden no more. */
     announce(id: number) {
         return this.post(`/groups/${id}/announce`);
     }
 
-    archive(id: number) {
-        return this.post(`/groups/${id}/archive`);
+    /** `keepalive`: sent while the page is being left. */
+    archive(id: number, keepalive?: boolean) {
+        return this.send<SessionGroup>(`/groups/${id}/archive`, { method: 'POST', body: {}, keepalive });
     }
 
     restore(id: number) {

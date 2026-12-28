@@ -98,6 +98,9 @@ export interface VestPeople {
     skillOf(group: SessionGroup, person: Person): SkillLevel;
 }
 
+/** What is typed begins the name, or one of its words. */
+const begins = (name: string, typed: string) => name.startsWith(typed) || name.split(' ').some((word) => word.startsWith(typed));
+
 export function useVestPeople({ form, store, vests, modes = [], storage = localStorage }: VestPeopleOptions): VestPeople {
     const respect = ref(storage.getItem(RESPECT_KEY) !== '0');
     watch(respect, (value) => storage.setItem(RESPECT_KEY, value ? '1' : '0'));
@@ -373,7 +376,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             const player = form.players[vest]!;
             const typedKey = player.personId === undefined ? nameKey(player.name) : '';
             if (!typedKey) continue;
-            const fits = keys.value.filter(({ key }) => key.startsWith(typedKey) || key.split(' ').some((word) => word.startsWith(typedKey)));
+            const fits = keys.value.filter(({ key }) => begins(key, typedKey));
             if (!fits.length) continue;
             result[vest] = fits
                 .map(({ person }) => person)
@@ -470,10 +473,19 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             } else if (person) {
                 if (person.played > 0) result[vest] = known(person);
             } else {
-                const alike = group.persons.find((item) => !onVests.value.has(item.id) && similarNames(player.name, item.displayName));
+                // A new name that begins exactly one person's, or is one letter from one: a quiet sign in the row.
+                const free = keys.value.filter(({ person }) => !onVests.value.has(person.id));
+                const begun = free.filter((item) => begins(item.key, key));
+                const alike =
+                    begun.length === 1
+                        ? begun[0]!.person
+                        : begun.length === 0
+                          ? free.find(({ person }) => similarNames(player.name, person.displayName))?.person
+                          : undefined;
                 if (alike) {
                     result[vest] = {
                         text: langText('sessionGroups.vests.similar', { name: alike.displayName }),
+                        sign: langText('sessionGroups.vests.sign', { name: alike.displayName }),
                         action: { label: langText('sessionGroups.vests.useSimilar', { name: alike.displayName }), run: () => pick(vest, alike.id) },
                     };
                 }

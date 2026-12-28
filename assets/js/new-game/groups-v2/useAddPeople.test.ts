@@ -50,6 +50,64 @@ it('takes the suggested second name when the next one is typed, loses nothing an
     await vi.waitFor(() => expect(names()).toEqual(['Honza', 'Jakub', 'Jakub 2']));
 });
 
+async function peoplePart() {
+    const fake = new FakeGroups([fakeGroup(1, 'Testers', { persons: [fakePerson(11, 'Adam')] })]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    await store.load(1);
+    const people = useVestPeople({ form: newForm(), store, vests: [], storage: memoryStorage() });
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({
+        render: () => h(PeoplePart, { group: store.get(1)!, store, people, teams: [], vests: [], maxSkill: 3 }),
+    });
+    app.mount(host);
+    return {
+        fake,
+        host,
+        app,
+        names: () => store.get(1)!.persons.map((person) => person.displayName),
+        input: () => host.querySelector<HTMLInputElement>('.app-person-add .app-player-name__input')!,
+        button: (text: string) => [...host.querySelectorAll('button')].find((item) => item.textContent!.trim() === text),
+    };
+}
+
+it('keeps a pasted name past the limit by the line until it is shortened, and adds the others', async () => {
+    const { host, app, names, button } = await peoplePart();
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'Ema\nBartoloměj Vavřinec Novotný' } });
+    host.querySelector('.app-person-add__name')!.dispatchEvent(paste);
+
+    await vi.waitFor(() => expect(names()).toEqual(['Adam', 'Ema']));
+    const long = host.querySelector<HTMLInputElement>('.app-same-name input')!;
+    expect(long.value).toBe('Bartoloměj Vavřinec Novotný');
+    expect(long.getAttribute('aria-invalid')).toBe('true');
+    long.value = 'Bartoloměj Novotný';
+    long.dispatchEvent(new Event('input'));
+    await nextTick();
+    long.form!.requestSubmit();
+
+    await vi.waitFor(() => expect(names()).toEqual(['Adam', 'Ema', 'Bartoloměj Novotný']));
+    await vi.waitFor(() => expect(button('Zrušit')).toBeUndefined());
+    app.unmount();
+    host.remove();
+});
+
+it('says by the line that the name just added looks like another, without taking the focus', async () => {
+    const { fake, host, app, input, button } = await peoplePart();
+    input().focus();
+    input().value = 'Adan';
+    input().dispatchEvent(new Event('input'));
+    await nextTick();
+    input().form!.requestSubmit();
+
+    await vi.waitFor(() => expect(host.querySelector('.app-same-name')!.textContent).toContain('Podobné jméno: Adam'));
+    expect(document.activeElement).toBe(input());
+    button('Jsou to dva lidé')!.click();
+    await vi.waitFor(() => expect(host.querySelector('.app-same-name')!.textContent).not.toContain('Podobné jméno'));
+    expect(fake.log.some(({ url }) => url.endsWith('/distinct'))).toBe(true);
+    app.unmount();
+    host.remove();
+});
+
 it('keeps a name that is taken when the part is left before LAC answers', async () => {
     const fake = new FakeGroups([fakeGroup(1, 'Testers', { persons: [fakePerson(11, 'Anna')] })]);
     const store = useGroupStore(new GroupsApi(fake.send), '');

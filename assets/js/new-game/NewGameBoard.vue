@@ -63,7 +63,11 @@ const props = defineProps<{
     /** The gate's switch to hide results; null until LAC answered. */
     hiding: HidingStatus | null;
     hidingBusy?: boolean;
-    /** With session groups: what their people add to the vest list. `people` only while a group is chosen. */
+    /** The groups of the page that hide their results (session groups). */
+    hiddenGroups?: readonly { id: number; name: string }[];
+    /**
+     * With session groups: what their people add to the vest list. `people` only while a group is chosen.
+     */
     vestExtras?: { dropTarget: number | null; notes: Record<number, VestNote>; people?: Record<number, NameOption[]> };
 }>();
 const variationsOpen = defineModel<boolean>('variationsOpen', { required: true });
@@ -91,6 +95,7 @@ const emit = defineEmits<{
     hideResults: [mode: HidingMode, value: number];
     showResults: [];
     announceResults: [];
+    showGroupResults: [group: number];
 }>();
 /** `groupAfter`: a button joined to the group select; `vestsTop`: what stands above the vests. */
 defineSlots<{ groupAfter?: () => unknown; vestsTop?: () => unknown }>();
@@ -109,7 +114,9 @@ const system = useSystemChoice(props.page.system);
                 :busy="hidingBusy"
                 @hide="(mode, value) => emit('hideResults', mode, value)"
                 @show="emit('showResults')"
+                :groups="hiddenGroups"
                 @announce="emit('announceResults')"
+                @show-group="emit('showGroupResults', $event)"
             />
         </template>
         <template v-if="page.systems.length > 1" #system>
@@ -200,6 +207,7 @@ const system = useSystemChoice(props.page.system);
                 :notes="vestExtras?.notes"
                 :keep-typed="!!vestExtras"
                 :maxlength="vestExtras ? NAME_MAX : undefined"
+                :soft-limit="vestExtras !== undefined"
                 :people="vestExtras?.people"
                 @update="form.update"
                 @step-skill="form.stepSkill"

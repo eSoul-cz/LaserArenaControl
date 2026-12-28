@@ -195,6 +195,14 @@ final readonly class GroupRepository
         )->fetchSingle() !== null;
     }
 
+    /** @return array<int,string> Names of the groups that hide their results, by id */
+    public function hiddenGroups(): array {
+        return $this->db->query(
+            'SELECT [g.id_group], [g.name] FROM [session_group_state] [s] JOIN [game_groups] [g] ON [g.id_group] = [s.group_id]'
+            . ' WHERE [s.results_hidden] = 1 AND [g.active] = 1 ORDER BY [g.id_group]',
+        )->fetchPairs('id_group', 'name');
+    }
+
     /**
      * @param array<string,mixed> $values
      */

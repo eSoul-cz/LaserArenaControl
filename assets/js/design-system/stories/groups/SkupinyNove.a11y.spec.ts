@@ -322,8 +322,8 @@ test('"Hry": the ranking comes first; its results are hidden and announced', asy
 
     const hide = ranking.getByRole('checkbox', { name: 'Skrýt výsledky této skupiny' });
     await expect(hide).toBeChecked();
-    await ranking.getByRole('button', { name: 'Vyhlásit výsledky' }).click();
-    const ask = page.getByRole('dialog', { name: 'Vyhlásit výsledky' });
+    await ranking.getByRole('button', { name: 'Vyhlásit pořadí skupiny' }).click();
+    const ask = page.getByRole('dialog', { name: 'Vyhlásit pořadí skupiny' });
     await expect(ask).toContainText('přestanou skrývat');
     await expectNoAxeViolations(page, 'announce');
     await ask.getByRole('button', { name: 'Vyhlásit na tabuli' }).click();

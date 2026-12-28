@@ -5,6 +5,7 @@ import type { GameForm } from '@/game-form/useGameForm';
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import type { NewGroup } from './api';
 import GroupView from './GroupView.vue';
+import type { Archiving } from './useArchiving';
 import { useGroupIndex } from './useGroupIndex';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
@@ -16,6 +17,7 @@ const props = defineProps<{
     system: number;
     store: GroupStore;
     people: VestPeople;
+    archiving: Archiving;
     form: GameForm;
     teams: TeamDef[];
     vests: readonly Pick<Vest, 'num'>[];
@@ -32,14 +34,15 @@ const index = useGroupIndex(props.store);
 const vestNumbers = computed(() => props.vests.map((vest) => vest.num));
 const name = shallowRef('');
 const group = computed(() => (shown.value === null ? undefined : props.store.get(shown.value)));
-/** The code of the game on the console, when one is loaded or running and no group has it. */
-const running = shallowRef<string | null>(null);
+/** The game on the console that is loaded or running and no group has: its code and the names in it. */
+const running = shallowRef<{ code: string; names: string[] } | null>(null);
+const named = () => props.form.activeVests.value;
 
 /** A game of a group already is nothing to make one from. */
 async function readRunning() {
     try {
-        const current = await props.store.api.running(props.system);
-        running.value = current.group === null ? current.code : null;
+        const { code, group, names } = await props.store.api.running(props.system);
+        running.value = group === null && code !== null ? { code, names } : null;
     } catch (error) {
         console.warn('The game on the console cannot be read', error);
     }
@@ -47,6 +50,17 @@ async function readRunning() {
 // A game loaded or started while the list is on screen.
 props.store.onChange(() => {
     if (props.open && shown.value === null) void readRunning();
+});
+
+/**
+ * The form holds that game, and not the next one typed ahead: at least half of its names play there. Both buttons then
+ * mean the same, and the form's own would make a group without the game.
+ */
+const formIsRunning = computed(() => {
+    if (!running.value) return false;
+    const playing = new Set(running.value.names.map(nameKey));
+    const rows = named();
+    return rows.length > 0 && rows.filter((vest) => playing.has(nameKey(props.form.players[vest]!.name))).length * 2 >= rows.length;
 });
 
 watch(
@@ -82,10 +96,8 @@ async function create(data: NewGroup): Promise<SessionGroup | undefined> {
     return made;
 }
 
-const named = () => props.form.activeVests.value;
-
-async function createFromForm(typed: string) {
-    const rows = named().map((vest) => {
+const formRows = () =>
+    named().map((vest) => {
         const player = props.form.players[vest]!;
         return {
             vest,
@@ -95,9 +107,9 @@ async function createFromForm(typed: string) {
             ...(props.form.showTeams.value && player.team !== null && { color: player.team }),
         };
     });
-    const made = await create({ ...(typed && { name: typed }), fromPlayers: rows });
-    if (!made) return;
-    // The game in the form is this group's: its rows are its people.
+
+/** The game in the form is this group's: its rows are its people. */
+function link(made: SessionGroup, rows: ReturnType<typeof formRows>) {
     props.form.groupCreated(made.id, made.name);
     const used = new Set<number>();
     for (const row of rows) {
@@ -110,8 +122,20 @@ async function createFromForm(typed: string) {
     }
 }
 
+async function createFromForm(typed: string) {
+    // The game may have been loaded or started since the list was shown.
+    await readRunning();
+    if (formIsRunning.value) return createFromRunning(typed);
+    const rows = formRows();
+    const made = await create({ ...(typed && { name: typed }), fromPlayers: rows });
+    if (made) link(made, rows);
+}
+
 async function createFromRunning(typed: string) {
-    if (running.value !== null) await create({ ...(typed && { name: typed }), fromGame: running.value });
+    if (running.value === null) return;
+    const rows = formIsRunning.value && typeof props.form.group.value !== 'number' ? formRows() : null;
+    const made = await create({ ...(typed && { name: typed }), fromGame: running.value.code });
+    if (made && rows) link(made, rows);
 }
 
 async function restore(id: number) {
@@ -131,7 +155,7 @@ async function restore(id: number) {
             :more="index.more.value"
             :archived="index.archived.value"
             :more-archived="index.moreArchived.value"
-            :from-form="named().length > 0 && typeof form.group.value !== 'number'"
+            :from-form="named().length > 0 && typeof form.group.value !== 'number' && !formIsRunning"
             :from-running="running !== null"
             @create="(typed) => create({ name: typed })"
             @create-from-form="createFromForm"
@@ -146,6 +170,7 @@ async function restore(id: number) {
             :group="group"
             :store="store"
             :people="people"
+            :archiving="archiving"
             :teams="teams"
             :vests="vestNumbers"
             :max-skill="form.maxSkill.value"

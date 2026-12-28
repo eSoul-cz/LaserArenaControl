@@ -13,6 +13,14 @@ msgstr[1] "Nájdení %{count} hráči"
 msgstr[2] "Nájdených %{count} hráčov"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archiving.unpaid"
+msgid "%{count} člověk nezaplatil"
+msgid_plural "%{count} lidí nezaplatilo"
+msgstr[0] "%{count} človek nezaplatil"
+msgstr[1] "%{count} ľudia nezaplatili"
+msgstr[2] "%{count} ľudí nezaplatilo"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.games"
 msgid "%{count} hra"
 msgid_plural "%{count} her"
@@ -1127,6 +1135,11 @@ msgid "Tým (nepovinné)"
 msgstr "Tím (nepovinné)"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.tooLong"
+msgid "Jména delší než %{max} znaků se nepřidala. Zkraťte je:"
+msgstr "Mená dlhšie než %{max} znakov sa nepridali. Skráťte ich:"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.add.vest"
 msgid "Vesta"
 msgstr "Vesta"
@@ -1140,6 +1153,16 @@ msgstr "Do archívu"
 msgctxt "sessionGroups.archived"
 msgid "v archivu"
 msgstr "v archíve"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archiving.title"
+msgid "Skupina %{name} jde do archivu"
+msgstr "Skupina %{name} ide do archívu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archiving.undo"
+msgid "Zpět"
+msgstr "Späť"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.ask.colour.text"
@@ -2083,8 +2106,8 @@ msgstr "Celé poradie (%{count})"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rank.announce"
-msgid "Vyhlásit výsledky"
-msgstr "Vyhlásiť výsledky"
+msgid "Vyhlásit pořadí skupiny"
+msgstr "Vyhlásiť poradie skupiny"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rank.announceHidden"
@@ -2497,6 +2520,11 @@ msgid "Vesty nestačí, bez vesty zůstalo: %{count}"
 msgstr "Vesty nestačia, bez vesty zostalo: %{count}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.sign"
+msgid "%{name}?"
+msgstr "%{name}?"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.similar"
 msgid "Podobné jméno: %{name}"
 msgstr "Podobné meno: %{name}"
@@ -2627,6 +2655,11 @@ msgid "Počet her"
 msgstr "Počet hier"
 
 #: texts/catalog/setup.neon
+msgctxt "setup.hiding.groupTitle"
+msgid "Výsledky skupiny %{group} jsou skryté"
+msgstr "Výsledky skupiny %{group} sú skryté"
+
+#: texts/catalog/setup.neon
 msgctxt "setup.hiding.lastGame"
 msgid "Pro naposledy nahranou hru, do nahrání další. Nejdéle do %{time}."
 msgstr "Pre naposledy nahranú hru, do nahratia ďalšej. Najdlhšie do %{time}."
@@ -2675,6 +2708,11 @@ msgstr "Kým to nevypnem"
 msgctxt "setup.hiding.show"
 msgid "Zobrazit"
 msgstr "Zobraziť"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.showGroup"
+msgid "Zobrazit výsledky skupiny %{group}"
+msgstr "Zobraziť výsledky skupiny %{group}"
 
 #: texts/catalog/setup.neon
 msgctxt "setup.hiding.shown"
@@ -2760,6 +2798,16 @@ msgstr "Zobraziť prehľad hudobných režimov"
 msgctxt "setup.music.playlists"
 msgid "Playlisty"
 msgstr "Playlisty"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.name.limit"
+msgid "Nejvýš %{max} znaků"
+msgstr "Najviac %{max} znakov"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.name.tooLong"
+msgid "Jméno má %{count} znaků, nejvýš %{max}. Zkraťte ho."
+msgstr "Meno má %{count} znakov, najviac %{max}. Skráťte ho."
 
 #: texts/catalog/setup.neon
 msgctxt "setup.pack.charged"

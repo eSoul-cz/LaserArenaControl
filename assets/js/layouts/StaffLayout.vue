@@ -23,6 +23,8 @@ defineProps<{
      * DOWNLOAD or DOWNLOADING: LAC still takes the game for running until its results are in.
      */
     idleCovered?: boolean;
+    /** The messages must not be in the way: beside the drawers' tabs, and clicks go through them. */
+    toastsAside?: boolean;
 }>();
 
 const shell = computed(() => usePage().props.shell as ShellProps);
@@ -113,7 +115,7 @@ const restart = async (event: MouseEvent) => {
         <slot />
     </main>
     <footer class="staff-layout__footer">Laser Arena Control {{ shell.version }}</footer>
-    <div class="staff-layout__toasts">
+    <div class="staff-layout__toasts" :data-aside="toastsAside || undefined">
         <NotificationStack />
         <slot name="toasts" />
     </div>

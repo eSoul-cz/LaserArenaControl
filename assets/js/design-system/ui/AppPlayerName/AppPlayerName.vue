@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
 import { langText } from '../../../copy';
+import { announce } from '../announce';
 import type { PlayerRecord } from '../gameTypes';
 import type { NameOption } from '../sessionTypes';
 import './AppPlayerName.css';
@@ -26,6 +27,11 @@ const props = withDefaults(
         /** Today's Tab order: the names by vest number before the other controls. */
         tabindex?: number;
         maxlength?: number;
+        /**
+         * With session groups: a name is never cut without a word. Typing stops at `maxlength` with a hint; what is pasted or
+         * brought in longer stays whole and is marked, to be shortened. A registered player's nickname is never marked.
+         */
+        softLimit?: boolean;
         /** Enter keeps what was typed: a suggestion is taken only once the arrows or a click marked it. */
         keepTyped?: boolean;
         /** The people of the chosen group who fit what is typed; not set without a group. */
@@ -38,6 +44,7 @@ const props = withDefaults(
         describedBy: undefined,
         tabindex: undefined,
         maxlength: 12,
+        softLimit: false,
         keepTyped: false,
         people: undefined,
     },
@@ -90,6 +97,27 @@ watch(
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(timer));
+
+const over = computed(() => props.softLimit && !props.registered && props.modelValue.length > props.maxlength);
+/** What stands above the field while it is typed in: the limit is reached, or the name is past it. */
+const limit = computed(() => {
+    if (!props.softLimit || props.registered || !focused.value || props.modelValue.length < props.maxlength) return '';
+    return over.value
+        ? langText('setup.name.tooLong', { count: String(props.modelValue.length), max: String(props.maxlength) })
+        : langText('setup.name.limit', { max: String(props.maxlength) });
+});
+watch(limit, (text) => text && announce(text));
+
+/** Typing stops at the limit; a paste or a drop goes in whole and is marked. */
+function onBeforeInput(event: InputEvent) {
+    if (!props.softLimit || event.inputType !== 'insertText') return;
+    const input = event.target as HTMLInputElement;
+    const selected = (input.selectionEnd ?? 0) - (input.selectionStart ?? 0);
+    if (input.value.length - selected + (event.data?.length ?? 0) > props.maxlength) {
+        event.preventDefault();
+        announce(langText('setup.name.limit', { max: String(props.maxlength) }));
+    }
+}
 
 function onInput(event: Event) {
     const value = (event.target as HTMLInputElement).value;
@@ -165,7 +193,7 @@ function onBlur() {
 </script>
 
 <template>
-    <div class="app-player-name" :data-open="open || undefined">
+    <div class="app-player-name" :data-open="open || undefined" :data-over="over || undefined">
         <input
             type="text"
             class="app-player-name__input"
@@ -175,21 +203,25 @@ function onBlur() {
             autocorrect="off"
             autocapitalize="none"
             spellcheck="false"
-            :maxlength="maxlength"
+            :maxlength="softLimit ? undefined : maxlength"
             :aria-expanded="open"
             :aria-controls="`${id}-list`"
             :aria-activedescendant="open && active >= 0 ? `${id}-${active}` : undefined"
             :aria-label="label"
-            :aria-invalid="invalid ? 'true' : undefined"
+            :aria-invalid="invalid || over ? 'true' : undefined"
             :aria-describedby="describedBy"
             :tabindex="tabindex"
             :data-registered="registered || undefined"
             :value="modelValue"
+            @beforeinput="onBeforeInput"
             @input="onInput"
             @keydown="onKeydown"
             @focus="focused = true"
             @blur="onBlur"
         />
+        <span v-if="over" class="app-player-name__over" aria-hidden="true">{{ modelValue.length }}/{{ maxlength }}</span>
+        <span v-if="$slots.sign" class="app-player-name__sign"><slot name="sign" /></span>
+        <span v-if="limit" class="app-player-name__limit" aria-hidden="true">{{ limit }}</span>
         <ul v-show="open" :id="`${id}-list`" class="app-player-name__list" role="listbox" :aria-label="langText('setup.suggestions')">
             <!-- A press on an option must not take the focus off the field: the list closes with it. -->
             <li

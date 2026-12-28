@@ -2,6 +2,17 @@
 @layer reset, tokens, base, layout, components, utilities;
 
 @layer components {
+    /* The gate's button or strip, and under it the strips of the groups that hide their results. */
+    .app-results-hiding[data-groups] {
+        display: grid;
+        justify-items: start;
+        gap: var(--space-2xs);
+    }
+
+    .app-results-hiding[data-groups] > .app-results-hiding__strip {
+        justify-self: stretch;
+    }
+
     .app-results-hiding__strip .app-results-hiding__detail {
         margin: 0;
     }

@@ -23,7 +23,7 @@ import { usePersonDrag, type DropTarget } from '@/new-game/groups-v2/usePersonDr
 import type { TeamKeyOf } from '@/new-game/groups-v2/useTeamKeys';
 import { computed, nextTick, shallowRef, useTemplateRef, watchEffect } from 'vue';
 import type { TabletApi, TeamWas } from './api';
-import type { PersonActs } from './types';
+import { TAKEN_MS, type PersonActs } from './types';
 
 /** "Týmy": the teams with their people, dragged between them; a new team; dividing. */
 const props = defineProps<{
@@ -55,6 +55,7 @@ const adder = useAddPeople({
     store: props.store,
     keyOf: (team) => props.keyOf(team),
     maxSkill: () => 3,
+    takenMs: TAKEN_MS,
 });
 const { suggestions, suggest, add, addLines } = adder;
 
@@ -181,7 +182,7 @@ const rowHandlers = (person: Person) => ({
                         :vests="vests"
                         :max-skill="3"
                         @add="(draft) => add({ ...draft, team: keyOf(team) }, lines.get(keyOf(team)) ?? null, keyOf(team))"
-                        @lines="(names) => addLines(names, keyOf(team))"
+                        @lines="(names) => addLines(names, keyOf(team), keyOf(team))"
                         @query="suggest"
                     />
                     <SameNameLine

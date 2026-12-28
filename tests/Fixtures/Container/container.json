@@ -342,8 +342,29 @@
                 "nette.inject": true
             }
         },
+        "#App\\Groups\\Http\\PaymentsController": {
+            "type": "App\\Groups\\Http\\PaymentsController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Groups\\Http\\PeopleController": {
             "type": "App\\Groups\\Http\\PeopleController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\QueueController": {
+            "type": "App\\Groups\\Http\\QueueController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\ResultsController": {
+            "type": "App\\Groups\\Http\\ResultsController",
             "tags": {
                 "controllers": true,
                 "nette.inject": true
@@ -1480,12 +1501,24 @@
             "type": "App\\Groups\\Infrastructure\\GroupMirror",
             "tags": []
         },
+        "groups.paying": {
+            "type": "App\\Groups\\Application\\Paying",
+            "tags": []
+        },
         "groups.people": {
             "type": "App\\Groups\\Application\\People",
             "tags": []
         },
+        "groups.queue": {
+            "type": "App\\Groups\\Application\\Queue",
+            "tags": []
+        },
         "groups.repository": {
             "type": "App\\Groups\\Infrastructure\\GroupRepository",
+            "tags": []
+        },
+        "groups.results": {
+            "type": "App\\Groups\\Application\\Results",
             "tags": []
         },
         "groups.switch": {
@@ -3646,9 +3679,24 @@
                 "groups.groups"
             ]
         ],
+        "App\\Groups\\Application\\Paying": [
+            [
+                "groups.paying"
+            ]
+        ],
         "App\\Groups\\Application\\People": [
             [
                 "groups.people"
+            ]
+        ],
+        "App\\Groups\\Application\\Queue": [
+            [
+                "groups.queue"
+            ]
+        ],
+        "App\\Groups\\Application\\Results": [
+            [
+                "groups.results"
             ]
         ],
         "App\\Groups\\Application\\SessionGroupsSwitch": [
@@ -3664,7 +3712,10 @@
         "App\\Groups\\Http\\GroupController": [
             [
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\QueueController",
+                "#App\\Groups\\Http\\ResultsController",
                 "#App\\Groups\\Http\\TeamsController"
             ]
         ],
@@ -3673,9 +3724,24 @@
                 "#App\\Groups\\Http\\GroupsController"
             ]
         ],
+        "App\\Groups\\Http\\PaymentsController": [
+            [
+                "#App\\Groups\\Http\\PaymentsController"
+            ]
+        ],
         "App\\Groups\\Http\\PeopleController": [
             [
                 "#App\\Groups\\Http\\PeopleController"
+            ]
+        ],
+        "App\\Groups\\Http\\QueueController": [
+            [
+                "#App\\Groups\\Http\\QueueController"
+            ]
+        ],
+        "App\\Groups\\Http\\ResultsController": [
+            [
+                "#App\\Groups\\Http\\ResultsController"
             ]
         ],
         "App\\Groups\\Http\\TeamsController": [
@@ -4462,7 +4528,10 @@
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\QueueController",
+                "#App\\Groups\\Http\\ResultsController",
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
@@ -4657,7 +4726,10 @@
                 "#App\\Competition\\Controllers\\TournamentController",
                 "#App\\Competition\\Controllers\\TournamentResults",
                 "#App\\Groups\\Http\\GroupsController",
+                "#App\\Groups\\Http\\PaymentsController",
                 "#App\\Groups\\Http\\PeopleController",
+                "#App\\Groups\\Http\\QueueController",
+                "#App\\Groups\\Http\\ResultsController",
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",

@@ -14,9 +14,6 @@ use App\Game\Application\Cutover\CutoverBaseline;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameWriteLock;
 use App\Game\Application\UnifiedGamesSwitch;
-use App\GameModels\Game\Lasermaxx\Evo5\Game;
-use App\GameModels\Game\Lasermaxx\Evo5\Player;
-use App\GameModels\Game\Lasermaxx\Evo5\Team;
 use App\Groups\Application\GroupChanges;
 use App\Groups\Application\GroupError;
 use App\Groups\Application\SessionGroupsSwitch;
@@ -41,6 +38,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\SessionGroupApi;
+use Tests\Support\SessionGroupConsole;
 use Tests\Support\SessionGroupsOn;
 use Tests\Support\SessionGroupWorld;
 use Tests\Support\UnifiedGamesSandbox;
@@ -54,6 +52,7 @@ final class SessionGroupsReviewTest extends TestCase
     use UnifiedGamesSandbox;
     use SessionGroupsOn;
     use SessionGroupApi;
+    use SessionGroupConsole;
 
     private const string RESULT = ROOT . 'tests/Golden/games/evo5-0504006-0616_archive-3-team-tma.game';
 
@@ -513,6 +512,100 @@ final class SessionGroupsReviewTest extends TestCase
         );
     }
 
+    #[Test]
+    public function a_running_game_that_is_paid_stays_ticked_and_is_not_paid_twice(): void {
+        $this->onConsole('started', 'ggg-700', [1 => [1 => 'Ada'], 2 => [2 => 'Bob']]);
+        $group = $this->ok('POST', '/groups', ['fromGame' => 'evo5-playing']);
+        [$ada, $bob] = array_column($group['persons'], 'id');
+        $path = '/groups/' . $group['id'] . '/payments';
+        $cell = ['cells' => [['personId' => $ada, 'code' => 'evo5-playing', 'paid' => true]]];
+
+        $this->ok('POST', $path, $cell);
+        $twice = $this->ok('POST', $path, $cell);
+        self::assertSame([['personId' => $ada, 'code' => 'evo5-playing']], $twice['payments']);
+
+        $this->ok('POST', $path, ['game' => 'evo5-playing']);
+        $all = $this->ok('POST', $path, ['game' => 'evo5-playing']);
+        self::assertSame(
+            [['personId' => $ada, 'code' => 'evo5-playing'], ['personId' => $bob, 'code' => 'evo5-playing']],
+            $all['payments'],
+        );
+
+        $cell['cells'][0]['paid'] = false;
+        self::assertSame([['personId' => $bob, 'code' => 'evo5-playing']], $this->ok('POST', $path, $cell)['payments']);
+    }
+
+    #[Test]
+    public function the_same_undo_sent_twice_takes_back_once(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group . '/payments';
+        $this->ok('POST', $path, ['everybody' => 1]);
+        $two = $this->ok('POST', $path, ['everybody' => 2]);
+
+        $this->ok('POST', $path . '/undo', ['undo' => $two['undo']]);
+        $after = $this->ok('POST', $path . '/undo', ['undo' => $two['undo']]);
+
+        self::assertSame(array_fill(0, 8, 1), array_column($after['persons'], 'prepaid'));
+    }
+
+    #[Test]
+    public function payments_saved_through_the_old_endpoint_reach_the_session_group(): void {
+        $group = $this->oldGroup(['Ela' => new PlayerPayInfoDto('Ela', 3, 1)]);
+        $codes = [];
+        foreach ([3, 2, 1] as $days) {
+            $codes[] = SessionGroupWorld::game(
+                $group,
+                [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Ela'], 'ids' => []]],
+                new DateTimeImmutable('-' . $days . ' days'),
+            );
+        }
+        self::assertSame([$codes[0]], array_column($this->ok('GET', '/groups/' . $group)['payments'], 'code'));
+        $save = function (array $paid) use ($group): void {
+            ModelRepository::clearInstances();
+            $payment = [];
+            foreach ($paid as $name => $games) {
+                $payment[$name] = ['playerName' => $name, 'gamesPlayed' => 3, 'gamesPaid' => $games];
+            }
+            $this->ok('POST', '/gameGroups/' . $group, ['meta' => ['payment' => $payment]]);
+        };
+
+        $save(['Ela' => 3, 'Host' => 1]);
+        $save(['Ela' => 3, 'Host' => 1]);
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $people = array_column($detail['persons'], 'id', 'name');
+        self::assertSame(
+            [...array_map(static fn (string $code) => [$people['Ela'], $code], $codes), [$people['Host'], null]],
+            array_map(static fn (array $payment) => [$payment['personId'], $payment['code']], $detail['payments']),
+        );
+
+        $save(['Ela' => 2, 'Host' => 0]);
+
+        self::assertSame(
+            [$codes[0], $codes[1]],
+            array_column($this->ok('GET', '/groups/' . $group)['payments'], 'code'),
+        );
+    }
+
+    #[Test]
+    public function payments_sent_with_bringing_a_group_back_are_counted(): void {
+        $group = $this->oldGroup([]);
+        SessionGroupWorld::game(
+            $group,
+            [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Ela'], 'ids' => []]],
+            new DateTimeImmutable('-3 days'),
+        );
+        DB::update(GameGroup::TABLE, ['active' => 0], ['[id_group] = %i', $group]);
+        ModelRepository::clearInstances();
+
+        $this->ok('POST', '/gameGroups/' . $group, [
+            'active' => 1,
+            'meta'   => ['payment' => ['Ela' => ['playerName' => 'Ela', 'gamesPlayed' => 1, 'gamesPaid' => 1]]],
+        ]);
+
+        self::assertCount(1, $this->ok('GET', '/groups/' . $group)['payments']);
+    }
+
     /**
      * @param array<string,PlayerPayInfoDto> $payments
      *
@@ -525,38 +618,6 @@ final class SessionGroupsReviewTest extends TestCase
         self::assertTrue($group->save());
 
         return (int) $group->id;
-    }
-
-    /**
-     * A game as the import left it on a console.
-     *
-     * @param array<int,array<int,string>> $sides Names by vest, by team colour
-     */
-    private function onConsole(string $state, string $loadId, array $sides): void {
-        [$hash, $time] = explode('-', $loadId);
-        $game = new Game();
-        $game->fileTime = new DateTimeImmutable();
-        $game->start = $state === 'started' ? new DateTimeImmutable() : null;
-        $game->setMeta(['hash' => $hash, 'loadTime' => (int) $time]);
-        foreach ($sides as $color => $players) {
-            $team = new Team();
-            $team->id = $color + 1;
-            $team->color = $color;
-            $team->name = 'Tým ' . $color;
-            $game->teams->add($team);
-            foreach ($players as $vest => $name) {
-                $player = new Player();
-                $player->id = $vest;
-                $player->vest = $vest;
-                $player->name = $name;
-                $player->game = $game;
-                $player->team = $team;
-                $game->players->add($player);
-            }
-        }
-        Info::set('evo5-game-loaded', null);
-        Info::set('evo5-game-started', null);
-        Info::set('evo5-game-' . $state, $game);
     }
 
     /**

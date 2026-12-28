@@ -283,7 +283,7 @@ final readonly class Teams
             }
             unset($side);
             if ($changed) {
-                $this->repository->updateQueueSides((int) $item->id, json_encode($sides, JSON_THROW_ON_ERROR));
+                $this->repository->updateQueue((int) $item->id, ['sides' => json_encode($sides, JSON_THROW_ON_ERROR)]);
             }
         }
     }

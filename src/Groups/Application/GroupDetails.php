@@ -12,7 +12,10 @@ use App\Groups\Application\View\Payment;
 use App\Groups\Application\View\Person;
 use App\Groups\Application\View\QueuedGame;
 use App\Groups\Application\View\Side;
+use App\Groups\Application\View\Suggested;
 use App\Groups\Application\View\Team;
+use App\Groups\Domain\NextPair;
+use App\Groups\Domain\NextPairTeam;
 use App\Groups\Domain\Owed;
 use App\Groups\Domain\PaymentAccount;
 use App\Groups\Domain\Rotation;
@@ -32,6 +35,7 @@ use Dibi\Row;
  * people and games.
  *
  * @phpstan-type Current array{game:CurrentGame,group:int|null,vests:array<int,int>,teams:array<int,int>}
+ *                       `teams` is the team by colour
  * @phpstan-type QueueSide array{color:int,teamId:int|null,people:list<int>}
  */
 final readonly class GroupDetails
@@ -70,17 +74,20 @@ final readonly class GroupDetails
             foreach ($groupGames[$row->id] ?? [] as $game) {
                 $games[$game['code']] = ['system' => $game['system'], 'start' => $game['start']];
             }
-            $unpaid = 0;
             foreach ($members[$row->id] ?? [] as $member) {
-                $finished = [];
                 foreach ($memberGames[$member->id] ?? [] as $game) {
                     $games[$game['code']] = ['system' => $game['system'], 'start' => $game['start']];
-                    $finished[] = $game['code'];
                 }
-                $standing = Owed::of(new PaymentAccount($member->id, $finished, [], $payments[$member->id] ?? [], $member->free));
-                $unpaid += $standing->owed === [] ? 0 : 1;
             }
             $own = array_map(static fn (MemberRow $member) => $member->id, $members[$row->id] ?? []);
+            $playing = $this->ofGroup($current, $row->id, $own, $games);
+            [$running] = self::runningPayments($playing);
+            $unpaid = 0;
+            foreach ($members[$row->id] ?? [] as $member) {
+                $finished = array_column($memberGames[$member->id] ?? [], 'code');
+                $account = new PaymentAccount($member->id, $finished, $running[$member->id] ?? [], $payments[$member->id] ?? [], $member->free);
+                $unpaid += Owed::of($account)->owed === [] ? 0 : 1;
+            }
             $groups[] = new GroupSummary(
                 $row->id,
                 $row->name,
@@ -88,7 +95,7 @@ final readonly class GroupDetails
                 count($members[$row->id] ?? []),
                 count($games),
                 $unpaid,
-                $this->ofGroup($current, $row->id, $own, $games) !== [],
+                $playing !== [],
                 $row->lastActivity?->format(DateTimeInterface::ATOM),
                 $row->resultsHidden,
             );
@@ -188,7 +195,9 @@ final readonly class GroupDetails
             );
         }
 
-        $running = [];
+        // Running games are paid by their loads, shown by the codes of their consoles
+        [$running, $loads] = self::runningPayments($current);
+        $shown = array_flip($loads);
         $playing = [];
         foreach ($current as $entry) {
             $game = $entry['game'];
@@ -199,7 +208,6 @@ final readonly class GroupDetails
                 $personId = $personId !== null && isset($members[$personId]) ? $personId : null;
                 if ($personId !== null) {
                     $people[] = $personId;
-                    $running[$personId][] = $game->code;
                     $playing[$personId] = true;
                 }
                 $gamePlayers[] = new GamePlayer(
@@ -316,7 +324,7 @@ final readonly class GroupDetails
             ));
             $unpaid += $standing->owed === [] ? 0 : 1;
             foreach ($standing->paid as $code) {
-                $paid[] = new Payment($id, $code);
+                $paid[] = new Payment($id, $shown[$code] ?? $code);
             }
             for ($i = 0; $i < $standing->prepaid; $i++) {
                 $paid[] = new Payment($id, null);
@@ -382,9 +390,102 @@ final readonly class GroupDetails
             $games,
             $queue,
             $paid,
-            null,
+            $this->suggest($row, $persons, $teamRows, $teamPeople, $gameRows, $games, $queue),
             ['round' => $rotation->round],
         );
+    }
+
+    /**
+     * Who should play next, of the teams of the group.
+     *
+     * @param list<Person>              $persons
+     * @param list<Row>                 $teamRows
+     * @param array<int,list<int>>      $teamPeople
+     * @param list<Row>                 $gameRows   The stored games
+     * @param list<GroupGame>           $games      The stored and current ones
+     * @param list<QueuedGame>          $queue
+     */
+    private function suggest(
+        GroupRow $group,
+        array    $persons,
+        array    $teamRows,
+        array    $teamPeople,
+        array    $gameRows,
+        array    $games,
+        array    $queue,
+    ): ?Suggested {
+        // A team that continues another has met whom that one met
+        $continued = [];
+        foreach ($teamRows as $team) {
+            if ($team->continues_team_id !== null) {
+                $continued[(int) $team->continues_team_id] = (int) $team->id;
+            }
+        }
+        $current = static function (int $teamId) use ($continued): int {
+            while (isset($continued[$teamId])) {
+                $teamId = $continued[$teamId];
+            }
+            return $teamId;
+        };
+
+        $ended = [];
+        foreach ($gameRows as $game) {
+            $ended[(string) $game->code] = ($game->end ?? $game->start)->getTimestamp();
+        }
+        $now = time();
+        $last = [];
+        $sides = [];
+        foreach ($games as $game) {
+            $teams = [];
+            foreach ($game->sides as $side) {
+                if ($side->teamId !== null) {
+                    $teams[] = $current($side->teamId);
+                }
+            }
+            $sides[] = $teams;
+            foreach ($game->players as $player) {
+                if ($player->personId !== null) {
+                    $last[$player->personId] = max($last[$player->personId] ?? 0, $ended[$game->code] ?? $now);
+                }
+            }
+        }
+
+        $paused = [];
+        foreach ($persons as $person) {
+            if ($person->paused) {
+                $paused[$person->id] = true;
+            }
+        }
+        $teams = [];
+        foreach ($teamRows as $team) {
+            if ($team->retired_at !== null) {
+                continue;
+            }
+            $here = array_values(
+                array_filter($teamPeople[(int) $team->id] ?? [], static fn (int $id) => ! isset($paused[$id])),
+            );
+            $waiting = array_map(
+                static fn (int $id): int => max(0, intdiv($now - ($last[$id] ?? $group->createdAt->getTimestamp()), 60)),
+                $here,
+            );
+            $teams[] = new NextPairTeam(
+                (int) $team->id,
+                $waiting === [] ? 0 : min($waiting),
+                $team->paused_at !== null || $here === [],
+            );
+        }
+
+        $prepared = array_map(
+            static fn (QueuedGame $item): array => array_values(
+                array_filter(array_column($item->sides, 'teamId'), static fn (?int $id) => $id !== null),
+            ),
+            $queue,
+        );
+        $suggestion = NextPair::suggest($teams, $sides, $prepared);
+
+        return $suggestion === null
+            ? null
+            : new Suggested($suggestion->teamIds, ['waitingMinutes' => $suggestion->waitingMinutes, 'met' => $suggestion->met]);
     }
 
     /**
@@ -403,8 +504,9 @@ final readonly class GroupDetails
                 $load = $game->loadId === null ? null : $loads[$game->loadId] ?? null;
                 /** @var array<int,int> $vests */
                 $vests = $load === null ? [] : json_decode((string) $load->vests, true, flags: JSON_THROW_ON_ERROR);
-                /** @var array<int,int> $teams */
-                $teams = $load === null ? [] : json_decode((string) $load->teams, true, flags: JSON_THROW_ON_ERROR);
+                /** @var array<int,list<int>> $teamVests */
+                $teamVests = $load === null ? [] : json_decode((string) $load->teams, true, flags: JSON_THROW_ON_ERROR);
+                $teams = new LoadLink(0, [], $teamVests)->teamColors(array_column($game->players, 'color', 'vest'));
 
                 return [
                     'game'  => $game,
@@ -440,6 +542,45 @@ final readonly class GroupDetails
         }
 
         return $teams;
+    }
+
+    /**
+     * The running games of a group, as payments know them: by the load, which stays the same until the result is in, where
+     * the code a game is shown with (`<system>-playing`) names whatever is on the console.
+     *
+     * @param list<int> $memberIds
+     *
+     * @return array{array<int,list<string>>,array<string,string>} Load ids by person, and by the code shown
+     */
+    public function running(int $groupId, array $memberIds): array {
+        $stored = [];
+        foreach ($this->repository->games($groupId, $memberIds) as $game) {
+            $stored[(string) $game->code] = ['system' => (string) $game->system, 'start' => $game->start];
+        }
+
+        return self::runningPayments($this->ofGroup($this->currentGames(), $groupId, $memberIds, $stored));
+    }
+
+    /**
+     * @param list<Current> $games Of one group
+     *
+     * @return array{array<int,list<string>>,array<string,string>} See {@see self::running()}
+     */
+    private static function runningPayments(array $games): array {
+        $byPerson = $byCode = [];
+        foreach ($games as $current) {
+            // Without a load nobody is known on its vests
+            $loadId = $current['game']->loadId;
+            if ($loadId === null) {
+                continue;
+            }
+            $byCode[$current['game']->code] = $loadId;
+            foreach ($current['vests'] as $personId) {
+                $byPerson[$personId][] = $loadId;
+            }
+        }
+
+        return [$byPerson, $byCode];
     }
 
     /**

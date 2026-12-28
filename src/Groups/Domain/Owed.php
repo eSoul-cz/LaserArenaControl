@@ -35,6 +35,14 @@ final class Owed
                 }
             }
         }
+        // A game paid ahead pays a running one too, once nothing played is owed: otherwise its box would stay empty
+        // after the click and the next one would pay it again
+        foreach ($account->running as $code) {
+            if ($prepaid > 0 && ! isset($paid[$code])) {
+                $paid[$code] = true;
+                $prepaid--;
+            }
+        }
         $all = [...$account->finished, ...$account->running];
         return new Standing(
             array_values(array_filter($all, static fn (string $code): bool => isset($paid[$code]))),

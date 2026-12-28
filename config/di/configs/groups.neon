@@ -16,6 +16,9 @@ services:
 	groups.teams: App\Groups\Application\Teams
 	groups.clearing: App\Groups\Application\ClearSessionGroups
 	groups.gameLinks: App\Groups\Application\GameLinks
+	groups.results: App\Groups\Application\Results
+	groups.queue: App\Groups\Application\Queue
+	groups.paying: App\Groups\Application\Paying
 
 search:
 	groups.controllers:

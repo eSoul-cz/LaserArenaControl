@@ -6,6 +6,7 @@ namespace App\Services\LaserLiga;
 
 use App\Competition\Models\Tournament;
 use App\Competition\Services\TournamentProvider;
+use App\Game\Application\Edit\HandResults;
 use App\Game\Application\GameWriteBusy;
 use App\Game\Application\LegacyFormat\LegacyGameData;
 use App\Game\Application\Query\GameFilter;
@@ -165,6 +166,8 @@ final readonly class StoredGameSender
                 return [];
             }
             $entries = $linked ? $this->data->entries($stored) : null;
+            // A vest the staff gave to somebody else, or to nobody, has the account they set: LaserLiga still has the old one
+            $byHand = HandResults::people($stored->game);
             foreach ($users as $vest => $userData) {
                 $vests = $entries === null ? [(int) $vest] : $entries[(int) $vest] ?? null;
                 if ($vests === null) {
@@ -174,7 +177,7 @@ final readonly class StoredGameSender
                 $without = [];
                 foreach ($vests as $member) {
                     $player = $stored->game->player($member);
-                    if ($player !== null && $player->id !== null && $player->userId === null) {
+                    if ($player !== null && $player->id !== null && $player->userId === null && ! isset($byHand[$member])) {
                         $without[] = $player;
                     }
                 }

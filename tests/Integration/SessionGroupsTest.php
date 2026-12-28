@@ -12,13 +12,12 @@ use App\Models\Group\PlayerPayInfoDto;
 use DateTimeImmutable;
 use Dibi\Event;
 use Lsr\Core\App;
-use Lsr\Core\Requests\Exceptions\RouteNotFoundException;
 use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Tests\Support\InProcessClient;
+use Tests\Support\SessionGroupApi;
 use Tests\Support\SessionGroupsOn;
 use Tests\Support\SessionGroupWorld;
 use Tests\Support\UnifiedGamesSandbox;
@@ -30,6 +29,7 @@ final class SessionGroupsTest extends TestCase
 {
     use UnifiedGamesSandbox;
     use SessionGroupsOn;
+    use SessionGroupApi;
 
     #[Test]
     public function people_of_one_name_are_one_person_unless_the_staff_says_otherwise(): void {
@@ -262,21 +262,5 @@ final class SessionGroupsTest extends TestCase
         self::assertNotNull($service);
 
         return $service;
-    }
-
-    /**
-     * @param array<string,mixed>|null $body
-     *
-     * @return array{int,array<string,mixed>}
-     */
-    private function api(string $method, string $path, ?array $body = null): array {
-        try {
-            $response = InProcessClient::send($method, $path, $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR));
-        } catch (RouteNotFoundException) {
-            return [404, []];
-        }
-        $response->getBody()->rewind();
-
-        return [$response->getStatusCode(), (array) json_decode($response->getBody()->getContents(), true)];
     }
 }

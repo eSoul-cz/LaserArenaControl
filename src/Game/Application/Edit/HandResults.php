@@ -16,6 +16,24 @@ final class HandResults
 {
     private const string KEY = 'hand';
 
+    /**
+     * Vests whose result the staff gave to another person of a session group, or to nobody: their name and account stay
+     * as set, whatever a result file or LaserLiga say.
+     *
+     * @return array<int,true>
+     */
+    public static function people(Game $game): array {
+        /** @var array<int,true> $people */
+        $people = self::read($game)['people'] ?? [];
+
+        return $people;
+    }
+
+    /** @param array<int,true> $people */
+    public static function setPeople(Game $game, array $people): void {
+        self::store($game, 'people', $people);
+    }
+
     /** @return array<string,int> Typed place by the team's key of {@see Scoresheets::key()} */
     public static function places(Game $game): array {
         /** @var array<string,int> $places */

@@ -1527,6 +1527,11 @@ msgid "Akce"
 msgstr "Actions"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.added"
+msgid "Nově přidaní"
+msgstr "Nouveaux"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.all"
 msgid "Zaplatil vše"
 msgstr "Tout payé"
@@ -1642,9 +1647,19 @@ msgid "předplaceno: %{games}"
 msgstr "prépayé : %{games}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.removed"
+msgid "už není ve skupině"
+msgstr "n’est plus dans le groupe"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.running"
 msgid "hraje"
 msgstr "en jeu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.sort"
+msgid "Nezaplacené první"
+msgstr "Impayés d’abord"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.undo"
@@ -1735,6 +1750,16 @@ msgstr "en pause"
 msgctxt "sessionGroups.person.playing"
 msgid "právě hraje"
 msgstr "en jeu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.rename"
+msgid "Přejmenovat: %{name}"
+msgstr "Renommer : %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.renameHint"
+msgid "Přejmenovat"
+msgstr "Renommer"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.person.resume"
@@ -2187,34 +2212,34 @@ msgid "Vrátit"
 msgstr "Restaurer"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.label"
-msgid "Rozlišení druhého"
-msgstr "Nom de la deuxième personne"
+msgctxt "sessionGroups.same.added"
+msgid "Přidáno jako %{name}."
+msgstr "Ajouté comme %{name}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.notAdded"
+msgid "Nepřidalo se: %{name}"
+msgstr "Non ajouté : %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.retry"
+msgid "Zkusit znovu"
+msgstr "Réessayer"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.same"
-msgid "Tentýž: nepřidávat"
-msgstr "La même : ne pas ajouter"
+msgid "Je to ten samý"
+msgstr "C’est la même personne"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.second"
-msgid "Přidat jako druhého"
-msgstr "Ajouter comme deuxième"
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.taken"
-msgid "Zadejte jméno, které ve skupině ještě není."
-msgstr "Saisissez un nom absent du groupe."
+msgid "Přidat jako %{name}"
+msgstr "Ajouter comme %{name}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.text"
-msgid "Je to tentýž člověk, nebo druhý stejného jména?"
-msgstr "Est-ce la même personne ou une autre du même nom ?"
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.title"
-msgid "%{name} už ve skupině je"
-msgstr "%{name} est déjà dans le groupe"
+msgid "%{name} už ve skupině je."
+msgstr "%{name} est déjà dans le groupe."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.show"

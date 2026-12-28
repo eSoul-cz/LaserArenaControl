@@ -14,7 +14,7 @@ import {
     type TeamDef,
 } from '@/design-system';
 import { HttpError } from '@/utils/http';
-import { computed, shallowReactive, shallowRef, useTemplateRef } from 'vue';
+import { computed, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue';
 import type { PaymentRequest } from './api';
 import './PayPart.css';
 import type { GroupStore } from './useGroupStore';
@@ -22,8 +22,11 @@ import type { GroupStore } from './useGroupStore';
 /**
  * "Placení": who paid for which game. Typing a name and Enter pays everything that person owes and waits for the next one;
  * "Zpět" takes the last clicks back.
+ *
+ * Rows and columns keep their places while somebody works here, whatever a payment or another window changes: the unpaid
+ * go first only when the part is opened and on the button, newcomers and new games are added at the ends.
  */
-const props = defineProps<{ group: SessionGroup; store: GroupStore; teams: TeamDef[] }>();
+const props = withDefaults(defineProps<{ group: SessionGroup; store: GroupStore; teams: TeamDef[]; shown?: boolean }>(), { shown: true });
 type Refused = { values?: { reason?: string } } | null;
 /** How many clicks LAC can take back. */
 const KEPT = 20;
@@ -142,14 +145,68 @@ const rows = computed(() => {
         .sort((a, b) => a.name.localeCompare(b.name));
 });
 
+type SectionKey = 'unpaid' | 'paid' | 'freeOnes' | 'notPlayed';
+/** Who stands where and in which order the games go, as when the part was opened or sorted. */
+interface Layout {
+    sections: { key: SectionKey; ids: number[] }[];
+    added: number[];
+    games: string[];
+}
+const sectionOf = (row: PayRow): SectionKey => (row.free ? 'freeOnes' : row.owed > 0 ? 'unpaid' : row.played > 0 ? 'paid' : 'notPlayed');
+function sorted(): Layout {
+    return {
+        sections: (['unpaid', 'paid', 'freeOnes', 'notPlayed'] as const)
+            .map((key) => ({ key, ids: rows.value.filter((row) => sectionOf(row) === key).map((row) => row.id) }))
+            .filter((section) => section.ids.length),
+        added: [],
+        games: games.value.map((game) => game.code),
+    };
+}
+const layout = shallowRef(sorted());
+const listed = () => [...layout.value.sections.flatMap((section) => section.ids), ...layout.value.added];
+const places = (value: Layout) => JSON.stringify([value.sections.flatMap((section) => section.ids).concat(value.added), value.games]);
+const unsorted = computed(() => places(layout.value) !== places(sorted()));
+function sort() {
+    layout.value = sorted();
+}
+watch(
+    () => props.shown,
+    (shown) => shown && sort(),
+);
+
+/** What a row or a column that is gone was called, to keep its place. */
+const names = new Map<number, string>();
+const numbers = new Map<string, number>();
+watch(
+    [rows, games],
+    () => {
+        for (const row of rows.value) names.set(row.id, row.name);
+        for (const game of games.value) numbers.set(game.code, game.number);
+        const there = new Set(listed());
+        const people = rows.value.filter((row) => !there.has(row.id)).map((row) => row.id);
+        const codes = games.value.filter((game) => !layout.value.games.includes(game.code)).map((game) => game.code);
+        if (people.length || codes.length) {
+            layout.value = { ...layout.value, added: [...layout.value.added, ...people], games: [...layout.value.games, ...codes] };
+        }
+    },
+    { immediate: true },
+);
+
+const byId = computed(() => new Map(rows.value.map((row) => [row.id, row])));
+const rowAt = (id: number): PayRow =>
+    byId.value.get(id) ?? { id, name: names.get(id) ?? '', free: false, owed: 0, prepaid: 0, played: 0, games: new Map(), gone: true };
+
 const columns = computed(() =>
-    games.value.map((game) => ({
-        code: game.code,
-        number: game.number,
-        running: game.state === 'playing',
-        // A running game is not owed yet: its boxes and its column wait until it is over
-        owing: game.state === 'playing' ? 0 : rows.value.filter((row) => !row.free && row.games.get(game.code) === false).length,
-    })),
+    layout.value.games.map((code) => {
+        const game = games.value.find((item) => item.code === code);
+        return {
+            code,
+            number: game?.number ?? numbers.get(code) ?? 0,
+            running: game?.state === 'playing',
+            // A running game is not owed yet: its boxes and its column wait until it is over
+            owing: game?.state === 'playing' ? 0 : rows.value.filter((row) => !row.free && row.games.get(code) === false).length,
+        };
+    }),
 );
 
 /* "Kdo platí?": the best match first, the arrows choose among the rest. */
@@ -165,9 +222,13 @@ const matches = computed(() => {
         if (name.startsWith(key)) return 1;
         return name.split(' ').some((word) => word.startsWith(key)) ? 2 : 9;
     };
-    return rows.value
+    const order = listed();
+    const late = new Set(layout.value.added);
+    return order
+        .filter((id) => byId.value.has(id))
+        .map(rowAt)
         .filter((row) => rank(row) < 9)
-        .sort((a, b) => rank(a) - rank(b) || Number(b.owed > 0) - Number(a.owed > 0) || a.name.localeCompare(b.name));
+        .sort((a, b) => Number(late.has(a.id)) - Number(late.has(b.id)) || rank(a) - rank(b) || order.indexOf(a.id) - order.indexOf(b.id));
 });
 const match = computed(() => matches.value.find((row) => row.id === picked.value) ?? matches.value[0] ?? null);
 function type(value: string) {
@@ -205,17 +266,22 @@ function onKeydown(event: KeyboardEvent) {
     }
 }
 
+const TITLES = {
+    unpaid: () => langText('sessionGroups.pay.unpaid'),
+    paid: () => langText('sessionGroups.pay.paid'),
+    freeOnes: () => langText('sessionGroups.pay.freeOnes'),
+    notPlayed: () => langText('sessionGroups.pay.notPlayed'),
+    added: () => langText('sessionGroups.pay.added'),
+};
 const sections = computed(() => {
-    if (query.value.trim()) return [{ title: langText('sessionGroups.pay.found'), rows: matches.value }];
-    const all = rows.value;
-    return [
-        { title: langText('sessionGroups.pay.unpaid'), rows: all.filter((row) => !row.free && row.owed > 0) },
-        { title: langText('sessionGroups.pay.paid'), rows: all.filter((row) => !row.free && !row.owed && row.played > 0) },
-        { title: langText('sessionGroups.pay.freeOnes'), rows: all.filter((row) => row.free) },
-        { title: langText('sessionGroups.pay.notPlayed'), rows: all.filter((row) => !row.free && !row.owed && !row.played) },
-    ]
-        .filter((section) => section.rows.length)
-        .map((section) => ({ ...section, title: `${section.title} (${section.rows.length})` }));
+    if (query.value.trim()) return [{ key: 'found', title: langText('sessionGroups.pay.found'), rows: matches.value }];
+    return [...layout.value.sections, { key: 'added' as const, ids: layout.value.added }]
+        .filter((section) => section.ids.length)
+        .map(({ key, ids }) => {
+            const list = ids.map(rowAt);
+            const count = list.filter((row) => (key === 'unpaid' ? row.owed > 0 && !row.free : !row.gone)).length;
+            return { key, title: `${TITLES[key]()} (${count})`, rows: list };
+        });
 });
 
 /* N games for everybody. */
@@ -249,6 +315,9 @@ const typical = (persons: readonly Person[]) =>
             }}</AppColorButton>
             <AppColorButton outline color="secondary" icon="rotate-left" :disabled="!undo.length && !sending" @click="back">{{
                 langText('sessionGroups.pay.undo')
+            }}</AppColorButton>
+            <AppColorButton outline color="secondary" icon="sort-down" :disabled="!unsorted" @click="sort">{{
+                langText('sessionGroups.pay.sort')
             }}</AppColorButton>
         </div>
         <p class="app-group-pay__last">{{ lastDone }}</p>

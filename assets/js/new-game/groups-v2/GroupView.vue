@@ -19,6 +19,8 @@ const props = defineProps<{
     /** The vest numbers of the system. */
     vests: readonly number[];
     maxSkill: 3 | 6;
+    /** The drawer is open. */
+    open?: boolean;
 }>();
 const emit = defineEmits<{ back: []; showVests: []; changed: [] }>();
 
@@ -35,6 +37,7 @@ const renaming = shallowRef<string | null>(null);
 const nameField = useTemplateRef<HTMLInputElement>('nameField');
 const pencil = useTemplateRef<HTMLButtonElement>('pencil');
 const back = useTemplateRef<InstanceType<typeof AppButton>>('back');
+const peoplePart = useTemplateRef<InstanceType<typeof PeoplePart>>('peoplePart');
 
 async function rename() {
     renaming.value = props.group.name;
@@ -81,7 +84,9 @@ const follow = () => (covers.value = narrow.matches);
 onMounted(() => {
     narrow.addEventListener('change', follow);
     follow();
-    (back.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true });
+    // A new group waits for its first name
+    if (!props.group.persons.length) peoplePart.value?.focus();
+    else (back.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true });
 });
 onBeforeUnmount(() => narrow.removeEventListener('change', follow));
 </script>
@@ -152,6 +157,7 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
             ]"
         >
             <PeoplePart
+                ref="peoplePart"
                 v-show="part === 'people'"
                 :group="group"
                 :store="store"
@@ -170,7 +176,15 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                 :vests="vests"
                 @loaded="covers && emit('showVests')"
             />
-            <PayPart v-if="seen.has('pay')" v-show="part === 'pay'" v-model:undo="undo" :group="group" :store="store" :teams="teams" />
+            <PayPart
+                v-if="seen.has('pay')"
+                v-show="part === 'pay'"
+                v-model:undo="undo"
+                :group="group"
+                :store="store"
+                :teams="teams"
+                :shown="part === 'pay' && open !== false"
+            />
         </AppTabs>
     </div>
 </template>

@@ -95,6 +95,8 @@ export interface SessionTeam {
     continues: number | null;
     games: number;
     strength: number;
+    /** Somebody in it has stars, a game or a rating. */
+    rated: boolean;
     sort: number;
 }
 

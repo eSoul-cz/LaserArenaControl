@@ -53,13 +53,29 @@
         list-style: none;
     }
 
+    /* A long name takes two lines beside its colours, so that the two columns stay in step */
     .app-prepare-game__people li {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: var(--space-2xs);
         min-block-size: var(--control-min-block-size);
+    }
+
+    .app-prepare-game__people .app-prepare-game__name {
+        flex: 1;
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .app-prepare-game__people li > :last-child:not(:first-child) {
+        flex: none;
+    }
+
+    /* In reach however many people there are */
+    .app-prepare-game__panel > .app-prepare-game__queue {
+        position: sticky;
+        inset-block-end: var(--space-2xs);
     }
 
     .app-prepare-game__people li[data-turn] {

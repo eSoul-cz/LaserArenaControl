@@ -117,6 +117,11 @@ export class GroupsApi {
         return this.send<SessionGroup>(`/groups/${id}${peek ? '?peek=1' : ''}`);
     }
 
+    /** The game on a console of the system, as a group can be made from it, and the group that has it. */
+    running(system: number) {
+        return this.send<{ code: string | null; group: number | null }>(`/groups/running?system=${system}`);
+    }
+
     create(data: NewGroup) {
         return this.post('/groups', data);
     }

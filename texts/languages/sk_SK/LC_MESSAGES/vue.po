@@ -1527,6 +1527,11 @@ msgid "Akce"
 msgstr "Akcie"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.added"
+msgid "Nově přidaní"
+msgstr "Novo pridaní"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.all"
 msgid "Zaplatil vše"
 msgstr "Zaplatil všetko"
@@ -1642,9 +1647,19 @@ msgid "předplaceno: %{games}"
 msgstr "predplatené: %{games}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.removed"
+msgid "už není ve skupině"
+msgstr "už nie je v skupine"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.running"
 msgid "hraje"
 msgstr "hrá"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.sort"
+msgid "Nezaplacené první"
+msgstr "Nezaplatené prvé"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.undo"
@@ -1735,6 +1750,16 @@ msgstr "pauza"
 msgctxt "sessionGroups.person.playing"
 msgid "právě hraje"
 msgstr "práve hrá"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.rename"
+msgid "Přejmenovat: %{name}"
+msgstr "Premenovať: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.renameHint"
+msgid "Přejmenovat"
+msgstr "Premenovať"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.person.resume"
@@ -2187,34 +2212,34 @@ msgid "Vrátit"
 msgstr "Vrátiť"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.label"
-msgid "Rozlišení druhého"
-msgstr "Rozlíšenie druhého"
+msgctxt "sessionGroups.same.added"
+msgid "Přidáno jako %{name}."
+msgstr "Pridané ako %{name}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.notAdded"
+msgid "Nepřidalo se: %{name}"
+msgstr "Nepridalo sa: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.retry"
+msgid "Zkusit znovu"
+msgstr "Skúsiť znova"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.same"
-msgid "Tentýž: nepřidávat"
-msgstr "Ten istý: nepridávať"
+msgid "Je to ten samý"
+msgstr "Je to ten istý"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.second"
-msgid "Přidat jako druhého"
-msgstr "Pridať ako druhého"
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.taken"
-msgid "Zadejte jméno, které ve skupině ještě není."
-msgstr "Zadajte meno, ktoré v skupine ešte nie je."
+msgid "Přidat jako %{name}"
+msgstr "Pridať ako %{name}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.text"
-msgid "Je to tentýž člověk, nebo druhý stejného jména?"
-msgstr "Je to ten istý človek alebo druhý s rovnakým menom?"
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.title"
-msgid "%{name} už ve skupině je"
-msgstr "%{name} už v skupine je"
+msgid "%{name} už ve skupině je."
+msgstr "%{name} už v skupine je."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.show"

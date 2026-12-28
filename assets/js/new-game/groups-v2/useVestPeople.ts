@@ -498,7 +498,10 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         for (const vest of form.activeVests.value) {
             const player = form.players[vest]!;
             if (player.team === null) continue;
-            const team = group.persons.find((person) => person.id === player.personId)?.teamId ?? null;
+            const own = group.persons.find((person) => person.id === player.personId);
+            // A guest of another group says nothing about which team the side is
+            if (player.personId !== undefined && !own) continue;
+            const team = own?.teamId ?? null;
             const side = sides.get(player.team);
             if (side) side.push(team);
             else sides.set(player.team, [team]);

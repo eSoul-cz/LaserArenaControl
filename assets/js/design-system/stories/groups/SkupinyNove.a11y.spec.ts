@@ -43,12 +43,15 @@ test('adding by keyboard: Enter adds, keeps the cursor and the team; an equal na
 
     await name.fill('anna');
     await page.keyboard.press('Enter');
-    const ask = page.getByRole('dialog', { name: /už ve skupině je/ });
-    await expect(ask).toBeVisible();
+    const asked = drawer(page).getByRole('button', { name: 'Přidat jako anna 2' });
+    await expect(asked).toBeVisible();
+    // The question takes no keyboard: the next name goes into the line at once and takes the suggestion
+    await expect(name).toBeFocused();
     await expectNoAxeViolations(page, 'same name');
-    await expect(ask.getByRole('textbox')).toHaveValue('anna 2');
+    await name.fill('Jakub');
     await page.keyboard.press('Enter');
     await expect(person(page, 'anna 2')).toBeVisible();
+    await expect(person(page, 'Jakub')).toBeVisible();
 });
 
 test('a new team: its name, Enter, then people into its card', async ({ page }) => {

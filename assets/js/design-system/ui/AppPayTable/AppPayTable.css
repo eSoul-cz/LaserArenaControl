@@ -9,9 +9,46 @@
         min-inline-size: 0;
     }
 
+    /* A width of its own: the columns keep theirs however many games there are */
     .app-pay-table__table {
-        inline-size: 100%;
+        --col-name: 10rem;
+        --col-owed: 8rem;
+        --col-all: 9rem;
+        --col-game: 5.5rem;
+
+        table-layout: fixed;
+        inline-size: calc(var(--col-name) + var(--col-owed) + var(--col-all) + var(--pay-games, 0) * var(--col-game));
         border-collapse: collapse;
+    }
+
+    .app-pay-table__col-name {
+        inline-size: var(--col-name);
+    }
+
+    .app-pay-table__col-owed {
+        inline-size: var(--col-owed);
+    }
+
+    .app-pay-table__col-all {
+        inline-size: var(--col-all);
+    }
+
+    .app-pay-table__col-game {
+        inline-size: var(--col-game);
+    }
+
+    /* A row is as high paid as unpaid */
+    .app-pay-table__table tr[data-person] {
+        block-size: 4rem;
+    }
+
+    .app-pay-table__table thead tr {
+        block-size: 4.5rem;
+    }
+
+    .app-pay-table__table tr[data-gone] th {
+        color: var(--text-muted);
+        text-decoration: line-through;
     }
 
     .app-pay-table__table :is(th, td) {
@@ -26,7 +63,6 @@
         inset-inline-start: 0;
         z-index: 1;
         background: var(--surface);
-        max-inline-size: 12rem;
         overflow-wrap: anywhere;
     }
 

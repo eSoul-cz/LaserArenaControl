@@ -112,6 +112,8 @@ sessionGroups:
 		similar: 'Podobné jméno: %{name}.'
 		merge: 'Sloučit: %{name} je %{into}'
 		two: 'Jsou to dva lidé'
+		rename: 'Přejmenovat: %{name}'
+		renameHint: 'Přejmenovat'
 	divide:
 		title: 'Rozdělit do týmů'
 		who: 'Koho'
@@ -155,12 +157,12 @@ sessionGroups:
 		playing: 've skupině, právě hraje'
 		paused: 've skupině, pauza'
 	same:
-		title: '%{name} už ve skupině je'
-		text: 'Je to tentýž člověk, nebo druhý stejného jména?'
-		label: 'Rozlišení druhého'
-		taken: 'Zadejte jméno, které ve skupině ještě není.'
-		same: 'Tentýž: nepřidávat'
-		second: 'Přidat jako druhého'
+		text: '%{name} už ve skupině je.'
+		same: 'Je to ten samý'
+		second: 'Přidat jako %{name}'
+		added: 'Přidáno jako %{name}.'
+		notAdded: 'Nepřidalo se: %{name}'
+		retry: 'Zkusit znovu'
 	ask:
 		group:
 			title: 'Hra je pro skupinu %{group}'
@@ -284,6 +286,9 @@ sessionGroups:
 		paidWhat: 'Zaplaceno: %{what}'
 		unpaidWhat: 'Nezaplaceno: %{what}'
 		everybodyWhat: 'všem %{games}'
+		sort: 'Nezaplacené první'
+		added: 'Nově přidaní'
+		removed: 'už není ve skupině'
 	people:
 		one: '%{count} člověk'
 		few: '%{count} lidé'

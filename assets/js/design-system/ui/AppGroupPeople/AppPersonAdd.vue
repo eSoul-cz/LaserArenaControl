@@ -86,9 +86,11 @@ function toTeam(position: number) {
 
 defineExpose({
     focus,
-    /** A person LAC did not take: back into the line, unless the next one is being typed. */
+    /** A person LAC did not take: back into the line, unless the next one is being typed (false then). */
     restore(failed: PersonDraft) {
-        if (draft.name === '') Object.assign(draft, failed);
+        if (draft.name !== '') return false;
+        Object.assign(draft, failed);
+        return true;
     },
 });
 </script>

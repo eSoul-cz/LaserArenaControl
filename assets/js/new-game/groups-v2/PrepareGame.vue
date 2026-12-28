@@ -221,7 +221,9 @@ const generate = () =>
                         </template>
                     </li>
                 </ul>
-                <AppColorButton type="submit" icon="plus" :disabled="!manual">{{ langText('sessionGroups.play.queue') }}</AppColorButton>
+                <AppColorButton class="app-prepare-game__queue" type="submit" icon="plus" :disabled="!manual">{{
+                    langText('sessionGroups.play.queue')
+                }}</AppColorButton>
             </form>
             <form v-else class="app-prepare-game__panel" @submit.prevent="generate">
                 <p class="app-prepare-game__note">

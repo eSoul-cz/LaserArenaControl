@@ -47,6 +47,7 @@ const team: SessionTeam = {
     continues: null,
     games: 2,
     strength: 300,
+    rated: true,
     sort: 1,
 };
 const choices = [

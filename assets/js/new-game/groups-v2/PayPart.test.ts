@@ -183,3 +183,59 @@ it('pays by Enter the person chosen, however the list is sorted again meanwhile'
     expect(paid()).toEqual(['Jan A', 'Jan B']);
     unmount();
 });
+
+it('keeps rows and columns in their places until it is sorted again', async () => {
+    const game = (code: string, number: number, people: number[]) => ({
+        code,
+        number,
+        start: null,
+        state: 'finished' as const,
+        mode: 'Solo',
+        solo: true,
+        sides: [],
+        players: people.map((personId, vest) => ({
+            vest: vest + 1,
+            personId,
+            name: '',
+            color: 0 as const,
+            score: 0,
+            skill: null,
+            position: null,
+        })),
+        otherGroups: [],
+    });
+    const fake = new FakeGroups([
+        fakeGroup(1, 'Testers', {
+            persons: ['Anna', 'Bob', 'Cyril'].map((name, at) => fakePerson(at + 1, name, { owed: 1, played: 1 })),
+            gamesPlayed: [game('g1', 1, [1, 2, 3])],
+        }),
+    ]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    await store.load(1);
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({ render: () => h(PayPart, { group: store.get(1)!, store, teams: [], undo: [] }) });
+    app.mount(host);
+    const rows = () => [...host.querySelectorAll('tr[data-person]')].map((row) => row.querySelector('th')!.textContent!.trim());
+    const columns = () => [...host.querySelectorAll('thead .app-pay-table__cell button')].map((button) => button.textContent!.trim());
+
+    // Another window: Anna pays, an earlier game is given to the group and a newcomer arrives
+    store.apply(
+        fake.change(1, (group) => {
+            group.payments.push({ personId: 1, code: 'g1' });
+            group.persons[0]!.owed = 0;
+            group.gamesPlayed = [game('g0', 1, [1, 2]), { ...group.gamesPlayed[0]!, number: 2 }];
+            group.persons.push(fakePerson(4, 'Aaron'));
+        }),
+    );
+    await nextTick();
+
+    expect(rows()).toEqual(['Anna', 'Bob', 'Cyril', 'Aaron']);
+    expect(columns()).toEqual(['Hra 2', 'Hra 1']);
+
+    [...host.querySelectorAll('button')].find((button) => button.textContent!.trim() === 'Nezaplacené první')!.click();
+    await nextTick();
+
+    expect(columns()).toEqual(['Hra 1', 'Hra 2']);
+    expect(rows()).toEqual(['Bob', 'Cyril', 'Anna', 'Aaron']);
+    app.unmount();
+});

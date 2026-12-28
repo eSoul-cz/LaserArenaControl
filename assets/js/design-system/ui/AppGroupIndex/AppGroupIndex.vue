@@ -126,9 +126,8 @@ const unpaid = (group: SessionGroupSummary) =>
                         <button type="button" class="app-group-index__open" :data-group="group.id" @click="emit('open', group.id)">
                             <span class="app-group-index__name">{{ group.name }}</span>
                             <span class="app-group-index__meta">{{ meta(group) }}</span>
-                            <span v-if="group.unpaidPeople" class="app-group-index__signs">
-                                <AppBadge tone="check">{{ unpaid(group) }}</AppBadge>
-                            </span>
+                            <!-- Quiet: an old group has no payments recorded, it is no debt to chase -->
+                            <span v-if="group.unpaidPeople" class="app-group-index__meta">{{ unpaid(group) }}</span>
                         </button>
                         <AppColorButton
                             outline

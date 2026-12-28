@@ -285,6 +285,22 @@ describe('people of a group on the vests', () => {
         expect(form.toLoadBody('load')).not.toHaveProperty('groupQueue');
     });
 
+    it('guests of another group do not change which team a side is', async () => {
+        const { server, store, form, people, a, b, person } = await setup();
+        server.change(6, (group) => group.persons.push(fakePerson(62, 'Gita')));
+        await store.load(6);
+        people.toggleTeam(a, a.teams[0]!);
+        form.clearPlayer(people.onVests.value.get(12)!);
+        for (const guest of [61, 62]) {
+            people.put(store.get(b.id)!, store.get(b.id)!.persons.find((item) => item.id === guest) ?? person(guest));
+            if (people.question.value?.kind === 'group') people.question.value.add();
+            form.setTeam(people.onVests.value.get(guest)!, 0);
+        }
+
+        // One of Draci with two guests is still Draci
+        expect(form.toLoadBody('load').team[0]).toEqual({ name: 'Draci', team: '21' });
+    });
+
     it('a side without a team does not keep a team’s name on its colour', async () => {
         const { form, people, a } = await setup();
         people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11] }] });

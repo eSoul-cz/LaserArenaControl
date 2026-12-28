@@ -83,7 +83,7 @@ export function toGroup(data: TabletGroup): SessionGroup {
             similarTo: [],
         })),
         ranking: { people: [], teams: [] },
-        teams: data.teams.map((team) => ({ ...team, fixed: team.games > 0, strength: 0 })),
+        teams: data.teams.map((team) => ({ ...team, fixed: team.games > 0, strength: 0, rated: false })),
         gamesPlayed: data.gamesPlayed.map((game) => ({
             ...game,
             sides: game.sides.map((side) => ({ ...side, color: 0, teamId: null, position: null })),

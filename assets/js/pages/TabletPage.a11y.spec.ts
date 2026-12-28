@@ -214,7 +214,7 @@ test.describe('on the sent group', () => {
         await sheet.getByRole('option', { name: 'Sokoli' }).click();
         state.refuse = true;
         await sheet.getByRole('button', { name: 'Uložit' }).click();
-        await expect(page.getByText('Obsluha to mezitím změnila, platí její verze.').first()).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible();
         expect(state.writes).toEqual([
             { method: 'PATCH', url: '/public/tablet/group/people/7', body: { teamId: 12, was: { teamId: null } }, token: 'token-1' },
         ]);

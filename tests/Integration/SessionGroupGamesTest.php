@@ -222,8 +222,13 @@ final class SessionGroupGamesTest extends TestCase
 
         $running = $this->ok('GET', '/groups/running?system=' . $system);
         self::assertSame(['evo5-playing', null], [$running['code'], $running['group']]);
+        // The page tells by them whether the form is this game
+        self::assertSame(['Ada', 'Bob'], $running['names']);
         $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
         self::assertSame($made['id'], $this->ok('GET', '/groups/running?system=evo5')['group']);
+        // Its results hidden, the page hears the group is on a console
+        $this->ok('PATCH', '/groups/' . $made['id'], ['resultsHidden' => true]);
+        self::assertSame([true], array_column($this->ok('GET', '/groups/hidden')['groups'], 'playing'));
         self::assertNull($this->ok('GET', '/groups/running?system=999999')['code']);
 
         $this->import($this->resultFile(null, 'aaa-500'));

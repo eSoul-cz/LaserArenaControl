@@ -10,8 +10,11 @@ import { useTeamKeys } from '@/new-game/groups-v2/useTeamKeys';
 
 export type Fields = ReadonlyMap<string, unknown>;
 
-/** Whether a changed field is one the write names; `after` is the group it answered with. */
-export type Named = (field: string, after: Fields) => boolean;
+/**
+ * Whether a changed field is one the write names; `after` is the group it answered with, `before` the one the tablet had,
+ * `moved` the people the write itself put elsewhere.
+ */
+export type Named = (field: string, after: Fields, before: Fields, moved: ReadonlySet<number>) => boolean;
 
 export class OwnWrites {
     private readonly keyOf = useTeamKeys();
@@ -57,12 +60,22 @@ export class OwnWrites {
         return fields;
     }
 
-    record(before: SessionGroup, after: SessionGroup, named: Named): void {
+    /**
+     * @param moved Who the write moved between teams. A team's people are then recorded as they were with only these
+     *     moves: the answer may hold people somebody else moved meanwhile.
+     */
+    record(before: SessionGroup, after: SessionGroup, named: Named, moved?: ReadonlySet<number>): void {
         const was = this.fields(before);
         const now = this.fields(after);
         const changed = new Map<string, unknown>();
         for (const field of new Set([...was.keys(), ...now.keys()])) {
-            if (JSON.stringify(was.get(field)) !== JSON.stringify(now.get(field)) && named(field, now)) changed.set(field, now.get(field));
+            if (!named(field, now, was, moved ?? new Set())) continue;
+            let value = now.get(field);
+            if (moved && field.endsWith('.people') && was.has(field) && now.has(field)) {
+                const [old, next] = [was.get(field) as number[], value as number[]];
+                value = [...old.filter((id) => !moved.has(id)), ...next.filter((id) => moved.has(id))];
+            }
+            if (JSON.stringify(was.get(field)) !== JSON.stringify(value)) changed.set(field, value);
         }
         if (changed.size) this.written.push({ revision: after.revision, changed });
     }

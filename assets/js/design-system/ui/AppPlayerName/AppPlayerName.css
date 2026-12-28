@@ -27,6 +27,53 @@
         border-color: var(--danger);
     }
 
+    /* In the field, at its end: they take no room in the row and move nothing under it. */
+    .app-player-name__over,
+    .app-player-name__sign {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: var(--space-3xs);
+        display: flex;
+        align-items: center;
+    }
+
+    .app-player-name__over {
+        color: var(--danger);
+        font-size: var(--step--1);
+        pointer-events: none;
+    }
+
+    .app-player-name__sign {
+        max-inline-size: 60%;
+    }
+
+    .app-player-name__over ~ .app-player-name__sign {
+        display: none;
+    }
+
+    .app-player-name:has(> .app-player-name__over, > .app-player-name__sign) .app-player-name__input {
+        padding-inline-end: 4.5rem;
+    }
+
+    /* Above the field, so that it lies under neither the list nor the next row. */
+    .app-player-name__limit {
+        position: absolute;
+        inset-block-end: 100%;
+        inset-inline-start: 0;
+        z-index: 1;
+        padding: var(--space-3xs) var(--space-2xs);
+        border: thin solid var(--border);
+        border-radius: 0.25rem;
+        background: var(--surface);
+        color: var(--text);
+        font-size: var(--step--1);
+        white-space: nowrap;
+    }
+
+    .app-player-name[data-over] .app-player-name__limit {
+        color: var(--danger);
+    }
+
     .app-player-name__list {
         position: absolute;
         inset-block-start: 100%;

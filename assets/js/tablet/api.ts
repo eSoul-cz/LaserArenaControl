@@ -4,7 +4,16 @@
  * change says what the tablet showed, so that what the operator changed meanwhile holds.
  */
 import { langText } from '@/copy';
-import type { Person, PlayerRecord, QueuedGame, SessionGame, SessionGroup, SessionTeam, TeamKey } from '@/design-system';
+import {
+    nameKey,
+    type Person,
+    type PlayerRecord,
+    type QueuedGame,
+    type SessionGame,
+    type SessionGroup,
+    type SessionTeam,
+    type TeamKey,
+} from '@/design-system';
 import { GroupsApi, type Divide, type NewPerson, type PersonPatch, type SameName, type Send, type TeamPatch } from '@/new-game/groups-v2/api';
 import { HttpError, request, type RequestOptions } from '@/utils/http';
 import { OwnWrites, type Named } from './own';
@@ -96,13 +105,13 @@ export function toGroup(data: TabletGroup): SessionGroup {
 
 const isTabletGroup = (value: unknown): value is TabletGroup => typeof value === 'object' && value !== null && 'persons' in value;
 
-/** The fields that say who is in which team: of these teams and people, and of the teams the write made. */
+/** The fields that say who is in which team: of these teams and the moved people, and of the teams the write made. */
 const membership =
-    (teams: (number | null)[], people: number[]): Named =>
-    (field, after) => {
+    (teams: (number | null)[]): Named =>
+    (field, after, before, moved) => {
         const [, kind, id, of] = /^([pt])(\d+)\.(\w+)$/.exec(field) ?? [];
-        if (kind === 'p') return of === 'team' && (people.includes(Number(id)) || teams.includes(after.get(field) as number));
-        return kind === 't' && (teams.includes(Number(id)) ? of === 'people' : after.has(`t${id}.name`));
+        if (kind === 'p') return of === 'team' && moved.has(Number(id));
+        return kind === 't' && (teams.includes(Number(id)) ? of === 'people' : !before.has(`t${id}.name`) && after.has(`t${id}.name`));
     };
 
 export class TabletApi extends GroupsApi {
@@ -136,11 +145,11 @@ export class TabletApi extends GroupsApi {
         this.own = own;
     }
 
-    /** A write, keeping what it changed of what it names. */
-    private async write(named: Named, send: () => Promise<SessionGroup>): Promise<SessionGroup> {
+    /** A write, keeping what it changed of what it names. `moved`: whom it put into or out of a team. */
+    private async write(named: Named, send: () => Promise<SessionGroup>, moved?: (after: SessionGroup) => readonly number[]): Promise<SessionGroup> {
         const before = this.own.latest;
         const after = await send();
-        if (before) this.own.record(before, after, named);
+        if (before) this.own.record(before, after, named, moved && new Set(moved(after)));
         return after;
     }
 
@@ -185,15 +194,23 @@ export class TabletApi extends GroupsApi {
 
     override addPeople(id: number, people: NewPerson[], sameName: SameName = 'ask') {
         const teams = people.flatMap((person) => (person.teamId === undefined ? [] : [this.own.key(person.teamId)]));
-        return this.write(membership(teams, []), () =>
-            this.post(`/groups/${id}/people`, {
-                people: people.map(({ code, teamId, ...person }) => ({
-                    ...person,
-                    ...(code !== undefined && { account: code }),
-                    ...(teamId !== undefined && { teamId: this.live(teamId) }),
-                })),
-                sameName,
-            }),
+        // By the names: who else the answer brought is somebody else's; a second one of a name carries a number
+        const sent = new Set(people.map((person) => nameKey(person.name)));
+        return this.write(
+            membership(teams),
+            () =>
+                this.post(`/groups/${id}/people`, {
+                    people: people.map(({ code, teamId, ...person }) => ({
+                        ...person,
+                        ...(code !== undefined && { account: code }),
+                        ...(teamId !== undefined && { teamId: this.live(teamId) }),
+                    })),
+                    sameName,
+                }),
+            (after) =>
+                after.persons
+                    .filter(({ displayName }) => sent.has(nameKey(displayName)) || sent.has(nameKey(displayName.replace(/ \d+$/, ''))))
+                    .map((person) => person.id),
         );
     }
 
@@ -202,15 +219,17 @@ export class TabletApi extends GroupsApi {
         const moves =
             data.teamId === undefined
                 ? undefined
-                : membership([this.keyOrNull(data.teamId), this.own.now(`p${person}.team`, this.keyOrNull(was.teamId ?? null), shown)], [person]);
+                : membership([this.keyOrNull(data.teamId), this.own.now(`p${person}.team`, this.keyOrNull(was.teamId ?? null), shown)]);
         return this.write(
-            (field, after) => (field.startsWith(`p${person}.`) && field.slice(field.indexOf('.') + 1) in data) || !!moves?.(field, after),
+            (field, after, before, moved) =>
+                (field.startsWith(`p${person}.`) && field.slice(field.indexOf('.') + 1) in data) || !!moves?.(field, after, before, moved),
             () =>
                 this.patch(`/groups/${id}/people/${person}`, {
                     ...data,
                     ...(data.teamId !== undefined && { teamId: this.live(data.teamId) }),
                     was: this.personWas(person, was, shown),
                 }),
+            moves && (() => [person]),
         );
     }
 
@@ -225,7 +244,11 @@ export class TabletApi extends GroupsApi {
             teamId: found?.teamId,
         };
         const now = this.personWas(person, seen, shown);
-        return this.write(membership([this.keyOrNull(now.teamId ?? null)], []), () => this.remove(`/groups/${id}/people/${person}`, { was: now }));
+        return this.write(
+            membership([this.keyOrNull(now.teamId ?? null)]),
+            () => this.remove(`/groups/${id}/people/${person}`, { was: now }),
+            () => [person],
+        );
     }
 
     /** `was`: the team the tablet showed each of the `people` in. */
@@ -236,7 +259,11 @@ export class TabletApi extends GroupsApi {
     ) {
         const was = data.was?.map((person) => ({ id: person.id, teamId: this.teamWas(person.id, person.teamId, shown) }));
         const teams = (was ?? []).map((person) => this.keyOrNull(person.teamId));
-        return this.write(membership(teams, data.people ?? []), () => this.post(`/groups/${id}/teams`, { ...data, ...(was && { was }) }));
+        return this.write(
+            membership(teams),
+            () => this.post(`/groups/${id}/teams`, { ...data, ...(was && { was }) }),
+            () => data.people ?? [],
+        );
     }
 
     override updateTeam(id: number, team: number, data: TeamPatch, was: TeamWas = {}, shown = this.own.latest?.revision ?? 0) {
@@ -261,10 +288,11 @@ export class TabletApi extends GroupsApi {
         const key = this.own.key(team);
         const name = this.own.now(`t${key}.name`, was.name, shown);
         const people = this.own.now(`t${key}.people`, was.people, shown);
-        const moved = membership([key], people);
+        const moves = membership([key]);
         return this.write(
-            (field, after) => field.startsWith(`t${key}.`) || moved(field, after),
+            (field, after, before, moved) => field.startsWith(`t${key}.`) || moves(field, after, before, moved),
             () => this.remove(`/groups/${id}/teams/${this.own.team(key)}`, { was: { name, people } }),
+            () => people,
         );
     }
 

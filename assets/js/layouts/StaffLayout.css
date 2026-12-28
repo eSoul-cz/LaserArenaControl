@@ -76,4 +76,14 @@
         display: grid;
         gap: var(--space-xs);
     }
+
+    /* Beside the drawers' tabs, and clicks go through to the page: only the messages' own buttons take one. */
+    .staff-layout__toasts[data-aside] {
+        inset-inline-end: calc(var(--control-min-block-size) + var(--space-xs));
+        pointer-events: none;
+    }
+
+    .staff-layout__toasts[data-aside] button {
+        pointer-events: auto;
+    }
 }

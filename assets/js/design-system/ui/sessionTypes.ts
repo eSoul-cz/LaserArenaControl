@@ -164,6 +164,8 @@ export interface Suggestion {
 export interface VestNote {
     text: string;
     action?: { label: string; run(): void };
+    /** Short, shown inside the name field instead of a line under the row ("Tereza?"): one click runs the action. */
+    sign?: string;
 }
 
 /** The longest name LAC takes. */

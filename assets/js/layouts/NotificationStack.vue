@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useNotifications } from '@/composables/useNotifications';
-import { AppToast } from '@/design-system';
+import { AppColorButton, AppToast } from '@/design-system';
 import { onBeforeUnmount, watch } from 'vue';
 
 /** The application's messages (`useNotifications`) as toasts; those that hide by themselves go after 5 s, as on the Latte pages. */
@@ -32,5 +32,11 @@ onBeforeUnmount(() => timers.forEach((timer) => window.clearTimeout(timer)));
         :title="notification.title || undefined"
         :message="notification.content"
         @close="dismiss(notification.id)"
-    />
+    >
+        <template v-if="notification.action" #actions>
+            <AppColorButton size="s" color="secondary" icon="rotate-left" @click="notification.action.run()">{{
+                notification.action.label
+            }}</AppColorButton>
+        </template>
+    </AppToast>
 </template>

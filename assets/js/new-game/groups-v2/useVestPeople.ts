@@ -98,6 +98,9 @@ export interface VestPeople {
     skillOf(group: SessionGroup, person: Person): SkillLevel;
 }
 
+/** What is typed begins the name, or one of its words. */
+const begins = (name: string, typed: string) => name.startsWith(typed) || name.split(' ').some((word) => word.startsWith(typed));
+
 export function useVestPeople({ form, store, vests, modes = [], storage = localStorage }: VestPeopleOptions): VestPeople {
     const respect = ref(storage.getItem(RESPECT_KEY) !== '0');
     watch(respect, (value) => storage.setItem(RESPECT_KEY, value ? '1' : '0'));
@@ -373,7 +376,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             const player = form.players[vest]!;
             const typedKey = player.personId === undefined ? nameKey(player.name) : '';
             if (!typedKey) continue;
-            const fits = keys.value.filter(({ key }) => key.startsWith(typedKey) || key.split(' ').some((word) => word.startsWith(typedKey)));
+            const fits = keys.value.filter(({ key }) => begins(key, typedKey));
             if (!fits.length) continue;
             result[vest] = fits
                 .map(({ person }) => person)
@@ -421,7 +424,8 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             const vests = team.people.flatMap((id) => onVests.value.get(id) ?? []).filter((vest) => form.players[vest]!.team === was.color);
             if (!vests.length) continue;
             const named = form.teams.value.find((item) => item.key === was.color)?.name === was.name;
-            if (was.color !== team.color) for (const vest of vests) form.setTeam(vest, team.color);
+            // Who took the colour from their person still has it from them
+            if (was.color !== team.color) for (const vest of vests) form.setTeam(vest, team.color, form.players[vest]!.personTeam);
             if (!named) continue;
             if (was.color !== team.color) form.resetTeamName(was.color);
             form.setTeamName(team.color, team.name);
@@ -470,10 +474,19 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             } else if (person) {
                 if (person.played > 0) result[vest] = known(person);
             } else {
-                const alike = group.persons.find((item) => !onVests.value.has(item.id) && similarNames(player.name, item.displayName));
+                // A new name that begins exactly one person's, or is one letter from one: a quiet sign in the row.
+                const free = keys.value.filter(({ person }) => !onVests.value.has(person.id));
+                const begun = free.filter((item) => begins(item.key, key));
+                const alike =
+                    begun.length === 1
+                        ? begun[0]!.person
+                        : begun.length === 0
+                          ? free.find(({ person }) => similarNames(player.name, person.displayName))?.person
+                          : undefined;
                 if (alike) {
                     result[vest] = {
                         text: langText('sessionGroups.vests.similar', { name: alike.displayName }),
+                        sign: langText('sessionGroups.vests.sign', { name: alike.displayName }),
                         action: { label: langText('sessionGroups.vests.useSimilar', { name: alike.displayName }), run: () => pick(vest, alike.id) },
                     };
                 }
@@ -523,7 +536,11 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     });
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 
+    /** Prepared games put on the vests so far. */
+    let loads = 0;
+
     function loadGame(group: SessionGroup, game: GameToLoad): void {
+        loads++;
         const before = form.activeVests.value.map((vest) => form.players[vest]!.personId);
         // The form becomes this group's game: nobody of another group stays.
         for (const vest of [...form.activeVests.value]) form.clearPlayer(vest);
@@ -586,16 +603,21 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         const vest = onVests.value.get(from);
         if (vest === undefined) return () => {};
         const before = { ...form.players[vest]! };
+        // Taken back only into the game it was taken from: not into a cleared form or another loaded game
+        const replaced = () => `${form.cleared.value}/${loads}`;
+        const then = replaced();
         if (onVests.value.has(to.id)) {
             form.clearPlayer(vest);
             announce(langText('sessionGroups.vests.taken', { name: before.name, vest: String(vest) }));
             return () => {
-                if (!isActive(form.players[vest]!)) form.restorePlayer(vest, before);
+                if (replaced() === then && !isActive(form.players[vest]!)) form.restorePlayer(vest, before);
             };
         }
         form.setPerson(vest, { id: to.id, name: to.displayName, code: to.code ?? '' });
         return () => {
-            if (form.players[vest]!.personId === to.id) form.setPerson(vest, { id: from, name: before.name, code: before.code });
+            if (replaced() === then && form.players[vest]!.personId === to.id) {
+                form.setPerson(vest, { id: from, name: before.name, code: before.code });
+            }
         };
     }
 

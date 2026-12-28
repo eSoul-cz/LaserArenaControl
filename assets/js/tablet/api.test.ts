@@ -30,7 +30,7 @@ class Lac {
     teams = [this.newTeam(11, 'Draci', [1, 2, 3], null), this.newTeam(12, 'Sokoli', [4], null)];
     private next = 20;
 
-    private newTeam(id: number, name: string, people: number[], continues: number | null) {
+    newTeam(id: number, name: string, people: number[], continues: number | null) {
         return { id, name, color: 0, people, paused: false, retired: false, continues, games: 1, sort: continues ?? id };
     }
 
@@ -152,5 +152,21 @@ describe('a tablet’s quick changes, each asked before the one before it was an
         await expect(api.updatePerson(4, 2, { teamId: 12 }, { teamId: 11 }, shown)).rejects.toThrow(HttpError);
         await expect(api.divide(4, { who: 'all', size: 2, fill: false, create: true, fair: false }, teamsWas, shown)).rejects.toThrow(HttpError);
         expect(teamOf(lac, 2)).toBeNull();
+    });
+
+    it('does not take over as its own what the operator changed and its write’s answer brought', async () => {
+        const { lac, api } = await tablet();
+        lac.teams.push(lac.newTeam(13, 'Rysi', [], null));
+        const shown = (await api.get(4)).revision;
+        // The operator renames a team the tablet does not touch and adds somebody to the one it drags a person to
+        lac.teams.find((team) => team.id === 13)!.name = 'Operátor';
+        lac.persons.push({ ...lac.persons[3]!, id: 5, displayName: 'P5' });
+        lac.teams.find((team) => team.id === 12)!.people.push(5);
+        lac.revision++;
+        await api.updatePerson(4, 1, { teamId: 12 }, { teamId: 11 }, shown);
+
+        await expect(api.removeTeam(4, 13, { name: 'Rysi', people: [] }, shown)).rejects.toThrow(HttpError);
+        await expect(api.removeTeam(4, 12, { name: 'Sokoli', people: [4] }, shown)).rejects.toThrow(HttpError);
+        expect(lac.teams.filter((team) => !team.retired).map((team) => team.name)).toContain('Operátor');
     });
 });

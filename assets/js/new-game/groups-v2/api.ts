@@ -1,5 +1,5 @@
 /** LAC's `/groups` endpoints (routes/sessionGroups.php). Every write of one group answers with the whole group. */
-import type { PlayerRecord, QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
+import type { HidingStatus, PlayerRecord, QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
 import { HttpError, request, type RequestOptions } from '@/utils/http';
 
 export type Send = <T>(url: string, options?: RequestOptions) => Promise<T>;
@@ -127,7 +127,12 @@ export class GroupsApi {
 
     /** The game on a console of the system, as a group can be made from it, and the group that has it. */
     running(system: number) {
-        return this.send<{ code: string | null; group: number | null }>(`/groups/running?system=${system}`);
+        return this.send<{ code: string | null; group: number | null; names: string[] }>(`/groups/running?system=${system}`);
+    }
+
+    /** The groups that hide their results, and whether a game of theirs is on a console. */
+    hidden() {
+        return this.send<{ groups: { id: number; name: string; playing: boolean }[] }>('/groups/hidden');
     }
 
     create(data: NewGroup) {
@@ -138,18 +143,24 @@ export class GroupsApi {
         return this.patch(`/groups/${id}`, { name });
     }
 
+    /** The gate's own switch to hide results, which announcing a group's ranking leaves as it is. */
+    gateHiding() {
+        return this.send<HidingStatus>('/api/results-hiding');
+    }
+
     /** "Skrýt výsledky této skupiny". */
     hideResults(id: number, resultsHidden: boolean) {
         return this.patch(`/groups/${id}`, { resultsHidden });
     }
 
-    /** "Vyhlásit výsledky": the ranking on the gate, and the group's results hidden no more. */
+    /** "Vyhlásit pořadí skupiny": the ranking on the gate, and the group's results hidden no more. */
     announce(id: number) {
         return this.post(`/groups/${id}/announce`);
     }
 
-    archive(id: number) {
-        return this.post(`/groups/${id}/archive`);
+    /** `keepalive`: sent while the page is being left. */
+    archive(id: number, keepalive?: boolean) {
+        return this.send<SessionGroup>(`/groups/${id}/archive`, { method: 'POST', body: {}, keepalive });
     }
 
     restore(id: number) {

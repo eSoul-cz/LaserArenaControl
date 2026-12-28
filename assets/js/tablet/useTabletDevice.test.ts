@@ -112,7 +112,8 @@ describe('what the tablet sends and takes', () => {
         const api = new TabletApi('token', lost, () => Promise.reject(failure));
 
         await expect(api.queue(4, { origin: 'teams', solo: false, sides: [] })).rejects.toMatchObject({
-            title: 'Obsluha to mezitím změnila, platí její verze.',
+            title: expect.stringMatching(/\S/),
+            body: { values: { reason: 'operator' } },
         });
         expect(lost).not.toHaveBeenCalled();
 

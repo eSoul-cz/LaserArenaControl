@@ -37,7 +37,8 @@ final readonly class GroupAnnouncement
             return null;
         }
         /** @var array{group:int,time:int}|null $shown */
-        $shown = Info::get(self::KEY, useCache: false);
+        // Without a write of the cache: it would bring back an announcement deleted meanwhile
+        $shown = Info::fresh(self::KEY);
 
         return $shown;
     }

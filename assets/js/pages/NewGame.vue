@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useBusy, type BusyKind } from '@/composables/useBusy';
+import { useBusy } from '@/composables/useBusy';
 import { useConsoleControl } from '@/composables/useConsoleControl';
 import { useNotifications } from '@/composables/useNotifications';
 import { langText } from '@/copy';
@@ -264,7 +264,13 @@ const vestStatus = useVestStatus(() => props.vests);
 /** Session groups take the drawer "Skupiny" over; their code comes only where they are on. */
 const sessions =
     props.sessionGroups && props.groups
-        ? useSessionGroups({ form, eventsUrl: shell.eventsUrl, vests: () => vestStatus.vests.value, modes: () => props.modes })
+        ? useSessionGroups({
+              form,
+              eventsUrl: shell.eventsUrl,
+              vests: () => vestStatus.vests.value,
+              modes: () => props.modes,
+              archived: () => void groups.refresh(),
+          })
         : null;
 const SessionGroups = defineAsyncComponent(() => import('@/new-game/groups-v2/SessionGroups.vue'));
 function showGroup(id: number): void {
@@ -283,6 +289,12 @@ const search = usePlayerSearch();
 function pickPlayer(vest: number, record: PlayerRecord): void {
     form.pickPlayer(vest, record);
     sessions?.people.commit(vest);
+}
+/** A name a group cannot take is shown in its row: the drawer closes over it. */
+async function showName(vest: number): Promise<void> {
+    drawer.value = null;
+    await nextTick();
+    document.querySelector<HTMLInputElement>(`input[aria-label="${langText('game.row.name', { vest: String(vest) })}"]`)?.focus();
 }
 function searchFor(vest: number): void {
     search.start(vest, form.players[vest]?.name ?? '');
@@ -353,17 +365,28 @@ useKeyboard({
 });
 
 const busy = useBusy();
-function busyState(kind: BusyKind) {
-    if (busy.state[kind]) return 'loading';
-    const success = busy.state.marks[kind];
+function markState(success: boolean | null) {
     if (success === null) return 'idle';
     return success ? 'success' : 'error';
+}
+/**
+ * With session groups the overlay covers the page only while the work runs: its mark in the middle would cover the
+ * drawers' tabs and swallow the next click. The mark stands in the corner then, which lets clicks through.
+ */
+function overlayState() {
+    if (busy.state.full) return 'loading';
+    return sessions ? 'idle' : markState(busy.state.marks.full);
+}
+function cornerState() {
+    if (busy.state.small) return 'loading';
+    if (sessions && busy.state.full) return 'idle';
+    return markState((sessions ? busy.state.marks.full : null) ?? busy.state.marks.small);
 }
 </script>
 
 <template>
     <Head :title="langText('setup.title')" />
-    <StaffLayout :idle-covered="idleCovered">
+    <StaffLayout :idle-covered="idleCovered" :toasts-aside="sessions !== null">
         <h1 class="visually-hidden">{{ langText('setup.title') }}</h1>
         <AppPackNotice v-if="packs?.notice.value" :items="packs.notice.value.items" :overview-url="packsUrl" @dismiss="packs.dismiss()" />
         <NewGameBoard
@@ -392,9 +415,11 @@ function busyState(kind: BusyKind) {
             @stop-gates="board.stopGates"
             :hiding="hiding.status.value"
             :hiding-busy="hiding.busy.value"
+            :hidden-groups="sessions?.hidden.groups.value"
             @hide-results="hiding.hide"
             @show-results="hiding.show"
             @announce-results="hiding.announce"
+            @show-group-results="sessions?.hidden.show($event)"
             @overview="overview = true"
             @search="searchFor"
             @query="search.suggest"
@@ -466,11 +491,13 @@ function busyState(kind: BusyKind) {
                     :system="props.system"
                     :store="sessions.store"
                     :people="sessions.people"
+                    :archiving="sessions.archiving"
                     :form="form"
                     :teams="props.teams"
                     :vests="vestStatus.vests.value"
                     @changed="groups.refresh()"
                     @close="drawer = null"
+                    @long-name="showName"
                 />
                 <AppGroups
                     v-else
@@ -520,7 +547,7 @@ function busyState(kind: BusyKind) {
             @retry="download('retry')"
             @cancel="download('cancel')"
         />
-        <AppBusy :state="busyState('full')" />
-        <AppBusy :state="busyState('small')" variant="corner" />
+        <AppBusy :state="overlayState()" />
+        <AppBusy :state="cornerState()" variant="corner" />
     </StaffLayout>
 </template>

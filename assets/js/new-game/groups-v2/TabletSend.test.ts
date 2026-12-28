@@ -37,6 +37,9 @@ describe('"Na tablet" in a group’s header', () => {
         await press('Poslat na tablet Herna');
         await expect.poll(() => server.tablets[0]!.groupId).toBe(4);
 
+        // With one tablet there is one button: taking back, named short
+        expect(button('Na tablet')).toBeUndefined();
+        expect(button('Vzít zpět z: Herna')!.textContent!.trim()).toBe('Vzít zpět');
         await press('Vzít zpět z: Herna');
         await expect.poll(() => server.tablets[0]!.groupId).toBeNull();
         app.unmount();

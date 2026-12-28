@@ -150,6 +150,7 @@ const editing = shallowRef<number | null>(null);
 const edited = computed(() => (editing.value === null ? null : (persons.value.get(editing.value) ?? null)));
 /** A merge asks nothing: the line above takes the last one back. */
 const merge = (person: number, into: number) => void props.people.merge(props.group.id, person, into);
+const distinct = (person: number, from: number) => write((api) => api.distinct(props.group.id, person, from));
 const merged = computed(() => props.people.merged(props.group.id));
 function mergeInto(into: number) {
     const person = editing.value!;
@@ -189,7 +190,7 @@ const rowHandlers = (person: Person) => ({
     stars: (stars: number | null) => patch(person.id, { stars: storedStars(stars, props.maxSkill) }),
     pause: () => patch(person.id, { paused: !person.paused }),
     merge: (into: number) => merge(person.id, into),
-    distinct: (from: number) => write((api) => api.distinct(props.group.id, person.id, from)),
+    distinct: (from: number) => distinct(person.id, from),
 });
 
 defineExpose({ focus: () => mainLine.value?.focus() });
@@ -211,10 +212,19 @@ defineExpose({ focus: () => mainLine.value?.focus() });
             :vests="vests"
             :max-skill="maxSkill"
             @add="(draft) => add(draft, mainLine)"
-            @lines="addLines"
+            @lines="(names, team) => addLines(names, team)"
             @query="suggest"
         />
-        <SameNameLine :adding="adder" :persons="group.persons" :at="null" :open="adding" @answered="mainLine?.focus()" />
+        <SameNameLine
+            :adding="adder"
+            :persons="group.persons"
+            :at="null"
+            :open="adding"
+            merging
+            @merge="merge"
+            @distinct="distinct"
+            @answered="mainLine?.focus()"
+        />
         <DividePanel v-if="group.persons.length > 1" :group="group" :store="store" />
 
         <ul class="app-group-people__teams">
@@ -256,7 +266,7 @@ defineExpose({ focus: () => mainLine.value?.focus() });
                         :vests="vests"
                         :max-skill="maxSkill"
                         @add="(draft) => add({ ...draft, team: keyOf(team) }, lines.get(keyOf(team)) ?? null, keyOf(team))"
-                        @lines="(names) => addLines(names, keyOf(team))"
+                        @lines="(names) => addLines(names, keyOf(team), keyOf(team))"
                         @query="suggest"
                     />
                     <SameNameLine
@@ -265,6 +275,9 @@ defineExpose({ focus: () => mainLine.value?.focus() });
                         :persons="group.persons"
                         :at="keyOf(team)"
                         :open="adding"
+                        merging
+                        @merge="merge"
+                        @distinct="distinct"
                         @answered="lines.get(keyOf(team))?.focus()"
                     />
                 </template>

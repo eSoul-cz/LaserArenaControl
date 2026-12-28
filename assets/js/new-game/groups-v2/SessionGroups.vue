@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { AppGroupIndex, nameKey, type SessionGroup, type TeamDef, type Vest } from '@/design-system';
+import { useNotifications } from '@/composables/useNotifications';
+import { langText } from '@/copy';
+import { AppGroupIndex, NAME_MAX, nameKey, type SessionGroup, type TeamDef, type Vest } from '@/design-system';
 import { isActive } from '@/game-form/players';
 import type { GameForm } from '@/game-form/useGameForm';
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import type { NewGroup } from './api';
 import GroupView from './GroupView.vue';
+import type { Archiving } from './useArchiving';
 import { useGroupIndex } from './useGroupIndex';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
@@ -16,6 +19,7 @@ const props = defineProps<{
     system: number;
     store: GroupStore;
     people: VestPeople;
+    archiving: Archiving;
     form: GameForm;
     teams: TeamDef[];
     vests: readonly Pick<Vest, 'num'>[];
@@ -26,20 +30,23 @@ const emit = defineEmits<{
     /** A group was made, renamed or archived: the group select lists them. */
     changed: [];
     close: [];
+    /** The vest whose name is too long to be a person of a group. */
+    longName: [vest: number];
 }>();
 
 const index = useGroupIndex(props.store);
 const vestNumbers = computed(() => props.vests.map((vest) => vest.num));
 const name = shallowRef('');
 const group = computed(() => (shown.value === null ? undefined : props.store.get(shown.value)));
-/** The code of the game on the console, when one is loaded or running and no group has it. */
-const running = shallowRef<string | null>(null);
+/** The game on the console that is loaded or running and no group has: its code and the names in it. */
+const running = shallowRef<{ code: string; names: string[] } | null>(null);
+const named = () => props.form.activeVests.value;
 
 /** A game of a group already is nothing to make one from. */
 async function readRunning() {
     try {
-        const current = await props.store.api.running(props.system);
-        running.value = current.group === null ? current.code : null;
+        const { code, group, names } = await props.store.api.running(props.system);
+        running.value = group === null && code !== null ? { code, names } : null;
     } catch (error) {
         console.warn('The game on the console cannot be read', error);
     }
@@ -47,6 +54,17 @@ async function readRunning() {
 // A game loaded or started while the list is on screen.
 props.store.onChange(() => {
     if (props.open && shown.value === null) void readRunning();
+});
+
+/**
+ * The form holds that game, and not the next one typed ahead: at least half of its names play there. Both buttons then
+ * mean the same, and the form's own would make a group without the game.
+ */
+const formIsRunning = computed(() => {
+    if (!running.value) return false;
+    const playing = new Set(running.value.names.map(nameKey));
+    const rows = named();
+    return rows.length > 0 && rows.filter((vest) => playing.has(nameKey(props.form.players[vest]!.name))).length * 2 >= rows.length;
 });
 
 watch(
@@ -82,10 +100,8 @@ async function create(data: NewGroup): Promise<SessionGroup | undefined> {
     return made;
 }
 
-const named = () => props.form.activeVests.value;
-
-async function createFromForm(typed: string) {
-    const rows = named().map((vest) => {
+const formRows = () =>
+    named().map((vest) => {
         const player = props.form.players[vest]!;
         return {
             vest,
@@ -95,23 +111,69 @@ async function createFromForm(typed: string) {
             ...(props.form.showTeams.value && player.team !== null && { color: player.team }),
         };
     });
-    const made = await create({ ...(typed && { name: typed }), fromPlayers: rows });
-    if (!made) return;
-    // The game in the form is this group's: its rows are its people.
+
+/** LAC refuses the whole group for one name past the limit: its row is shown instead. */
+function tooLong(rows: ReturnType<typeof formRows>): boolean {
+    const row = rows.find((item) => !item.code && item.name.trim().length > NAME_MAX);
+    if (!row) return false;
+    useNotifications().notify({
+        type: 'danger',
+        content: langText('sessionGroups.vests.tooLong', {
+            vest: String(row.vest),
+            count: String(row.name.trim().length),
+            max: String(NAME_MAX),
+        }),
+    });
+    emit('longName', row.vest);
+    return true;
+}
+
+/**
+ * The game in the form is this group's: its rows are its people.
+ *
+ * @returns The rows nobody of the group was found for. `used` are those given to a row already.
+ */
+function link(made: SessionGroup, rows: ReturnType<typeof formRows>, used = new Set<number>()) {
     props.form.groupCreated(made.id, made.name);
-    const used = new Set<number>();
-    for (const row of rows) {
+    return rows.filter((row) => {
         const player = props.form.players[row.vest]!;
-        if (!isActive(player) || player.name !== row.name) continue;
+        if (!isActive(player) || player.name !== row.name) return false;
         const person = made.persons.find((item) => !used.has(item.id) && nameKey(item.name) === nameKey(row.name));
-        if (!person) continue;
+        if (!person) return true;
         used.add(person.id);
         props.form.setPerson(row.vest, { id: person.id, name: person.displayName, code: person.code ?? player.code });
-    }
+        return false;
+    });
+}
+
+async function createFromForm(typed: string) {
+    // The game may have been loaded or started since the list was shown.
+    await readRunning();
+    if (formIsRunning.value) return createFromRunning(typed);
+    const rows = formRows();
+    if (tooLong(rows)) return;
+    const made = await create({ ...(typed && { name: typed }), fromPlayers: rows });
+    if (made) link(made, rows);
 }
 
 async function createFromRunning(typed: string) {
-    if (running.value !== null) await create({ ...(typed && { name: typed }), fromGame: running.value });
+    if (running.value === null) return;
+    const rows = formIsRunning.value && typeof props.form.group.value !== 'number' ? formRows() : null;
+    if (rows && tooLong(rows)) return;
+    const made = await create({ ...(typed && { name: typed }), fromGame: running.value.code });
+    if (!made || !rows) return;
+    // Who stands in the form and does not play the game is the group's too
+    const used = new Set<number>();
+    const rest = link(made, rows, used);
+    if (!rest.length) return;
+    const added = await props.store.write(made.id, (api) =>
+        api.addPeople(
+            made.id,
+            rest.map(({ name, code }) => ({ name, ...(code && { code }) })),
+            'new',
+        ),
+    );
+    if (added) link(added, rest, used);
 }
 
 async function restore(id: number) {
@@ -131,7 +193,7 @@ async function restore(id: number) {
             :more="index.more.value"
             :archived="index.archived.value"
             :more-archived="index.moreArchived.value"
-            :from-form="named().length > 0 && typeof form.group.value !== 'number'"
+            :from-form="named().length > 0 && typeof form.group.value !== 'number' && !formIsRunning"
             :from-running="running !== null"
             @create="(typed) => create({ name: typed })"
             @create-from-form="createFromForm"
@@ -146,6 +208,7 @@ async function restore(id: number) {
             :group="group"
             :store="store"
             :people="people"
+            :archiving="archiving"
             :teams="teams"
             :vests="vestNumbers"
             :max-skill="form.maxSkill.value"

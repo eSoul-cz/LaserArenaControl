@@ -86,6 +86,7 @@ const drawer = shallowRef<DrawerId | null>(props.open === undefined ? null : 'gr
                     :system="1"
                     :store="sessions.store"
                     :people="sessions.people"
+                    :archiving="sessions.archiving"
                     :form="form"
                     :teams="teams"
                     :vests="vests"

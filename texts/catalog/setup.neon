@@ -22,7 +22,12 @@ setup:
 	pack:
 		charged: 'Nabitá'
 		overview: 'Stav všech vest'
+	name:
+		limit: 'Nejvýš %{max} znaků'
+		tooLong: 'Jméno má %{count} znaků, nejvýš %{max}. Zkraťte ho.'
 	hiding:
+		groupTitle: 'Výsledky skupiny %{group} jsou skryté'
+		showGroup: 'Zobrazit výsledky skupiny %{group}'
 		button: 'Skrýt výsledky'
 		dialogTitle: 'Skrýt výsledky na tabuli'
 		open: 'Dokud to nevypnu'

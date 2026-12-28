@@ -583,23 +583,49 @@ final readonly class GroupDetails
      * The playing game of the system, else the loaded one, and the group that has it already. The new game page names
      * the system by its number, the states of the consoles are kept by its type.
      *
-     * @return array{code:string|null,group:int|null}
+     * @return array{code:string|null,group:int|null,names:list<string>} With the names of its players, by which the page
+     *     tells whether its form is that game
      */
     public function runningOn(string $system): array {
         if (ctype_digit($system)) {
             try {
                 $system = System::get((int) $system)->type->value;
             } catch (ModelNotFoundException) {
-                return ['code' => null, 'group' => null];
+                return ['code' => null, 'group' => null, 'names' => []];
             }
         }
         foreach ($this->currentGames() as $current) {
             if ($current['game']->system === $system) {
-                return ['code' => $current['game']->code, 'group' => $current['group']];
+                return ['code' => $current['game']->code, 'group' => $current['group'], 'names' => array_column($current['game']->players, 'name')];
             }
         }
 
-        return ['code' => null, 'group' => null];
+        return ['code' => null, 'group' => null, 'names' => []];
+    }
+
+    /**
+     * The groups whose results the gate hides (G-37), for the strip of the new game page.
+     *
+     * @return array{groups:list<array{id:int,name:string,playing:bool}>} `playing`: a game of it, or with one of its
+     *     people, is loaded or running
+     */
+    public function hidden(): array {
+        $hidden = $this->repository->hiddenGroups();
+        if ($hidden === []) {
+            return ['groups' => []];
+        }
+        $members = [];
+        foreach ($this->repository->members(array_keys($hidden)) as $member) {
+            $members[$member->groupId][] = $member->id;
+        }
+        $current = $this->currentGames();
+
+        $groups = [];
+        foreach ($hidden as $id => $name) {
+            $groups[] = ['id' => $id, 'name' => $name, 'playing' => $this->ofGroup($current, $id, $members[$id] ?? [], []) !== []];
+        }
+
+        return ['groups' => $groups];
     }
 
     /**

@@ -13,6 +13,14 @@ msgstr[1] "Знайдено %{count} гравців"
 msgstr[2] "Знайдено %{count} гравців"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archiving.unpaid"
+msgid "%{count} člověk nezaplatil"
+msgid_plural "%{count} lidí nezaplatilo"
+msgstr[0] "%{count} людина не заплатила"
+msgstr[1] "%{count} людини не заплатили"
+msgstr[2] "%{count} людей не заплатили"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.games"
 msgid "%{count} hra"
 msgid_plural "%{count} her"
@@ -1127,6 +1135,11 @@ msgid "Tým (nepovinné)"
 msgstr "Команда (необов’язково)"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.add.tooLong"
+msgid "Jména delší než %{max} znaků se nepřidala. Zkraťte je:"
+msgstr "Імена, довші за %{max} символів, не додано. Скоротіть їх:"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.add.vest"
 msgid "Vesta"
 msgstr "Жилет"
@@ -1140,6 +1153,16 @@ msgstr "В архів"
 msgctxt "sessionGroups.archived"
 msgid "v archivu"
 msgstr "в архіві"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archiving.title"
+msgid "Skupina %{name} jde do archivu"
+msgstr "Група %{name} переходить в архів"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.archiving.undo"
+msgid "Zpět"
+msgstr "Скасувати"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.ask.colour.text"
@@ -2083,8 +2106,13 @@ msgstr "Увесь рейтинг (%{count})"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rank.announce"
-msgid "Vyhlásit výsledky"
-msgstr "Оголосити результати"
+msgid "Vyhlásit pořadí skupiny"
+msgstr "Оголосити рейтинг групи"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceGate"
+msgid "Tabule ukáže jen pořadí skupiny. Skrývání výsledků na tabuli zůstane zapnuté."
+msgstr "Табло покаже лише рейтинг групи. Приховування результатів на табло залишиться увімкненим."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rank.announceHidden"
@@ -2352,6 +2380,11 @@ msgid "Vzít zpět z: %{name}"
 msgstr "Забрати з: %{name}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.takeBackShort"
+msgid "Vzít zpět"
+msgstr "Забрати"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.team.add"
 msgid "Přidat hráče"
 msgstr "Додати гравця"
@@ -2497,6 +2530,11 @@ msgid "Vesty nestačí, bez vesty zůstalo: %{count}"
 msgstr "Жилетів замало; без жилета: %{count}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.sign"
+msgid "%{name}?"
+msgstr "%{name}?"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.similar"
 msgid "Podobné jméno: %{name}"
 msgstr "Схоже ім'я: %{name}"
@@ -2510,6 +2548,11 @@ msgstr "%{name}: знято з жилета %{vest}"
 msgctxt "sessionGroups.vests.team"
 msgid "%{team}: na vestách %{vests}"
 msgstr "%{team}: на жилетах %{vests}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.tooLong"
+msgid "Vesta %{vest}: jméno má %{count} znaků, nejvíc %{max}. Zkraťte ho."
+msgstr "Жилет %{vest}: ім’я має %{count} символів, щонайбільше %{max}. Скоротіть його."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.twice"
@@ -2627,6 +2670,11 @@ msgid "Počet her"
 msgstr "Кількість ігор"
 
 #: texts/catalog/setup.neon
+msgctxt "setup.hiding.groupTitle"
+msgid "Výsledky skupiny %{group} jsou skryté"
+msgstr "Результати групи %{group} приховані"
+
+#: texts/catalog/setup.neon
 msgctxt "setup.hiding.lastGame"
 msgid "Pro naposledy nahranou hru, do nahrání další. Nejdéle do %{time}."
 msgstr "Для останньої завантаженої гри, доки не завантажиться наступна. Найдовше до %{time}."
@@ -2675,6 +2723,11 @@ msgstr "Поки не вимкну"
 msgctxt "setup.hiding.show"
 msgid "Zobrazit"
 msgstr "Показати"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.hiding.showGroup"
+msgid "Zobrazit výsledky skupiny %{group}"
+msgstr "Показати результати групи %{group}"
 
 #: texts/catalog/setup.neon
 msgctxt "setup.hiding.shown"
@@ -2760,6 +2813,16 @@ msgstr "Огляд музичних режимів"
 msgctxt "setup.music.playlists"
 msgid "Playlisty"
 msgstr "Плейлисти"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.name.limit"
+msgid "Nejvýš %{max} znaků"
+msgstr "Не більше %{max} символів"
+
+#: texts/catalog/setup.neon
+msgctxt "setup.name.tooLong"
+msgid "Jméno má %{count} znaků, nejvýš %{max}. Zkraťte ho."
+msgstr "В імені %{count} символів, не більше %{max}. Скоротіть його."
 
 #: texts/catalog/setup.neon
 msgctxt "setup.pack.charged"

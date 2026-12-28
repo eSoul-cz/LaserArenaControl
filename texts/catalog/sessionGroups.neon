@@ -32,6 +32,14 @@ sessionGroups:
 		team: 'Tým (nepovinné)'
 		vest: 'Vesta'
 		submit: 'Přidat'
+		tooLong: 'Jména delší než %{max} znaků se nepřidala. Zkraťte je:'
+	archiving:
+		title: 'Skupina %{name} jde do archivu'
+		unpaid:
+			one: '%{count} člověk nezaplatil'
+			few: '%{count} lidé nezaplatili'
+			plural: '%{count} lidí nezaplatilo'
+		undo: 'Zpět'
 	team:
 		none: 'Bez týmu'
 		new: 'Nový tým'
@@ -59,10 +67,11 @@ sessionGroups:
 		weaker: 'slabší'
 	rank:
 		title: 'Pořadí'
-		announce: 'Vyhlásit výsledky'
+		announce: 'Vyhlásit pořadí skupiny'
 		announceOnGate: 'Vyhlásit na tabuli'
 		announceHidden: 'Vyhlášením se výsledky této skupiny přestanou skrývat.'
 		announceShown: 'Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně.'
+		announceGate: 'Tabule ukáže jen pořadí skupiny. Skrývání výsledků na tabuli zůstane zapnuté.'
 		announced: 'Výsledky jsou na tabuli.'
 		print: 'List k tisku'
 		hide: 'Skrýt výsledky této skupiny'
@@ -183,6 +192,8 @@ sessionGroups:
 		empty: 'Všichni jsou na vestách, nebo mají pauzu.'
 		respect: 'Respektovat preferenci vesty'
 	vests:
+		tooLong: 'Vesta %{vest}: jméno má %{count} znaků, nejvíc %{max}. Zkraťte ho.'
+		sign: '%{name}?'
 		put: '%{name}: vesta %{vest}'
 		replaced: 'Na vestě %{vest} je teď %{name} místo: %{before}'
 		taken: '%{name}: sundáno z vesty %{vest}'
@@ -310,6 +321,7 @@ sessionGroups:
 	tablet:
 		send: 'Na tablet'
 		takeBack: 'Vzít zpět z: %{name}'
+		takeBackShort: 'Vzít zpět'
 		here: 'ukazuje tuto skupinu'
 		other: 'ukazuje skupinu %{name}'
 		public: 'ukazuje veřejnou stránku'

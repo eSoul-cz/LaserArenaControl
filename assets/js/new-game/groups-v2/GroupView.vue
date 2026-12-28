@@ -8,6 +8,7 @@ import PayPart from './PayPart.vue';
 import PeoplePart from './PeoplePart.vue';
 import PhoneCode from './PhoneCode.vue';
 import TabletSend from './TabletSend.vue';
+import type { Archiving } from './useArchiving';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
 
@@ -16,6 +17,7 @@ const props = defineProps<{
     group: SessionGroup;
     store: GroupStore;
     people: VestPeople;
+    archiving: Archiving;
     teams: TeamDef[];
     /** The vest numbers of the system. */
     vests: readonly number[];
@@ -59,8 +61,13 @@ async function endRename(save: boolean, refocus = false) {
     }
 }
 
+/** In the archive, or on the way there while it can still be taken back. */
+const archived = computed(() => props.group.state === 'archived' || props.archiving.pending(props.group.id));
+
 async function archive() {
     const { id, state } = props.group;
+    if (props.archiving.undo(id)) return;
+    if (state === 'active' && unpaid.value) return props.archiving.archive(props.group, unpaid.value);
     await props.store.write(id, (api) => (state === 'active' ? api.archive(id) : api.restore(id)));
     emit('changed');
 }
@@ -71,7 +78,7 @@ const meta = computed(() =>
             count: props.group.persons.length,
         }),
         langTextPlural('sessionGroups.games.one', 'sessionGroups.games.plural', props.group.games, { count: props.group.games }),
-        props.group.state === 'archived' && langText('sessionGroups.archived'),
+        archived.value && langText('sessionGroups.archived'),
     ]
         .filter(Boolean)
         .join(' · '),
@@ -134,10 +141,19 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
             <PhoneCode v-if="group.state === 'active' && group.phone" :group="group" :api="store.api" />
             <TabletSend v-if="group.state === 'active'" :group="group" :store="store" />
             <AppButton variant="ghost" size="s" @click="archive">
-                <i class="fa-solid" :class="group.state === 'active' ? 'fa-box-archive' : 'fa-rotate-left'" aria-hidden="true"></i>
-                {{ group.state === 'active' ? langText('sessionGroups.archive') : langText('sessionGroups.restore') }}
+                <i class="fa-solid" :class="archived ? 'fa-rotate-left' : 'fa-box-archive'" aria-hidden="true"></i>
+                {{ archived ? langText('sessionGroups.restore') : langText('sessionGroups.archive') }}
             </AppButton>
         </header>
+        <!-- The toast with "Zpět" lies under the drawer: the way back is here too. -->
+        <div v-if="archiving.pending(group.id)" class="app-session-group__on-vests" role="status">
+            <span>{{
+                langTextPlural('sessionGroups.archiving.unpaid.one', 'sessionGroups.archiving.unpaid.plural', unpaid, { count: unpaid })
+            }}</span>
+            <AppColorButton size="s" outline icon="rotate-left" @click="archiving.undo(group.id)">{{
+                langText('sessionGroups.archiving.undo')
+            }}</AppColorButton>
+        </div>
         <div v-if="covers && onVests" class="app-session-group__on-vests" role="status">
             <span>{{ langText('sessionGroups.onVests', { count: String(onVests) }) }}</span>
             <AppColorButton size="s" outline icon="circle-chevron-up" @click="emit('showVests')">{{

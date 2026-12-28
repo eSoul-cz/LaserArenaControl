@@ -94,6 +94,18 @@ async function closeColours() {
 
 const focusAdd = () => root.value?.querySelector<HTMLInputElement>('.app-person-add .app-player-name__input')?.focus();
 
+/** A click on the name selects it whole, so that typing replaces it: a second click places the caret. */
+let selected = false;
+function selectName() {
+    input.value?.select();
+    selected = true;
+}
+/** The click that focused the field would put the caret back and undo the selection. */
+function keepSelection(event: MouseEvent) {
+    if (selected) event.preventDefault();
+    selected = false;
+}
+
 defineExpose({
     focusName() {
         root.value?.scrollIntoView({ block: 'nearest' });
@@ -137,6 +149,8 @@ installTooltips();
                 :aria-label="langText('sessionGroups.team.name', { name: team.name })"
                 :value="draft ?? team.name"
                 @input="type"
+                @focus="selectName"
+                @mouseup="keepSelection"
                 @keydown.enter.prevent="onEnter"
                 @keydown.esc="draft !== null && ($event.preventDefault(), (draft = null))"
                 @blur="commit"

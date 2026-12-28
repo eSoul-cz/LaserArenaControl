@@ -34,6 +34,19 @@ const hidden = computed({
 });
 
 const asking = shallowRef(false);
+/** Read with each question: the gate's switch may have been used meanwhile, here or in another window. */
+const gateHides = shallowRef(false);
+async function ask() {
+    gateHides.value = await props.store.api.gateHiding().then(
+        (status) => status.hidden,
+        () => false,
+    );
+    asking.value = true;
+}
+const question = computed(() => {
+    if (gateHides.value) return langText('sessionGroups.rank.announceGate');
+    return props.group.resultsHidden ? langText('sessionGroups.rank.announceHidden') : langText('sessionGroups.rank.announceShown');
+});
 async function announce() {
     asking.value = false;
     const done = await props.store.write(props.group.id, (api) => api.announce(props.group.id));
@@ -47,7 +60,7 @@ const board = useResultBoard();
     <section class="app-group-ranking" :aria-labelledby="`${id}-title`">
         <h3 :id="`${id}-title`">{{ langText('sessionGroups.rank.title') }}</h3>
         <div class="app-group-ranking__actions">
-            <AppColorButton color="warning" icon="bullhorn" :disabled="!ranked.length" @click="asking = true">{{
+            <AppColorButton color="warning" icon="bullhorn" :disabled="!ranked.length" @click="ask">{{
                 langText('sessionGroups.rank.announce')
             }}</AppColorButton>
             <AppColorButton color="info" icon="print" :disabled="!ranked.length" @click="board.print(`/groups/${group.id}/print`)">{{
@@ -157,7 +170,7 @@ const board = useResultBoard();
 
         <Teleport to="body">
             <AppModal :open="asking" :title="langText('sessionGroups.rank.announce')" @update:open="asking = $event">
-                <p>{{ group.resultsHidden ? langText('sessionGroups.rank.announceHidden') : langText('sessionGroups.rank.announceShown') }}</p>
+                <p>{{ question }}</p>
                 <template #footer>
                     <AppColorButton color="secondary" @click="asking = false">{{ langText('sessionGroups.cancel') }}</AppColorButton>
                     <AppColorButton color="warning" icon="bullhorn" @click="announce">{{

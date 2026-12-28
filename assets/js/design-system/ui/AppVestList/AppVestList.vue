@@ -48,6 +48,7 @@ const props = withDefaults(
         keepTyped?: boolean;
         /** The longest name a field takes (see `AppPlayerName`). */
         maxlength?: number;
+        softLimit?: boolean;
         /** With a group chosen: its people offered at each vest's name. */
         people?: Record<number, readonly NameOption[] | undefined>;
     }>(),
@@ -64,6 +65,7 @@ const props = withDefaults(
         notes: undefined,
         keepTyped: false,
         maxlength: undefined,
+        softLimit: false,
         people: undefined,
     },
 );
@@ -221,6 +223,7 @@ function charged(vest: number) {
                     :note="notes?.[vest.num]"
                     :keep-typed="keepTyped"
                     :maxlength="maxlength"
+                    :soft-limit="softLimit"
                     :people="people && (people[vest.num] ?? NOBODY)"
                     :suggestions="suggestions?.vest === vest.num ? suggestions.players : undefined"
                     :name-tabindex="vest.num"

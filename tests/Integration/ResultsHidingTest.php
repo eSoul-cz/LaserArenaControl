@@ -114,7 +114,10 @@ final class ResultsHidingTest extends TestCase
                 self::assertStringContainsString('hidden-' . $style->value, $page->body);
                 $text = implode("\n", PageText::lines($page->document->body));
                 foreach ($secrets as $secret) {
-                    self::assertStringNotContainsString($secret, $page->body, $style->value);
+                    // Three digits alone turn up by chance in the source (asset versions, times)
+                    if ( ! ctype_digit($secret)) {
+                        self::assertStringNotContainsString($secret, $page->body, $style->value);
+                    }
                     self::assertStringNotContainsString($secret, $text, $style->value);
                 }
                 // As a gate opens it: the whole page, with the layout's own variables.

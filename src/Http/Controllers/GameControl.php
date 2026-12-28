@@ -212,9 +212,6 @@ class GameControl extends Controller
         }
         $start = microtime(true);
         $this->metrics->add('control_stop', 1);
-        // Stopping a loaded game that did not start cancels it: its prepared game goes back into the line
-        $systemId = ($system ?? System::getDefault())?->id;
-        $cancels = $systemId !== null && $this->groupLinks->awaitsStart($systemId) && $this->armed($gateway);
         try {
             $response = $gateway->end();
         } catch (ConnectionException $e) {
@@ -224,19 +221,12 @@ class GameControl extends Controller
         if ($response !== 'ok') {
             return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
         }
-        if ($cancels) {
+        // Only now, with the command at the console: nothing of the groups keeps a stop from it
+        $systemId = ($system ?? System::getDefault())?->id;
+        if ($systemId !== null) {
             $this->groupLinks->cancelled($systemId);
         }
         return $this->respond(new SuccessResponse());
-    }
-
-    /** Whether the console has a game loaded and not started; a console that does not say has not */
-    private function armed(ConsoleGateway $gateway): bool {
-        try {
-            return $gateway->status() === 'ARMED';
-        } catch (ConnectionException) {
-            return false;
-        }
     }
 
     public function retryDownload(?System $system = null): ResponseInterface {

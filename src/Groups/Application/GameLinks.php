@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Groups\Application;
 
 use App\Core\Telemetry\Telemetry;
+use App\Exceptions\GameModeNotFoundException;
 use App\Game\Infrastructure\DibiLoadSnapshots;
+use App\GameModels\Factory\GameModeFactory;
 use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
@@ -84,7 +86,7 @@ final readonly class GameLinks
             /** @var array<int,list<int>> $teams */
             $teams = json_decode((string) $load->teams, true, flags: JSON_THROW_ON_ERROR);
 
-            return new LoadLink((int) $load->group_id, $vests, $teams);
+            return new LoadLink((int) $load->group_id, $vests, $teams, $loadId);
         } catch (Throwable $e) {
             $this->failed($e);
             return null;
@@ -139,6 +141,10 @@ final readonly class GameLinks
                     }
                 }
             }
+            // What was paid while the game ran is paid for this result
+            if ($link?->loadId !== null) {
+                $this->repository->paidAs($link->loadId, $game->code, array_values($link->vests));
+            }
             $revisions = [];
             foreach ($groups as $groupId) {
                 $revisions[$groupId] = $this->repository->touch($groupId);
@@ -176,7 +182,8 @@ final readonly class GameLinks
                 }
             }
             $teams = [];
-            $formTeams = is_array($data['team'] ?? null) ? $data['team'] : [];
+            // A solo game has no sides: the form may still name the teams its rows stood in
+            $formTeams = is_array($data['team'] ?? null) && ! self::solo($data) ? $data['team'] : [];
             foreach ($rows as $row) {
                 $teamId = $row['team'] === null ? null : $formTeams[$row['team']]['team'] ?? null;
                 if (is_numeric($teamId) && isset($active[(int) $teamId])) {
@@ -198,8 +205,9 @@ final readonly class GameLinks
     }
 
     /**
-     * The person on each vest: the one the form named, else the group's person of the typed name or account, else a new
-     * one. Two rows of one name are two people.
+     * The person on each vest: the one the form named, else the group's person of the account, else of the typed name (who
+     * has no other account), else a new one. Every account is given out before any name. Two rows of one name are two
+     * people.
      *
      * @param list<FormRow> $rows
      *
@@ -213,23 +221,49 @@ final readonly class GameLinks
                 $vests[$row['vest']] = $row['person'];
             }
         }
+        $rows = array_values(
+            array_filter($rows, static fn (array $row) => ! isset($vests[$row['vest']]) && NameKey::of($row['name']) !== ''),
+        );
+        $members = $this->repository->members([$groupId]);
+        $free = static function (array $row) use (&$vests, $members): array {
+            return array_filter(
+                $members,
+                static fn (MemberRow $member) => ! in_array($member->id, $vests, true)
+                    && ($row['code'] === null || $member->code === null || $member->code === $row['code']),
+            );
+        };
         foreach ($rows as $row) {
-            if (isset($vests[$row['vest']]) || NameKey::of($row['name']) === '') {
+            $member = $row['code'] === null
+                ? null
+                : array_find($free($row), static fn (MemberRow $member) => $member->code === $row['code']);
+            if ($member !== null) {
+                $vests[$row['vest']] = $member->id;
+            }
+        }
+        // The whole name ("Karel 2"), then the name without what tells namesakes apart: the second "Karel" of a form is
+        // the second Karel of the group, not a third one
+        foreach ([static fn (MemberRow $member) => $member->displayName(), static fn (MemberRow $member) => $member->name] as $nameOf) {
+            foreach ($rows as $row) {
+                if (isset($vests[$row['vest']])) {
+                    continue;
+                }
+                $key = NameKey::of($row['name']);
+                $member = array_find($free($row), static fn (MemberRow $member) => NameKey::of($nameOf($member)) === $key);
+                if ($member !== null) {
+                    $vests[$row['vest']] = $member->id;
+                }
+            }
+        }
+        foreach ($rows as $row) {
+            if (isset($vests[$row['vest']])) {
                 continue;
             }
-            $key = NameKey::of($row['name']);
-            $free = array_filter(
-                $this->repository->members([$groupId]),
-                static fn (MemberRow $member) => ! in_array($member->id, $vests, true),
-            );
-            $member = array_find($free, static fn (MemberRow $member) => $row['code'] !== null && $member->code === $row['code'])
-                ?? array_find($free, static fn (MemberRow $member) => NameKey::of($member->displayName()) === $key);
             // An account that somebody in the group has already, on another vest: this is somebody else
             $taken = $row['code'] !== null && array_any(
                 $this->repository->members([$groupId]),
                 static fn (MemberRow $other) => $other->code === $row['code'],
             );
-            $vests[$row['vest']] = $member->id ?? $this->people->add(
+            $vests[$row['vest']] = $this->people->add(
                 $groupId,
                 [
                     [
@@ -247,6 +281,15 @@ final readonly class GameLinks
         }
 
         return $vests;
+    }
+
+    /** @param array<string,mixed> $data The body of the load request */
+    private static function solo(array $data): bool {
+        try {
+            return GameModeFactory::getById((int) ($data['game-mode'] ?? 0))?->isSolo() ?? false;
+        } catch (GameModeNotFoundException) {
+            return false;
+        }
     }
 
     /**

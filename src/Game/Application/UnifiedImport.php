@@ -8,6 +8,7 @@ use App\Competition\Models\Game as TournamentGame;
 use App\Competition\Services\StoredMatchResults;
 use App\Core\Extensions\GameDataExtensionInterface;
 use App\Game\Application\Cutover\CutoverState;
+use App\Game\Application\Edit\HandResults;
 use App\Game\Application\Query\GameIndex;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\StoredGame;
@@ -276,6 +277,7 @@ class UnifiedImport
             $teams[$old] = $team;
         }
 
+        $byHand = HandResults::people($stored);
         foreach ($stored->players() as $old) {
             $player = $game->player($old->vest);
             if ($player === null) {
@@ -302,10 +304,13 @@ class UnifiedImport
             }
             $player->assignId($old->id ?? throw new RuntimeException('The stored player has no id.'));
             $player->rosterMemberId = $old->rosterMemberId;
-            // A result given to another person of a session group carries their name and account, not the file's
-            if ($old->rosterMemberId !== null) {
+            if (isset($byHand[$old->vest])) {
+                // A result given to another person of a session group, or to nobody, keeps what the staff set
                 $player->name = $old->name;
                 $player->userId = $old->userId;
+            } elseif ($old->rosterMemberId !== null) {
+                // The account of a linked player may have come from LaserLiga: the file does not hold it
+                $player->userId ??= $old->userId;
             }
         }
         $this->keepHits($game, $stored);

@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Core\Info;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Game\Application\Query\GameReader;
+use App\Services\LaserLiga\StoredGameSender;
 use App\Services\ResultFileImportStateRepository;
 use App\Services\ResultFileVersionFactory;
 use DateTimeImmutable;
 use Lsr\Core\App;
 use Lsr\Db\DB;
+use Lsr\LgDomain\Game\Player;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Spiral\RoadRunner\Metrics\Metrics;
+use Tests\Support\LigaPayloadWorld;
+use Tests\Support\LigaStub;
 use Tests\Support\SessionGroupApi;
+use Tests\Support\SessionGroupConsole;
 use Tests\Support\SessionGroupsOn;
 use Tests\Support\SessionGroupWorld;
 use Tests\Support\UnifiedGamesSandbox;
@@ -32,6 +39,7 @@ final class SessionGroupGamesTest extends TestCase
     use UnifiedGamesSandbox;
     use SessionGroupsOn;
     use SessionGroupApi;
+    use SessionGroupConsole;
 
     /** Vests 2, 3 and 5 in team 1, vests 4 and 6 in team 2 */
     private const string RESULT = ROOT . 'tests/Golden/games/evo5-0504006-0616_archive-3-team-tma.game';
@@ -164,6 +172,211 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function a_result_given_to_somebody_else_keeps_that_over_a_send_and_another_import(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        $this->load($group, [
+            2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1'],
+            3 => ['name' => 'Terka', 'person' => $people['Terka'], 'team' => '1'],
+            4 => ['name' => 'Šimon', 'person' => $people['Šimon'], 'team' => '2'],
+        ], []);
+        $file = $this->resultFile($group);
+        $this->import($file);
+        $code = $this->ok('GET', '/groups/' . $group)['gamesPlayed'][0]['code'];
+        $path = '/groups/' . $group . '/games/' . $code . '/persons';
+        $this->ok('POST', $path, ['assignments' => [['vest' => 2, 'personId' => $people['Terka']], ['vest' => 3, 'personId' => null]]]);
+        $this->ok('POST', $path, ['assignments' => [['vest' => 2, 'personId' => null]]]);
+
+        // LaserLiga still has the accounts the vests had
+        $stub = LigaStub::start($this->createStub(Metrics::class));
+        try {
+            $stub->users([$code => [2 => LigaPayloadWorld::ligaAccount('1-LIGA2'), 4 => LigaPayloadWorld::ligaAccount('1-LIGA4')]]);
+            self::assertTrue($this->service(StoredGameSender::class)->send([$code]));
+        } finally {
+            $stub->stop();
+        }
+        $sent = $this->players($code);
+        self::assertNull($sent[2]->userId);
+        // A vest nobody touched still gets its account
+        self::assertNotNull($sent[4]->userId);
+        $names = [2 => $sent[2]->name, 3 => $sent[3]->name];
+        // The vest given to Terka carries her name, not the file's
+        self::assertSame('Terka', $names[2]);
+
+        $this->import($file, force: true);
+
+        $again = $this->players($code);
+        self::assertSame(
+            [[2, $names[2], null, null], [3, $names[3], null, null]],
+            array_map(
+                static fn (int $vest) => [$vest, $again[$vest]->name, $again[$vest]->rosterMemberId, $again[$vest]->userId],
+                [2, 3],
+            ),
+        );
+    }
+
+    #[Test]
+    public function a_player_nobody_changed_by_hand_takes_the_name_of_the_file(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1'], 4 => ['name' => 'Terka', 'team' => '2']], []);
+        $file = $this->resultFile($group);
+        $this->import($file);
+        $code = $this->ok('GET', '/groups/' . $group)['gamesPlayed'][0]['code'];
+        $read = $this->players($code)[2]->name;
+        DB::getConnection()->query('UPDATE [game_players] SET [name] = %s WHERE [vest] = 2', 'Stará');
+
+        $this->import($file, force: true);
+
+        self::assertSame($read, $this->players($code)[2]->name);
+    }
+
+    #[Test]
+    public function an_account_wins_over_a_name_and_namesakes_stay_two(): void {
+        $group = $this->ok('POST', '/groups', ['name' => 'Karlové'])['id'];
+        $karel = $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Karel', 'code' => '0-KAREL']]])['persons'][0]['id'];
+
+        $this->load($group, [
+            2 => ['name' => 'Karel', 'team' => '1'],
+            3 => ['name' => 'Karel', 'code' => '0-KAREL', 'team' => '1'],
+        ], []);
+
+        $first = $this->vests($group);
+        self::assertSame($karel, $first[3]);
+        self::assertNotSame($karel, $first[2]);
+
+        // The same form loaded again: the same two people
+        DB::delete('session_loads', ['1 = 1']);
+        $this->load($group, [
+            2 => ['name' => 'Karel', 'team' => '1'],
+            3 => ['name' => 'Karel', 'code' => '0-KAREL', 'team' => '1'],
+        ], []);
+        self::assertEquals($first, $this->vests($group));
+        self::assertCount(2, $this->ok('GET', '/groups/' . $group)['persons']);
+
+        // Another Karel with an account of his own is neither of the two with another one
+        DB::delete('session_loads', ['1 = 1']);
+        $this->load($group, [2 => ['name' => 'Karel', 'code' => '0-OTHER', 'team' => '1']], []);
+        self::assertNotSame($karel, $this->vests($group)[2]);
+    }
+
+    #[Test]
+    public function a_solo_game_fixes_no_team(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $red = $this->ok('GET', '/groups/' . $group)['teams'][0];
+
+        $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1']], [1 => ['name' => 'Red', 'team' => $red['id']]], solo: true);
+
+        $teams = (array) json_decode((string) DB::select('session_loads', '[teams]')->fetchSingle(false), true);
+        self::assertSame([], $teams);
+    }
+
+    #[Test]
+    public function a_running_game_is_paid_once_beside_an_older_debt_and_its_payment_follows_the_result(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $ada = $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Ada']]])['persons'][8]['id'];
+        $old = [];
+        foreach ([3, 2] as $days) {
+            $old[] = SessionGroupWorld::game($group, [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Ada'], 'ids' => [$ada]]], new DateTimeImmutable('-' . $days . ' days'));
+        }
+        $this->load($group, [2 => ['name' => 'Ada', 'person' => $ada, 'team' => '1']], []);
+        $file = $this->resultFile($group);
+        $this->onConsole('started', (string) DB::select('session_loads', '[load_id]')->fetchSingle(false), [1 => [2 => 'Ada']]);
+        $path = '/groups/' . $group . '/payments';
+        $cell = static fn (string $code, bool $paid) => ['cells' => [['personId' => $ada, 'code' => $code, 'paid' => $paid]]];
+        $paid = static fn (array $detail) => array_column($detail['payments'], 'code');
+
+        $this->ok('POST', $path, $cell('evo5-playing', true));
+        $this->ok('POST', $path, $cell('evo5-playing', true));
+        $detail = $this->ok('POST', $path, ['game' => 'evo5-playing']);
+        self::assertSame(['evo5-playing'], $paid($detail));
+        self::assertSame(2, array_column($detail['persons'], 'owed', 'id')[$ada]);
+
+        // A finished game paid and unpaid again leaves the running one paid
+        self::assertSame([$old[0], 'evo5-playing'], $paid($this->ok('POST', $path, $cell($old[0], true))));
+        self::assertSame(['evo5-playing'], $paid($this->ok('POST', $path, $cell($old[0], false))));
+
+        Info::set('evo5-game-started', null);
+        $this->import($file);
+        $played = $this->ok('GET', '/groups/' . $group);
+        self::assertSame(array_values(array_diff(array_column($played['gamesPlayed'], 'code'), $old)), $paid($played));
+        self::assertSame(2, array_column($played['persons'], 'owed', 'id')[$ada]);
+    }
+
+    #[Test]
+    public function a_game_that_runs_no_more_is_not_paid_as_running(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1']], []);
+        $file = $this->resultFile($group);
+        $loadId = (string) DB::select('session_loads', '[load_id]')->fetchSingle(false);
+        $this->import($file);
+        $path = '/groups/' . $group . '/payments';
+
+        // No console has a game: the whole game of a slot is nobody's
+        self::assertSame(422, $this->api('POST', $path, ['game' => 'evo5-loaded'])[0]);
+
+        // The state of the console still shows the game whose result is in
+        $this->onConsole('started', $loadId, [1 => [2 => 'Kuba']]);
+        $state = Info::get('evo5-game-started');
+        $state->start = DB::select('games', '[start]')->orderBy('[id]')->desc()->fetchSingle(false);
+        Info::set('evo5-game-started', $state);
+        self::assertSame(
+            422,
+            $this->api('POST', $path, ['cells' => [['personId' => $people['Kuba'], 'code' => 'evo5-playing', 'paid' => true]]])[0],
+        );
+    }
+
+    #[Test]
+    public function an_undo_takes_back_nothing_of_a_person_whose_payments_changed_since(): void {
+        $group = SessionGroupWorld::birthday(games: 2);
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $kuba = $detail['persons'][0]['id'];
+        [$first, $second] = array_column($detail['gamesPlayed'], 'code');
+        DB::insert('session_payments', ['member_id' => $kuba, 'game_code' => null, 'paid_at' => new DateTimeImmutable()]);
+        DB::insert('session_payments', ['member_id' => $kuba, 'game_code' => null, 'paid_at' => new DateTimeImmutable()]);
+        $path = '/groups/' . $group . '/payments';
+        $cell = static fn (bool $paid) => ['cells' => [['personId' => $kuba, 'code' => $first, 'paid' => $paid]]];
+        $unticked = $this->ok('POST', $path, $cell(false));
+        // The other till ticks it again
+        $now = $this->ok('POST', $path, $cell(true));
+
+        [$status, $refused] = $this->api('POST', $path . '/undo', ['undo' => $unticked['undo']]);
+
+        self::assertSame([409, 'changed'], [$status, $refused['values']['reason'] ?? null]);
+        self::assertSame($now['payments'], $this->ok('GET', '/groups/' . $group)['payments']);
+    }
+
+    /**
+     * @return array<int,int> Person by vest of the recorded load
+     */
+    private function vests(int $groupId): array {
+        return array_map(intval(...), (array) json_decode((string) DB::select('session_loads', '[vests]')->where('[group_id] = %i', $groupId)->fetchSingle(false), true));
+    }
+
+    /**
+     * @return array<int,Player> By vest
+     */
+    private function players(string $code): array {
+        $players = [];
+        foreach ($this->service(GameReader::class)->byCode($code)?->game->players() ?? [] as $player) {
+            $players[$player->vest] = $player;
+        }
+
+        return $players;
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $type
+     *
+     * @return T
+     */
+    private function service(string $type): object {
+        return App::getServiceByType($type) ?? self::fail('No service ' . $type);
+    }
+
+    #[Test]
     public function prepared_games_give_turns_and_a_removed_one_gives_them_back(): void {
         $group = SessionGroupWorld::birthday(games: 0);
 
@@ -227,8 +440,8 @@ final class SessionGroupGamesTest extends TestCase
      * @param array<int,array<string,int|string>> $players By vest
      * @param array<int,array<string,int|string>> $teams   By colour
      */
-    private function load(int $groupId, array $players, array $teams, ?int $queueItem = null): void {
-        $mode = (int) DB::select('game_modes', '[id_mode]')->where("[type] = 'TEAM' AND [active] = 1")->orderBy('[id_mode]')->fetchSingle(false);
+    private function load(int $groupId, array $players, array $teams, ?int $queueItem = null, bool $solo = false): void {
+        $mode = (int) DB::select('game_modes', '[id_mode]')->where('[type] = %s AND [active] = 1', $solo ? 'SOLO' : 'TEAM')->orderBy('[id_mode]')->fetchSingle(false);
         $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
         $this->ok(
             'POST',

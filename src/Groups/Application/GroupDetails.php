@@ -74,17 +74,20 @@ final readonly class GroupDetails
             foreach ($groupGames[$row->id] ?? [] as $game) {
                 $games[$game['code']] = ['system' => $game['system'], 'start' => $game['start']];
             }
-            $unpaid = 0;
             foreach ($members[$row->id] ?? [] as $member) {
-                $finished = [];
                 foreach ($memberGames[$member->id] ?? [] as $game) {
                     $games[$game['code']] = ['system' => $game['system'], 'start' => $game['start']];
-                    $finished[] = $game['code'];
                 }
-                $standing = Owed::of(new PaymentAccount($member->id, $finished, [], $payments[$member->id] ?? [], $member->free));
-                $unpaid += $standing->owed === [] ? 0 : 1;
             }
             $own = array_map(static fn (MemberRow $member) => $member->id, $members[$row->id] ?? []);
+            $playing = $this->ofGroup($current, $row->id, $own, $games);
+            [$running] = self::runningPayments($playing);
+            $unpaid = 0;
+            foreach ($members[$row->id] ?? [] as $member) {
+                $finished = array_column($memberGames[$member->id] ?? [], 'code');
+                $account = new PaymentAccount($member->id, $finished, $running[$member->id] ?? [], $payments[$member->id] ?? [], $member->free);
+                $unpaid += Owed::of($account)->owed === [] ? 0 : 1;
+            }
             $groups[] = new GroupSummary(
                 $row->id,
                 $row->name,
@@ -92,7 +95,7 @@ final readonly class GroupDetails
                 count($members[$row->id] ?? []),
                 count($games),
                 $unpaid,
-                $this->ofGroup($current, $row->id, $own, $games) !== [],
+                $playing !== [],
                 $row->lastActivity?->format(DateTimeInterface::ATOM),
                 $row->resultsHidden,
             );
@@ -192,7 +195,9 @@ final readonly class GroupDetails
             );
         }
 
-        $running = [];
+        // Running games are paid by their loads, shown by the codes of their consoles
+        [$running, $loads] = self::runningPayments($current);
+        $shown = array_flip($loads);
         $playing = [];
         foreach ($current as $entry) {
             $game = $entry['game'];
@@ -203,7 +208,6 @@ final readonly class GroupDetails
                 $personId = $personId !== null && isset($members[$personId]) ? $personId : null;
                 if ($personId !== null) {
                     $people[] = $personId;
-                    $running[$personId][] = $game->code;
                     $playing[$personId] = true;
                 }
                 $gamePlayers[] = new GamePlayer(
@@ -320,7 +324,7 @@ final readonly class GroupDetails
             ));
             $unpaid += $standing->owed === [] ? 0 : 1;
             foreach ($standing->paid as $code) {
-                $paid[] = new Payment($id, $code);
+                $paid[] = new Payment($id, $shown[$code] ?? $code);
             }
             for ($i = 0; $i < $standing->prepaid; $i++) {
                 $paid[] = new Payment($id, null);
@@ -538,6 +542,45 @@ final readonly class GroupDetails
         }
 
         return $teams;
+    }
+
+    /**
+     * The running games of a group, as payments know them: by the load, which stays the same until the result is in, where
+     * the code a game is shown with (`<system>-playing`) names whatever is on the console.
+     *
+     * @param list<int> $memberIds
+     *
+     * @return array{array<int,list<string>>,array<string,string>} Load ids by person, and by the code shown
+     */
+    public function running(int $groupId, array $memberIds): array {
+        $stored = [];
+        foreach ($this->repository->games($groupId, $memberIds) as $game) {
+            $stored[(string) $game->code] = ['system' => (string) $game->system, 'start' => $game->start];
+        }
+
+        return self::runningPayments($this->ofGroup($this->currentGames(), $groupId, $memberIds, $stored));
+    }
+
+    /**
+     * @param list<Current> $games Of one group
+     *
+     * @return array{array<int,list<string>>,array<string,string>} See {@see self::running()}
+     */
+    private static function runningPayments(array $games): array {
+        $byPerson = $byCode = [];
+        foreach ($games as $current) {
+            // Without a load nobody is known on its vests
+            $loadId = $current['game']->loadId;
+            if ($loadId === null) {
+                continue;
+            }
+            $byCode[$current['game']->code] = $loadId;
+            foreach ($current['vests'] as $personId) {
+                $byPerson[$personId][] = $loadId;
+            }
+        }
+
+        return [$byPerson, $byCode];
     }
 
     /**

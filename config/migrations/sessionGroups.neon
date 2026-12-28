@@ -163,11 +163,15 @@ tables:
 		(
 			`id` int unsigned NOT NULL AUTO_INCREMENT,
 			`member_id` int unsigned NOT NULL,
-			`game_code` varchar(30) NULL,
+			-- The code of the game, or the load id of a game that was running when it was paid
+			`game_code` varchar(64) NULL,
 			`paid_at` datetime NOT NULL,
 			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''
+		modifications:
+			0.1:
+				- 'MODIFY `game_code` varchar(64) NULL'
 		indexes:
 			-
 				name: member_game

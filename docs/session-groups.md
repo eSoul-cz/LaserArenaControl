@@ -26,6 +26,9 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
   results by the vests; a name typed without a person joins the group. Another import of the file and hand edits keep the
   links. A game with people of two groups shows in both, each counts its own people.
 - Which games are paid is worked out from the payments: a game paid ahead pays the person's oldest unpaid game.
+  A game that runs or is loaded is paid under its load, and the import makes that the payment of the result.
+- A result the staff gave to another person, or to nobody, stays: another import of the file does not bring the old name
+  back, and LaserLiga's account of that vest is not put on it again.
 - The session group keeps the payments. A payment saved through the old group endpoint (`POST /gameGroups/{id}`) is
   copied to it: what it adds to the paid games of a name, or takes off.
 

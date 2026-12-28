@@ -35,7 +35,16 @@ final readonly class Paying
      * @return string What takes the change back
      */
     public function cells(int $groupId, array $cells): string {
-        return $this->apply($groupId, static fn (array $accounts) => Payments::cells($accounts, $cells));
+        return $this->apply(
+            $groupId,
+            static fn (array $accounts, array $running) => Payments::cells(
+                $accounts,
+                array_map(
+                    static fn (PaymentCell $cell) => new PaymentCell($cell->personId, $running[$cell->code] ?? $cell->code, $cell->paid),
+                    $cells,
+                ),
+            ),
+        );
     }
 
     /** Everything the person owes */
@@ -48,7 +57,15 @@ final readonly class Paying
 
     /** A whole game */
     public function game(int $groupId, string $code): string {
-        return $this->apply($groupId, static fn (array $accounts) => Payments::game($accounts, $code));
+        return $this->apply($groupId, static function (array $accounts, array $running) use ($code): PaymentChange {
+            $code = $running[$code] ?? $code;
+            // A game of nobody here: the console has moved on since the click, say
+            if ( ! array_any($accounts, static fn (PaymentAccount $account) => in_array($code, [...$account->finished, ...$account->running], true))) {
+                throw self::invalid();
+            }
+
+            return Payments::game($accounts, $code);
+        });
     }
 
     /** So many games for everybody */
@@ -98,7 +115,7 @@ final readonly class Paying
             return;
         }
 
-        $accounts = $this->accounts($groupId);
+        [$accounts] = $this->accounts($groupId);
         $add = $remove = [];
         foreach ($games as $id => $count) {
             $account = $accounts[$id];
@@ -134,28 +151,29 @@ final readonly class Paying
                 throw self::invalid();
             }
         }
-        // Only what is still as the click left it: the same request sent twice, or a box changed since, is not taken
-        // back again. Games paid ahead have no code to tell them apart by.
-        $now = $this->counts($change);
-        $untouched = static fn (PaymentRow $row) => ($now[self::key($row)] ?? 0) === ($left[self::key($row)] ?? 0);
-        $this->write(
-            new PaymentChange(
-                array_values(array_filter($change->add, $untouched)),
-                array_values(array_filter($change->remove, $untouched)),
-            ),
-        );
+        // All of the click or nothing of it: undoing a part of it, over what was paid or unpaid since, would make or lose a
+        // payment. Games paid ahead have no code to tell them apart by.
+        $now = $this->rowsOf($change);
+        if ($now != $left) {
+            // Taken back already: the same request sent twice
+            if ($now == self::after($left, $change)) {
+                return;
+            }
+            throw GroupError::conflict('changed', lang('Platby se mezitím změnily.', context: 'groups'));
+        }
+        $this->write($change);
     }
 
     /**
-     * @param callable(array<int,PaymentAccount>): PaymentChange $decide
+     * @param callable(array<int,PaymentAccount>, array<string,string>): PaymentChange $decide Gets the accounts, and the
+     *                                                     load id of each running game by the code it is shown with
      */
     private function apply(int $groupId, callable $decide): string {
         try {
-            $change = $decide($this->accounts($groupId));
+            $change = $decide(...$this->accounts($groupId));
         } catch (InvalidArgumentException) {
             throw self::invalid();
         }
-        $change = new PaymentChange(self::stored($change->add), self::stored($change->remove));
         $this->write($change);
         $back = $change->inverse();
 
@@ -164,7 +182,7 @@ final readonly class Paying
                 [
                     'add'    => array_map(static fn (PaymentRow $row) => [$row->personId, $row->code], $back->add),
                     'remove' => array_map(static fn (PaymentRow $row) => [$row->personId, $row->code], $back->remove),
-                    'left'   => $this->counts($back),
+                    'left'   => $this->rowsOf($back),
                 ],
                 JSON_THROW_ON_ERROR,
             ),
@@ -172,39 +190,56 @@ final readonly class Paying
     }
 
     /**
-     * @return array<string,int> The stored rows of each person and game the change names, by {@see self::key()}
+     * @return array<int,list<string>> The stored rows of each person the change names, sorted; '' is a game paid ahead
      */
-    private function counts(PaymentChange $change): array {
-        $rows = [...$change->add, ...$change->remove];
-        $payments = $this->repository->payments(
-            array_values(array_unique(array_map(static fn (PaymentRow $row) => $row->personId, $rows))),
+    private function rowsOf(PaymentChange $change): array {
+        $ids = array_values(
+            array_unique(array_map(static fn (PaymentRow $row) => $row->personId, [...$change->add, ...$change->remove])),
         );
-        $counts = [];
-        foreach ($rows as $row) {
-            $counts[self::key($row)] = count(array_keys($payments[$row->personId] ?? [], $row->code, true));
+        $payments = $this->repository->payments($ids);
+        $rows = [];
+        foreach ($ids as $id) {
+            $rows[$id] = array_map(static fn (?string $code) => (string) $code, $payments[$id] ?? []);
+            sort($rows[$id]);
         }
 
-        return $counts;
-    }
-
-    private static function key(PaymentRow $row): string {
-        return $row->personId . ':' . $row->code;
+        return $rows;
     }
 
     /**
-     * @return array<int,PaymentAccount> By person
+     * @param array<array-key,mixed> $rows Of {@see self::rowsOf()}
+     *
+     * @return array<array-key,mixed> What they are once the change is written
+     */
+    private static function after(array $rows, PaymentChange $change): array {
+        foreach ([[$change->remove, false], [$change->add, true]] as [$changed, $added]) {
+            foreach ($changed as $row) {
+                /** @var list<string> $codes */
+                $codes = $rows[$row->personId] ?? [];
+                $at = array_search((string) $row->code, $codes, true);
+                if ($added) {
+                    $codes[] = (string) $row->code;
+                } elseif ($at !== false) {
+                    array_splice($codes, $at, 1);
+                }
+                sort($codes);
+                $rows[$row->personId] = $codes;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array{array<int,PaymentAccount>,array<string,string>} By person; and the load id of each running game by
+     *                                                                 the code it is shown with
      */
     private function accounts(int $groupId): array {
         $members = $this->repository->members([$groupId]);
         $ids = array_map(static fn ($member) => $member->id, $members);
         $games = $this->repository->memberGames($ids);
         $payments = $this->repository->payments($ids);
-        $running = [];
-        foreach ($this->details->currentGames() as $current) {
-            foreach ($current['vests'] as $personId) {
-                $running[$personId][] = $current['game']->code;
-            }
-        }
+        [$running, $shown] = $this->details->running($groupId, $ids);
         $accounts = [];
         foreach ($members as $member) {
             $accounts[$member->id] = new PaymentAccount(
@@ -216,24 +251,7 @@ final readonly class Paying
             );
         }
 
-        return $accounts;
-    }
-
-    /**
-     * A loaded or playing game has no code of its own yet (`<system>-loaded`, `<system>-playing`), so it is never
-     * stored: paying it is a game paid ahead, which pays the finished game by itself.
-     *
-     * @param list<PaymentRow> $rows
-     *
-     * @return list<PaymentRow>
-     */
-    private static function stored(array $rows): array {
-        return array_map(
-            static fn (PaymentRow $row) => $row->code !== null && preg_match('/-(loaded|playing)$/', $row->code) === 1
-                ? new PaymentRow($row->personId, null)
-                : $row,
-            $rows,
-        );
+        return [$accounts, $shown];
     }
 
     private function write(PaymentChange $change): void {

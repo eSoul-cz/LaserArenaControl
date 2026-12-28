@@ -7,6 +7,7 @@ namespace App\Groups\Application;
 use App\Game\Application\Edit\EditedGame;
 use App\Game\Application\Edit\EditRefusal;
 use App\Game\Application\Edit\EditRefused;
+use App\Game\Application\Edit\HandResults;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\StoredGame;
 use App\Groups\Application\View\GroupDetail;
@@ -55,17 +56,23 @@ final readonly class Results
                 $users = $this->repository->users(
                     array_values(array_filter(array_map(static fn (MemberRow $member) => $member->code, $members))),
                 );
+                $byHand = HandResults::people($game);
                 foreach ($assignments as $vest => $personId) {
                     $player = $game->player($vest)
                         ?? throw GroupError::invalid(lang('Na této vestě ve hře nikdo nehrál.', context: 'groups'));
                     $person = $personId === null ? null : $members[$personId]
                         ?? throw GroupError::invalid(lang('Někdo z vybraných do skupiny nepatří.', context: 'groups'));
+                    $was = [$player->rosterMemberId, $player->userId, $player->name];
                     $player->rosterMemberId = $person?->id;
                     $player->userId = $person?->code === null ? null : $users[$person->code] ?? null;
                     if ($person !== null) {
                         $player->name = mb_substr($person->displayName(), 0, 50);
                     }
+                    if ($was !== [$player->rosterMemberId, $player->userId, $player->name]) {
+                        $byHand[$vest] = true;
+                    }
                 }
+                HandResults::setPeople($game, $byHand);
                 $after = array_values(array_filter(array_map(static fn ($player) => $player->rosterMemberId, $game->players())));
                 if (count($after) !== count(array_unique($after))) {
                     throw GroupError::conflict('same-game', lang('Jeden člověk nemůže ve hře hrát dvakrát.', context: 'groups'));

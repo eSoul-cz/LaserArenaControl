@@ -490,6 +490,29 @@ final readonly class GroupRepository
         );
     }
 
+    /**
+     * The result of a load is in: what was paid for the running game is paid for it.
+     *
+     * @param list<int> $memberIds Who was on the vests
+     */
+    public function paidAs(string $loadId, string $code, array $memberIds): void {
+        if ($memberIds === []) {
+            return;
+        }
+        $this->db->query(
+            'UPDATE IGNORE [session_payments] SET [game_code] = %s WHERE [member_id] IN %in AND [game_code] = %s',
+            $code,
+            $memberIds,
+            $loadId,
+        );
+        // Who has the result paid already keeps the other payment as a game paid ahead
+        $this->db->query(
+            'UPDATE [session_payments] SET [game_code] = NULL WHERE [member_id] IN %in AND [game_code] = %s',
+            $memberIds,
+            $loadId,
+        );
+    }
+
     public function removePayment(int $memberId, ?string $code): void {
         $this->db->query(
             'DELETE FROM [session_payments] WHERE [member_id] = %i AND %and LIMIT 1',

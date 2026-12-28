@@ -16,6 +16,8 @@ final readonly class LoadLink
         public int   $groupId,
         public array $vests,
         public array $teams,
+        /** By which payments of the running game are known */
+        public ?string $loadId = null,
     ) {
     }
 

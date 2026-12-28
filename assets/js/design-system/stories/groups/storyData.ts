@@ -52,6 +52,7 @@ export const storyGroups = (): SessionGroup[] => [
         ],
         suggestion: { teamIds: [21, 22], reason: { waitingMinutes: [12, 8], met: 2 } },
         rotation: { round: 2 },
+        phone: false,
         persons: [
             fakePerson(11, 'Anna', { teamId: 21, played: 2, stars: 2, strength: 120, owed: 2 }),
             fakePerson(12, 'Bořek', { teamId: 21, played: 2, preferredVest: 5, strength: 140, owed: 2 }),

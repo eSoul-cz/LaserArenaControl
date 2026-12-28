@@ -1802,6 +1802,31 @@ msgid "Preferovaná vesta"
 msgstr "Preferovaná vesta"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.phone.broken"
+msgid "Kód teď nefunguje: LAC se nemůže spojit s LaserLigou."
+msgstr "Kód teraz nefunguje: LAC sa nemôže spojiť s LaserLigou."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.phone.button"
+msgid "QR kód"
+msgstr "QR kód"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.phone.loading"
+msgid "Připravuji kód…"
+msgstr "Pripravujem kód…"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.phone.qr"
+msgid "QR kód pro přidání do skupiny"
+msgstr "QR kód na pridanie do skupiny"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.phone.scan"
+msgid "Namiřte na kód fotoaparát telefonu a přidejte se do skupiny."
+msgstr "Namierte na kód fotoaparát telefónu a pridajte sa do skupiny."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.count"
 msgid "her: %{count}"
 msgstr "hier: %{count}"

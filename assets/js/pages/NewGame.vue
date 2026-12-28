@@ -91,6 +91,7 @@ const loader = useGameLoad({
     saved,
     keepLoaded: props.features.preparedGames,
     onKept: () => void prepared.refresh(),
+    onSent: () => sessions?.people.forgetWayBack(),
 });
 watch(loader.failure, (failure) => {
     if (failure === 'mode-without-load-name') notifications.notify({ type: 'danger', content: langText('setup.error.noLoadName') });
@@ -121,7 +122,6 @@ async function run(name: 'load' | 'start' | 'stop', task: () => Promise<unknown>
 // A load can use up or end the hiding of results; without the hub only this page asks.
 // A game must not reach the console before the hiding it asks for is on.
 async function send(name: 'load' | 'start', task: () => Promise<unknown>): Promise<void> {
-    sessions?.people.forgetWayBack();
     await run(name, async () => {
         if (await hiding.settled()) await task();
     });

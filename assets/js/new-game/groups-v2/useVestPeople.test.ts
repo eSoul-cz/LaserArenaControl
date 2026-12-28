@@ -681,6 +681,45 @@ describe('the way back after a game took the place of what was typed', () => {
         expect(rows()).toEqual(first);
     });
 
+    it('says nothing and offers nothing when every row stays as it was and others only join', async () => {
+        const { form, people, a, person, rows } = await setup();
+        // Anna as a click on her name put her, without a colour; the game brings her one, and Bob
+        form.group.value = 1;
+        people.put({ ...a, teams: [] }, person(11));
+        expect(rows()).toEqual({ 1: 'Anna' });
+
+        people.loadGame(a, { solo: false, sides: [{ color: 0, teamId: 21, people: [11, 15] }] });
+
+        expect(rows()).toEqual({ 1: 'Anna', 2: 'Emil' });
+        expect(people.wayBack.value).toBeNull();
+        expect(useNotifications().notifications.value).toEqual([]);
+    });
+
+    it('is gone once another prepared game is loaded, also one that leaves every row as it was', async () => {
+        const { form, people, a } = await setup();
+        form.setName(3, 'Typed');
+        people.loadGame(a, game);
+        await nextTick();
+
+        people.loadGame(a, { ...game, queueItem: 901 });
+        await nextTick();
+
+        expect(people.wayBack.value).toBeNull();
+    });
+
+    it('is offered when the load takes away a team name typed by hand, though the rows stay', async () => {
+        const { form, people, a } = await setup();
+        people.loadGame(a, game);
+        form.setTeamName(0, 'Sharks');
+        await nextTick();
+
+        people.loadGame(a, game);
+        await nextTick();
+        people.wayBack.value!();
+
+        expect(form.toLoadBody('load').team[0]).toMatchObject({ name: 'Sharks' });
+    });
+
     it('is not offered when nothing was typed', async () => {
         const { people, a } = await setup();
         people.loadGame(a, game);

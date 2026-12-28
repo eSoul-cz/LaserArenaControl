@@ -127,6 +127,8 @@ export interface GameForm {
     keep(): () => void;
     /** All that `keep` keeps as one text: another one once the form has changed. */
     fingerprint(): string;
+    /** By colour: the team names that are not the colour's own. */
+    ownTeamNames(): Readonly<Record<number, string>>;
     /**
      * @param skills Whether the players' `skill` is stars (the saved form, prepared games) or a rating (finished
      *     games, groups), which is scaled onto the stars.
@@ -546,16 +548,17 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         group: state.group,
         customGroupName: state.customGroupName,
         tableId: state.tableId,
+        // Replaced as a whole, never changed in place
+        lineup: state.lineup,
     });
 
     function keep(): () => void {
         const { players: rows, teamNames, ...rest } = kept();
         const addedGroups = [...state.addedGroups];
-        const lineup = state.lineup;
         return () => {
             // The group first: whoever watches it resets rows, which are put back after
             state.group = rest.group;
-            Object.assign(state, rest, { addedGroups: [...addedGroups], lineup });
+            Object.assign(state, rest, { addedGroups: [...addedGroups] });
             Object.assign(state.teamNames, teamNames);
             for (const [vest, row] of Object.entries(rows)) Object.assign(players[Number(vest)]!, row);
             changed();
@@ -730,6 +733,13 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         },
         keep,
         fingerprint: () => JSON.stringify(kept()),
+        ownTeamNames: () =>
+            Object.fromEntries(
+                offer().teams.flatMap((team) => {
+                    const name = state.teamNames[team.key]!;
+                    return name === team.defaultName ? [] : [[team.key, name]];
+                }),
+            ),
         import: importGame,
         loadGroup,
         validate,

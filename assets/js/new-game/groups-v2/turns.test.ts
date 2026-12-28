@@ -152,3 +152,48 @@ it('counts the games of each team, those it has coming and whom it met, also a s
         ],
     ]);
 });
+
+describe('while a game runs', () => {
+    // A round is over: Anna and Bob have played it, Cyril and Dana are playing it now. Their game is in no stored number.
+    const group = fakeGroup(1, 'Testers', {
+        persons: [
+            fakePerson(1, 'Cyril', { playing: true, teamId: 22 }),
+            fakePerson(2, 'Dana', { playing: true, teamId: 22 }),
+            fakePerson(3, 'Anna', { played: 1, teamId: 21 }),
+            fakePerson(4, 'Bob', { played: 1, teamId: 21 }),
+        ],
+        teams: [fakeTeam(22, 'Sovy', 1, { people: [1, 2] }), fakeTeam(21, 'Draci', 0, { people: [3, 4], games: 1 })],
+        gamesPlayed: [
+            game(
+                1,
+                'finished',
+                [
+                    [3, 0],
+                    [4, 1],
+                ],
+                { sides: [side(21, 0)] },
+            ),
+            // Also without a start: it is still the latest there is
+            game(
+                2,
+                'playing',
+                [
+                    [1, 0],
+                    [2, 1],
+                ],
+                { sides: [side(22, 1)], start: null },
+            ),
+        ],
+    });
+
+    it('counts it in the order: those waiting are next, not those in the arena', () => {
+        const turns = personTurns(group);
+        expect(turns.map((turn) => turn.person.name)).toEqual(['Anna', 'Bob', 'Cyril', 'Dana']);
+        // The columns still say what is over and what is to come
+        expect(turns[2]).toMatchObject({ played: 0, prepared: 0 });
+    });
+
+    it('orders the teams the same way', () => {
+        expect(teamTurns(group).map((row) => row.team.name)).toEqual(['Draci', 'Sovy']);
+    });
+});

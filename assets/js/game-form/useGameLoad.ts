@@ -27,6 +27,8 @@ export interface GameLoadOptions {
     keepLoaded?: boolean;
     /** After it was kept. */
     onKept?: () => void;
+    /** LAC took the form of a load or a start. */
+    onSent?: () => void;
 }
 
 /** Why a load that LAC accepted did not reach the console: the page shows it. */
@@ -44,7 +46,7 @@ export interface GameLoad {
 }
 
 /** The Load and Start buttons: the form to LAC, then the command to the console. */
-export function useGameLoad({ systemId, form, control, saved, keepLoaded = false, onKept }: GameLoadOptions): GameLoad {
+export function useGameLoad({ systemId, form, control, saved, keepLoaded = false, onKept, onSent }: GameLoadOptions): GameLoad {
     const busy = useBusy();
     const loading = shallowRef(false);
     const failure = shallowRef<LoadFailure | null>(null);
@@ -68,6 +70,7 @@ export function useGameLoad({ systemId, form, control, saved, keepLoaded = false
         const chosen = typeof form.group.value === 'number' ? form.group.value : null;
         try {
             const { values } = await request<LoadResponse>(`/api/game/load/${systemId}`, { method: 'POST', body });
+            onSent?.();
             // The new group exists now: the next load must not make another one.
             if (newGroup !== null && typeof values?.group === 'number') {
                 saved.groupMade(newGroup, { id: values.group, name: values.groupName ?? newGroup });

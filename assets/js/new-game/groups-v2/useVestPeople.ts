@@ -104,6 +104,8 @@ export interface VestPeople {
     merge(groupId: number, person: number, into: number): Promise<void>;
     /** A whole game of the group into the form, in place of who is on the vests now. */
     loadGame(group: SessionGroup, game: GameToLoad): void;
+    /** For a load that has to wait: answers later whether the form is still as it is now. */
+    formNow(): () => boolean;
     /**
      * After `loadGame` replaced rows: puts the form back as it was before. Null once the form has changed since, or
      * was sent to the console.
@@ -117,6 +119,9 @@ export interface VestPeople {
     /** The stars a vest of the person gets: the set ones, else what their games say. */
     skillOf(group: SessionGroup, person: Person): SkillLevel;
 }
+
+/** What a row shows of its player, apart from the team colour. */
+const HELD = ['name', 'code', 'personId', 'skill', 'vip', 'birthday'] as const;
 
 /** What is typed begins the name, or one of its words. */
 const begins = (name: string, typed: string) => name.startsWith(typed) || name.split(' ').some((word) => word.startsWith(typed));
@@ -600,9 +605,9 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
 
     function loadGame(group: SessionGroup, game: GameToLoad): void {
         loads++;
-        const rows = () => JSON.stringify(form.activeVests.value.map((vest) => [vest, form.players[vest]]));
-        const before = form.activeVests.value.length ? rows() : null;
+        const before = form.activeVests.value.map((vest) => [vest, { ...form.players[vest]! }] as const);
         const offerBack = beforeReplacing();
+        const names = form.ownTeamNames();
         // The form becomes this group's game: nobody of another group stays.
         for (const vest of [...form.activeVests.value]) form.clearPlayer(vest);
         form.groupCreated(group.id, group.name);
@@ -646,8 +651,13 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             loose: sides.flatMap((side) => (side.teamId === null ? [side.people.filter((id) => given.has(id))] : [])),
         });
         const left = players.length - given.size;
-        // Anything typed or set by hand that is not there any more
-        const lost = before !== null && rows() !== before;
+        // Only what a row held can be lost: others joining, or a colour where there was none, take nothing away
+        const namesNow = form.ownTeamNames();
+        const lost = before.some(([vest, was]) => {
+            const now = form.players[vest]!;
+            if (HELD.some((field) => now[field] !== was[field])) return true;
+            return was.team !== null && (now.team !== was.team || (was.team in names && namesNow[was.team] !== names[was.team]));
+        });
         const said = [
             lost ? langText('sessionGroups.vests.overwritten') : '',
             paused.length ? langText('sessionGroups.vests.without', { names: paused.join(', ') }) : '',
@@ -734,6 +744,10 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         toggleTeam,
         teamOnVests,
         loadGame,
+        formNow: () => {
+            const then = form.fingerprint();
+            return () => form.fingerprint() === then;
+        },
         wayBack,
         forgetWayBack: () => forgetWayBack(),
         dropTarget,

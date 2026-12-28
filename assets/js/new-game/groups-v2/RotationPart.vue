@@ -55,12 +55,16 @@ const request = () => ({ solo: settings.value.solo, fair: settings.value.fair ==
 const generate = () =>
     void props.write((api) => api.generate(props.group.id, { size: size.value, games: Number(settings.value.games) || 1, ...request() }));
 
-/** The suggested people into the line, LAC making the sides; with `load` also onto the vests as that game. */
+/**
+ * The suggested people into the line, LAC making the sides; with `load` also onto the vests as that game, unless the
+ * form has changed while LAC was at it: what came meanwhile stays.
+ */
 async function prepare(load: boolean) {
     const chosen = next.value.map((turn) => turn.person.id);
     const before = new Set(props.group.queue.map((game) => game.id));
+    const untouched = load ? props.people?.formNow() : undefined;
     const answer = await props.write((api) => api.generate(props.group.id, { size: chosen.length, games: 1, ...request(), people: chosen }));
-    if (!answer || !load || !props.people) return;
+    if (!answer || !untouched?.()) return;
     // A tablet or a phone may have added a game of its own meanwhile: ours is the new one with these people
     const game = answer.queue.find(
         (item) =>
@@ -69,7 +73,7 @@ async function prepare(load: boolean) {
             item.sides.flatMap((side) => side.people).every((person) => chosen.includes(person)),
     );
     if (!game) return;
-    props.people.loadGame(answer, { solo: game.solo, sides: game.sides, queueItem: game.id });
+    props.people!.loadGame(answer, { solo: game.solo, sides: game.sides, queueItem: game.id });
     emit('loaded');
 }
 
@@ -181,7 +185,7 @@ const list = (met: Meeting[]) => met.map((item) => langText('sessionGroups.turns
                         <th scope="col">{{ langText('sessionGroups.turns.team') }}</th>
                         <th scope="col" class="app-rotation__number">{{ langText('sessionGroups.turns.played') }}</th>
                         <th scope="col" class="app-rotation__number">{{ langText('sessionGroups.turns.prepared') }}</th>
-                        <th scope="col" class="app-rotation__number">{{ langText('sessionGroups.turns.last') }}</th>
+                        <th scope="col" class="app-rotation__number app-rotation__detail">{{ langText('sessionGroups.turns.last') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -195,7 +199,7 @@ const list = (met: Meeting[]) => met.map((item) => langText('sessionGroups.turns
                         </th>
                         <td class="app-rotation__number">{{ row.played }}</td>
                         <td class="app-rotation__number">{{ row.prepared }}</td>
-                        <td class="app-rotation__number">{{ row.last === null ? '–' : when(row.last) }}</td>
+                        <td class="app-rotation__number app-rotation__detail">{{ row.last === null ? '–' : when(row.last) }}</td>
                     </tr>
                 </tbody>
             </table>

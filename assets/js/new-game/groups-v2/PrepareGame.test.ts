@@ -107,6 +107,21 @@ it('suggests who is next by turns and puts exactly them on the vests, as the nex
     app.unmount();
 });
 
+it('leaves the vests alone when something was typed while the suggested game was being saved', async () => {
+    const { fake, form, app, button, tab, vestNames, loaded } = await prepare();
+    await tab('Střídání');
+
+    button('Na vesty').click();
+    form.setName(6, 'Meanwhile');
+
+    await vi.waitFor(() => expect(fake.group(1).queue).toHaveLength(1));
+    // What follows the answer has run by now
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(vestNames()).toEqual(['Meanwhile']);
+    expect(loaded).not.toHaveBeenCalled();
+    app.unmount();
+});
+
 it('takes the people picked by hand straight onto the vests, without a game in the line', async () => {
     const { fake, form, host, app, button, tab, vestNames, loaded } = await prepare();
     await tab('Z hráčů');

@@ -362,6 +362,8 @@ for (const width of [1440, 834, 390]) {
             await expect(big.locator('details').first()).toHaveAttribute('open', '');
             await expectNoAxeViolations(page, `${name} ${width}`);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            // A phone has no room for the times, neither of people nor of teams
+            if (width === 390) await expect(page.getByRole('columnheader', { name: 'Naposledy' })).toHaveCount(0);
         }
     });
 }

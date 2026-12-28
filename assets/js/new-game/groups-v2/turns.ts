@@ -38,12 +38,15 @@ function meetings<T extends number | string>(met: Map<T, number>, name: (key: T)
 
 /**
  * The people of the group, the next to play first: those on a pause last, then those on turn, then who has had the
- * fewest games (of equals the one with none prepared), then who has waited longest.
+ * fewest games, the running one counted (of equals the one with none prepared, then the one not in the arena), then who
+ * has waited longest.
  */
 export function personTurns(group: SessionGroup): PersonTurn[] {
     const persons = new Map(group.persons.map((person) => [person.id, person]));
     const last = new Map<number, string>();
     const loaded = new Map<number, number>();
+    /** In the arena now: that game is neither a finished one nor one to come, and counts in the order all the same. */
+    const running = new Set<number>();
     const together = new Map(group.persons.map((person) => [person.id, new Map<number, number>()]));
     const opposed = new Map(group.persons.map((person) => [person.id, new Map<number, number>()]));
 
@@ -56,6 +59,7 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
                 loaded.set(id, 1);
                 continue;
             }
+            if (game.state === 'playing') running.add(id);
             if (game.start !== null && longer(last.get(id) ?? null, game.start) < 0) last.set(id, game.start);
             for (const other of players) {
                 if (other.personId === id) continue;
@@ -67,6 +71,7 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
     }
 
     const name = (id: number) => persons.get(id)!.displayName;
+    const inArena = (turn: PersonTurn) => Number(running.has(turn.person.id));
     return group.persons
         .map((person) => ({
             person,
@@ -80,9 +85,10 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
             (a, b) =>
                 Number(a.person.paused) - Number(b.person.paused) ||
                 Number(b.person.onTurn) - Number(a.person.onTurn) ||
-                a.played + a.prepared - b.played - b.prepared ||
+                a.played + a.prepared + inArena(a) - b.played - b.prepared - inArena(b) ||
                 // Of two with as many, the one with nothing coming first
                 a.prepared - b.prepared ||
+                inArena(a) - inArena(b) ||
                 longer(a.last, b.last) ||
                 name(a.person.id).localeCompare(name(b.person.id)),
         );
@@ -91,6 +97,8 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
 /** The teams that still play and have people, ordered like the people. */
 export function teamTurns(group: SessionGroup): TeamTurn[] {
     const names = new Map(group.teams.map((team) => [team.id, team.name]));
+    const running = new Set(group.gamesPlayed.flatMap((game) => (game.state === 'playing' ? game.sides.map((side) => side.teamId) : [])));
+    const inArena = (turn: TeamTurn) => Number(running.has(turn.team.id));
     return activeTeams(group)
         .filter((team) => team.people.length > 0)
         .map((team) => {
@@ -116,7 +124,8 @@ export function teamTurns(group: SessionGroup): TeamTurn[] {
         .sort(
             (a, b) =>
                 Number(a.team.paused) - Number(b.team.paused) ||
-                a.played + a.prepared - b.played - b.prepared ||
+                a.played + a.prepared + inArena(a) - b.played - b.prepared - inArena(b) ||
+                inArena(a) - inArena(b) ||
                 longer(a.last, b.last) ||
                 a.team.name.localeCompare(b.team.name),
         );

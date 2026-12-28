@@ -295,8 +295,11 @@ export class FakeGroups {
             if (!item) return this.change(id, (g) => g.queue.push(this.queued(g, body as unknown as QueuedGame)));
             if (item === 'generate') {
                 return this.change(id, (g) => {
-                    const people = g.persons.filter((person) => !person.paused).map((person) => person.id);
-                    const size = Number(body.size);
+                    const only = (body.people as number[] | undefined) ?? [];
+                    const people = g.persons
+                        .filter((person) => !person.paused && (!only.length || only.includes(person.id)))
+                        .map((person) => person.id);
+                    const size = Math.min(Number(body.size), people.length);
                     for (let game = 0; game < Number(body.games); game++) {
                         const chosen = people.slice((game * size) % people.length, ((game * size) % people.length) + size);
                         const sides = [0, 1].map((side) => ({

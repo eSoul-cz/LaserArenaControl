@@ -47,8 +47,18 @@ final readonly class Queue
 
     /**
      * The next games of the rotation: who has waited longest plays first.
+     *
+     * @param list<int> $only Draw from these people alone, when any are named: the game the drawer suggested
      */
-    public function generate(int $groupId, int $size, int $games, bool $solo, bool $fair, string $addedBy = 'staff'): void {
+    public function generate(
+        int    $groupId,
+        int    $size,
+        int    $games,
+        bool   $solo,
+        bool   $fair,
+        string $addedBy = 'staff',
+        array  $only = [],
+    ): void {
         $detail = $this->details->detail($groupId);
         $people = [];
         $paused = [];
@@ -56,7 +66,7 @@ final readonly class Queue
         foreach ($detail->persons as $person) {
             $people[] = $person->id;
             $strength[$person->id] = $person->strength;
-            if ($person->paused) {
+            if ($person->paused || ($only !== [] && ! in_array($person->id, $only, true))) {
                 $paused[] = $person->id;
             }
         }

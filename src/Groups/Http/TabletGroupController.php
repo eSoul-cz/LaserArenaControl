@@ -235,6 +235,7 @@ class TabletGroupController extends GroupController
                 $input->bool('solo'),
                 $input->bool('fair'),
                 'tablet',
+                $input->ids('people'),
             );
         });
     }

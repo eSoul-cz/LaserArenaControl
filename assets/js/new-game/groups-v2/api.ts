@@ -231,7 +231,8 @@ export class GroupsApi {
         return this.post(`/groups/${id}/queue`, data);
     }
 
-    generate(id: number, data: { size: number; games: number; solo: boolean; fair: boolean }) {
+    /** `people`: draw from these alone. */
+    generate(id: number, data: { size: number; games: number; solo: boolean; fair: boolean; people?: number[] }) {
         return this.post(`/groups/${id}/queue/generate`, data);
     }
 

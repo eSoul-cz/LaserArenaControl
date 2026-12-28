@@ -99,7 +99,10 @@ describe('people of a group on the vests', () => {
         const { form, people, store, server } = await setup();
         server.change(1, (group) => (group.persons.find((item) => item.id === 11)!.code = '9-ANNA1'));
         const group = (await store.load(1))!;
-        people.put(group, group.persons.find((item) => item.id === 11)!);
+        people.put(
+            group,
+            group.persons.find((item) => item.id === 11)!,
+        );
 
         people.pickAccount(1, { nickname: 'Thor', code: '9-THOR1', rank: 500 });
 

@@ -143,3 +143,71 @@ it('offers both while the next game’s names are typed during a running one', a
     app.unmount();
     host.remove();
 });
+
+/** The list over the form's names; LAC has a game running with `playing` in it, or none. */
+async function formPart(names: string[], playing: string[] | null) {
+    const fake = new FakeGroups();
+    const posted: unknown[] = [];
+    const send = <T>(url: string, options?: RequestOptions) => {
+        if (url === '/groups/running?system=2') return Promise.resolve({ code: playing && 'evo5-playing', group: null, names: playing ?? [] } as T);
+        if (url === '/groups' && options?.method === 'POST') {
+            posted.push(options.body);
+            const persons = (playing ?? names).map((name, at) => fakePerson(91 + at, name));
+            fake.groups.set(9, fakeGroup(9, 'Nová', { persons }));
+            return Promise.resolve(structuredClone(fake.groups.get(9)) as T);
+        }
+        return fake.send<T>(url, options);
+    };
+    const store = useGroupStore(new GroupsApi(send as Send), '');
+    const form = newForm();
+    names.forEach((name, at) => form.setName(at + 1, name));
+    const people = useVestPeople({ form, store, vests: [], storage: memoryStorage() });
+    const long: number[] = [];
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({
+        render: () =>
+            h(SessionGroups, {
+                open: true,
+                system: 2,
+                store,
+                people,
+                archiving: useArchiving(store),
+                form,
+                teams: [],
+                vests: [],
+                group: null,
+                'onUpdate:group': () => {},
+                onLongName: (vest: number) => long.push(vest),
+            }),
+    });
+    app.mount(host);
+    const button = (text: string) => [...host.querySelectorAll('button')].find((item) => item.textContent!.trim() === text);
+    const unmount = () => {
+        app.unmount();
+        host.remove();
+    };
+    return { fake, form, posted, long, button, unmount };
+}
+
+it('adds the rows of the form that do not play the running game as people too', async () => {
+    const { fake, form, button, unmount } = await formPart(['Ada', 'Bob', 'Cyril'], ['Ada', 'Bob']);
+    await vi.waitFor(() => expect(button('Skupina z běžící hry')).toBeDefined());
+
+    button('Skupina z běžící hry')!.click();
+
+    await vi.waitFor(() => expect(form.players[3]!.personId).toBeDefined());
+    expect(fake.group(9).persons.map((person) => person.name)).toEqual(['Ada', 'Bob', 'Cyril']);
+    expect(form.players[3]!.personId).toBe(fake.group(9).persons[2]!.id);
+    unmount();
+});
+
+it('shows the row whose name is past the limit instead of having the whole group refused', async () => {
+    const { posted, long, button, unmount } = await formPart(['Ada', 'Bartoloměj Vavřinec Novotný'], null);
+    await vi.waitFor(() => expect(button('Skupina z této hry')).toBeDefined());
+
+    button('Skupina z této hry')!.click();
+
+    await vi.waitFor(() => expect(long).toEqual([2]));
+    expect(posted).toEqual([]);
+    unmount();
+});

@@ -291,6 +291,12 @@ function pickPlayer(vest: number, record: PlayerRecord): void {
     form.pickPlayer(vest, record);
     sessions?.people.commit(vest);
 }
+/** A name a group cannot take is shown in its row: the drawer closes over it. */
+async function showName(vest: number): Promise<void> {
+    drawer.value = null;
+    await nextTick();
+    document.querySelector<HTMLInputElement>(`input[aria-label="${langText('game.row.name', { vest: String(vest) })}"]`)?.focus();
+}
 function searchFor(vest: number): void {
     search.start(vest, form.players[vest]?.name ?? '');
 }
@@ -492,6 +498,7 @@ function cornerState() {
                     :vests="vestStatus.vests.value"
                     @changed="groups.refresh()"
                     @close="drawer = null"
+                    @long-name="showName"
                 />
                 <AppGroups
                     v-else

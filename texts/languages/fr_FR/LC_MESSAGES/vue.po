@@ -2110,6 +2110,11 @@ msgid "Vyhlásit pořadí skupiny"
 msgstr "Annoncer le classement du groupe"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceGate"
+msgid "Tabule ukáže jen pořadí skupiny. Skrývání výsledků na tabuli zůstane zapnuté."
+msgstr "Le tableau des scores n’affiche que le classement du groupe. Le masquage des résultats sur le tableau reste activé."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rank.announceHidden"
 msgid "Vyhlášením se výsledky této skupiny přestanou skrývat."
 msgstr "L’annonce met fin au masquage des résultats de ce groupe."
@@ -2538,6 +2543,11 @@ msgstr "%{name} : retiré du gilet %{vest}"
 msgctxt "sessionGroups.vests.team"
 msgid "%{team}: na vestách %{vests}"
 msgstr "%{team} : sur les gilets %{vests}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.tooLong"
+msgid "Vesta %{vest}: jméno má %{count} znaků, nejvíc %{max}. Zkraťte ho."
+msgstr "Gilet %{vest} : le nom compte %{count} caractères, %{max} au maximum. Raccourcissez-le."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.twice"

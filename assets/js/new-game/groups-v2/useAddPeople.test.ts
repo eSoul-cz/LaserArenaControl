@@ -121,3 +121,24 @@ it('keeps a name that is taken when the part is left before LAC answers', async 
     // The suggested second "Anna" is taken: nobody is left to ask
     await vi.waitFor(() => expect(fake.group(1).persons.map((person) => person.displayName)).toEqual(['Anna', 'Anna 2']));
 });
+
+it('keeps pasted names past the limit with their group while the page shows another one', async () => {
+    const fake = new FakeGroups([fakeGroup(1, 'Testers'), fakeGroup(2, 'Others')]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    await store.load(1);
+    await store.load(2);
+    /** The names waiting by the lines of a part that shows the group, mounted anew. */
+    const waiting = (id: number, paste: string[] = []) => {
+        const scope = effectScope();
+        const adding = scope.run(() => useAddPeople({ group: () => store.get(id)!, store, keyOf: (team) => team.id, maxSkill: () => 3 }))!;
+        if (paste.length) adding.addLines(paste, null);
+        const names = adding.long.value.map((entry) => entry.name);
+        scope.stop();
+        return names;
+    };
+    const long = 'Bartoloměj Vavřinec Novotný';
+
+    expect(waiting(1, [long])).toEqual([long]);
+    expect(waiting(2)).toEqual([]);
+    expect(waiting(1)).toEqual([long]);
+});

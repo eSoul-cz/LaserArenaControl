@@ -2110,6 +2110,11 @@ msgid "Vyhlásit pořadí skupiny"
 msgstr "Оголосити рейтинг групи"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceGate"
+msgid "Tabule ukáže jen pořadí skupiny. Skrývání výsledků na tabuli zůstane zapnuté."
+msgstr "Табло покаже лише рейтинг групи. Приховування результатів на табло залишиться увімкненим."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rank.announceHidden"
 msgid "Vyhlášením se výsledky této skupiny přestanou skrývat."
 msgstr "Після оголошення результати цієї групи більше не приховуються."
@@ -2538,6 +2543,11 @@ msgstr "%{name}: знято з жилета %{vest}"
 msgctxt "sessionGroups.vests.team"
 msgid "%{team}: na vestách %{vests}"
 msgstr "%{team}: на жилетах %{vests}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.tooLong"
+msgid "Vesta %{vest}: jméno má %{count} znaků, nejvíc %{max}. Zkraťte ho."
+msgstr "Жилет %{vest}: ім’я має %{count} символів, щонайбільше %{max}. Скоротіть його."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.twice"

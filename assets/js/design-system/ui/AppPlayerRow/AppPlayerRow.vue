@@ -193,7 +193,7 @@ watch(
             >
                 <template v-if="note?.sign && note.action" #sign>
                     <!-- A press must not take the focus off the name: the field would commit under the click. -->
-                    <button type="button" class="app-player-row__sign" :title="note.action.label" @mousedown.prevent @click="note.action.run()">
+                    <button type="button" class="app-player-row__sign" :title="note.action.label" @mousedown.prevent @click="runNote">
                         {{ note.sign }}<span class="visually-hidden"> {{ note.text }}. {{ note.action.label }}</span>
                     </button>
                 </template>

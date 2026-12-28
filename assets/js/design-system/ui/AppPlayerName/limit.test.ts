@@ -37,3 +37,29 @@ it('stops typing at the limit and keeps a longer paste whole and marked, never c
     app.unmount();
     host.remove();
 });
+
+it('cuts what an Android keyboard composed past the limit, which no beforeinput can stop', async () => {
+    const value = ref('Bartoloměj Vavřin');
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({
+        render: () =>
+            h(AppPlayerName, {
+                label: 'Jméno',
+                maxlength: 20,
+                softLimit: true,
+                modelValue: value.value,
+                'onUpdate:modelValue': (text: string) => (value.value = text),
+            }),
+    });
+    app.mount(host);
+    const input = host.querySelector('input')!;
+    input.dispatchEvent(new CompositionEvent('compositionstart'));
+    input.value = 'Bartoloměj Vavřinovič';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText' }));
+    input.dispatchEvent(new CompositionEvent('compositionend'));
+    await nextTick();
+
+    expect([value.value, input.value]).toEqual(['Bartoloměj Vavřinovi', 'Bartoloměj Vavřinovi']);
+    app.unmount();
+    host.remove();
+});

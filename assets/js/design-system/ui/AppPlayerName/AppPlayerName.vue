@@ -119,6 +119,19 @@ function onBeforeInput(event: InputEvent) {
     }
 }
 
+/** An Android keyboard composes a word, which no `beforeinput` can stop: what it wrote past the limit goes after it. */
+let composedFrom = 0;
+const onCompositionStart = (event: CompositionEvent) => (composedFrom = (event.target as HTMLInputElement).value.length);
+function onCompositionEnd(event: CompositionEvent) {
+    const input = event.target as HTMLInputElement;
+    // A longer paste stays whole: only what the composition added goes
+    const keep = Math.max(props.maxlength, composedFrom);
+    if (!props.softLimit || input.value.length <= keep) return;
+    input.value = input.value.slice(0, keep);
+    announce(langText('setup.name.limit', { max: String(props.maxlength) }));
+    emit('update:modelValue', input.value);
+}
+
 function onInput(event: Event) {
     const value = (event.target as HTMLInputElement).value;
     emit('update:modelValue', value);
@@ -215,6 +228,8 @@ function onBlur() {
             :value="modelValue"
             @beforeinput="onBeforeInput"
             @input="onInput"
+            @compositionstart="onCompositionStart"
+            @compositionend="onCompositionEnd"
             @keydown="onKeydown"
             @focus="focused = true"
             @blur="onBlur"

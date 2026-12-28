@@ -1,5 +1,5 @@
 /** LAC's `/groups` endpoints (routes/sessionGroups.php). Every write of one group answers with the whole group. */
-import type { PlayerRecord, QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
+import type { HidingStatus, PlayerRecord, QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
 import { HttpError, request, type RequestOptions } from '@/utils/http';
 
 export type Send = <T>(url: string, options?: RequestOptions) => Promise<T>;
@@ -141,6 +141,11 @@ export class GroupsApi {
 
     rename(id: number, name: string) {
         return this.patch(`/groups/${id}`, { name });
+    }
+
+    /** The gate's own switch to hide results, which announcing a group's ranking leaves as it is. */
+    gateHiding() {
+        return this.send<HidingStatus>('/api/results-hiding');
     }
 
     /** "Skrýt výsledky této skupiny". */

@@ -24,8 +24,15 @@ export function useArchiving(store: Pick<GroupStore, 'api' | 'write'>, archived:
     }
 
     async function commit(id: number) {
-        if (!undo(id)) return;
-        await store.write(id, (api) => api.archive(id));
+        const entry = waiting.get(id);
+        if (!entry) return;
+        notifications.dismiss(entry.notice);
+        // Kept until the request goes out: a page left while an earlier write runs sends it itself
+        await store.write(id, async (api) => {
+            if (waiting.get(id) !== entry) return undefined;
+            waiting.delete(id);
+            return api.archive(id);
+        });
         archived();
     }
 

@@ -4,7 +4,7 @@
  * The question never takes the keyboard: the next name can be typed at once.
  */
 import { activeTeams, NAME_MAX, nameKey, type PersonDraft, type PlayerRecord, type SessionGroup, type SessionTeam } from '@/design-system';
-import { getCurrentScope, onScopeDispose, shallowReactive, shallowRef } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, shallowReactive, shallowRef, type ShallowRef } from 'vue';
 import { sameNameConflict, type NewPerson, type SameNameConflict } from './api';
 import { distinctNames, storedStars } from './people';
 import type { GroupStore } from './useGroupStore';
@@ -38,6 +38,16 @@ export interface TakenName extends SameName {
 interface Line {
     restore(draft: PersonDraft): boolean;
 }
+
+interface LongName {
+    group: number;
+    name: string;
+    team: number | string | null;
+    at: number | null;
+}
+
+/** By the page's store: the names outlive the part that shows their group. */
+const kept = new WeakMap<object, ShallowRef<LongName[]>>();
 
 export function useAddPeople({ group, store, keyOf, maxSkill, takenMs }: AddPeopleOptions) {
     const suggestions = shallowRef<PlayerRecord[]>([]);
@@ -80,8 +90,10 @@ export function useAddPeople({ group, store, keyOf, maxSkill, takenMs }: AddPeop
     const lost = shallowRef<{ draft: PersonDraft; at: number | null }[]>([]);
     /** People just added whose name looks like somebody's: the sign stands by the line too, where the operator types. */
     const alike = shallowRef<{ id: number; at: number | null }[]>([]);
-    /** Pasted names past the limit: not added, kept by the line to be shortened. */
-    const long = shallowRef<{ name: string; team: number | string | null; at: number | null }[]>([]);
+    /** Pasted names past the limit: not added, kept by the line of their group to be shortened. */
+    const every = kept.get(store) ?? shallowRef<LongName[]>([]);
+    kept.set(store, every);
+    const long = computed(() => every.value.filter((entry) => entry.group === group().id));
 
     /** Back into its line, else beside it: nothing typed is lost. */
     function refused(draft: PersonDraft, line: Line | null, at: number | null) {
@@ -196,7 +208,7 @@ export function useAddPeople({ group, store, keyOf, maxSkill, takenMs }: AddPeop
         decide();
         const fit = names.filter((name) => name.length <= NAME_MAX);
         const over = names.filter((name) => name.length > NAME_MAX);
-        if (over.length) long.value = [...long.value, ...over.map((name) => ({ name, team, at }))];
+        if (over.length) every.value = [...every.value, ...over.map((name) => ({ group: group().id, name, team, at }))];
         if (!fit.length) return;
         const id = group().id;
         void store.write(id, async (api) => {
@@ -217,8 +229,8 @@ export function useAddPeople({ group, store, keyOf, maxSkill, takenMs }: AddPeop
     }
 
     /** A long name shortened by the line, or given up (null). */
-    function shortened(entry: (typeof long.value)[number], name: string | null) {
-        long.value = long.value.filter((other) => other !== entry);
+    function shortened(entry: LongName, name: string | null) {
+        every.value = every.value.filter((other) => other !== entry);
         if (name !== null) addLines([name], entry.team, entry.at);
     }
 

@@ -71,6 +71,7 @@ sessionGroups:
 		announceOnGate: 'Vyhlásit na tabuli'
 		announceHidden: 'Vyhlášením se výsledky této skupiny přestanou skrývat.'
 		announceShown: 'Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně.'
+		announceGate: 'Tabule ukáže jen pořadí skupiny. Skrývání výsledků na tabuli zůstane zapnuté.'
 		announced: 'Výsledky jsou na tabuli.'
 		print: 'List k tisku'
 		hide: 'Skrýt výsledky této skupiny'
@@ -191,6 +192,7 @@ sessionGroups:
 		empty: 'Všichni jsou na vestách, nebo mají pauzu.'
 		respect: 'Respektovat preferenci vesty'
 	vests:
+		tooLong: 'Vesta %{vest}: jméno má %{count} znaků, nejvíc %{max}. Zkraťte ho.'
 		sign: '%{name}?'
 		put: '%{name}: vesta %{vest}'
 		replaced: 'Na vestě %{vest} je teď %{name} místo: %{before}'

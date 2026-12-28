@@ -47,3 +47,31 @@ it('does at once what was asked for when the page is left before the time is up'
     expect(sent()).toBe(1);
     scope.stop();
 });
+
+it('still archives when the page is left while an earlier write holds the request back', async () => {
+    const fake = new FakeGroups([fakeGroup(1, 'Testers')]);
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const store = useGroupStore(
+        new GroupsApi(async <T>(url: string, options?: Parameters<typeof fake.send>[1]) => {
+            if (url === '/groups/1' && options?.method === 'PATCH') await slow;
+            return fake.send<T>(url, options);
+        }),
+        '',
+    );
+    const scope = effectScope();
+    const archiving = scope.run(() => useArchiving(store))!;
+    const sent = () => fake.log.filter(({ url }) => url === '/groups/1/archive').length;
+
+    void store.write(1, (api) => api.rename(1, 'Later'));
+    archiving.archive({ id: 1, name: 'Testers' }, 2);
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sent()).toBe(1);
+
+    // The queued write does not send it a second time
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent()).toBe(1);
+    scope.stop();
+});

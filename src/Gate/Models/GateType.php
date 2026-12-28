@@ -166,10 +166,6 @@ class GateType extends BaseModel
             }
         }
 
-        /** @var Cache $cache */
-        $cache = App::getService('cache');
-        $cache->remove('gateType.' . $this->id . '.screens');
-
         return $success;
     }
 
@@ -212,6 +208,10 @@ class GateType extends BaseModel
     }
 
     /**
+     * The query keeps the rows in the cache, not the models: the screens are the objects of the model registry, the same
+     * ones a request changes and saves. Copies from a cache of their own would be a second object for one row (saving
+     * validates the screen's gate and loads them), and saving the gate would write their old values over the new ones.
+     *
      * @return ModelCollection<GateScreenModel&LoadedModel>
      */
     protected function loadScreens(): ModelCollection {
@@ -219,32 +219,11 @@ class GateType extends BaseModel
             return new ModelCollection();
         }
 
-        /** @var non-empty-string[] $tags */
-        $tags = array_merge(
-            [
-                'models',
-                GateScreenModel::TABLE,
-                $this::TABLE,
-                $this::TABLE . '/' . $this->id,
-                $this::TABLE . '/' . $this->id . '/relations',
-            ],
-            GateScreenModel::CACHE_TAGS,
-        );
-
-        $cache = App::getService('cache');
-        assert($cache instanceof Cache);
         return new ModelCollection(
-            $cache->load(
-                'gateType.' . $this->id . '.screens',
-                fn () => GateScreenModel::query()
-                    ->where('id_gate = %i', $this->id)
-                    ->orderBy('order')
-                    ->get(),
-                [
-                    Cache::Tags => $tags,
-                    Cache::Expire => '7 days',
-                ],
-            ),
+            GateScreenModel::query()
+                ->where('id_gate = %i', $this->id)
+                ->orderBy('order')
+                ->get(),
         );
     }
 }

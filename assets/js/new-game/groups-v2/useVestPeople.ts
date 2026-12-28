@@ -2,8 +2,19 @@
  * People of session groups on the vests of the new game form: one person or a whole team, the question when the game is
  * for another group, the offer of who is not on a vest yet and the notes under the rows.
  */
+import { useNotifications } from '@/composables/useNotifications';
 import { langText } from '@/copy';
-import { announce, nameKey, type Person, type SessionGroup, type SessionTeam, type TeamKey, type Vest, type VestNote } from '@/design-system';
+import {
+    announce,
+    nameKey,
+    sentences,
+    type Person,
+    type SessionGroup,
+    type SessionTeam,
+    type TeamKey,
+    type Vest,
+    type VestNote,
+} from '@/design-system';
 import { asSkill, isActive, starScale } from '@/game-form/players';
 import type { GameMode } from '@/game-form/types';
 import type { GameForm } from '@/game-form/useGameForm';
@@ -75,7 +86,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         (count) => {
             if (count > 0) return;
             guests.clear();
-            form.setQueueItem(null);
+            form.setLineup(null);
         },
     );
 
@@ -354,7 +365,8 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
 
     /**
      * The team of a side: the one with at least half of the colour's players among its people, none when two have half
-     * each. LAC then takes a swap as the team's new people.
+     * each. LAC then takes a swap as the team's new people. A side that was put together from people (at least half of
+     * the colour still are those) is no team, whatever teams they come from: naming one would rewrite it.
      */
     const sideTeams = computed(() => {
         const group = formGroup.value;
@@ -370,7 +382,14 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             if (side) side.push(team);
             else sides.set(player.team, [team]);
         }
+        const lineup = form.lineup();
+        const loose = lineup?.group === group.id ? lineup.loose : [];
+        const isLoose = (colour: TeamKey) => {
+            const on = form.activeVests.value.filter((vest) => form.players[vest]!.team === colour);
+            return loose.some((side) => on.filter((vest) => side.includes(form.players[vest]!.personId!)).length * 2 >= on.length);
+        };
         for (const [colour, players] of sides) {
+            if (isLoose(colour)) continue;
             const counts = new Map<number, number>();
             for (const team of players) if (team !== null) counts.set(team, (counts.get(team) ?? 0) + 1);
             const halves = [...counts].filter(([, count]) => count * 2 >= players.length);
@@ -381,6 +400,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 
     function loadGame(group: SessionGroup, game: GameToLoad): void {
+        const before = form.activeVests.value.map((vest) => form.players[vest]!.personId);
         // The form becomes this group's game: nobody of another group stays.
         for (const vest of [...form.activeVests.value]) form.clearPlayer(vest);
         form.groupCreated(group.id, group.name);
@@ -393,12 +413,15 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             ...side,
             team: group.teams.find((team) => team.id === side.teamId),
         }));
-        const players = sides.flatMap((side) =>
+        const wanted = sides.flatMap((side) =>
             side.people.flatMap((id) => {
                 const person = group.persons.find((item) => item.id === id);
                 return person ? [{ person, colour: form.showTeams.value ? side.color : null }] : [];
             }),
         );
+        // Those on a pause stay out, also where the team of a prepared game brought them
+        const players = wanted.filter((player) => !player.person.paused);
+        const paused = wanted.flatMap((player) => (player.person.paused ? [player.person.displayName] : []));
         const given = assignVests(
             players.map((player) => player.person),
             toValue(vests),
@@ -414,9 +437,19 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             if (side.team) form.setTeamName(side.color, side.team.name);
             else form.resetTeamName(side.color);
         }
-        form.setQueueItem(game.queueItem === undefined ? null : { id: game.queueItem, group: group.id });
+        form.setLineup({
+            group: group.id,
+            queueItem: game.queueItem ?? null,
+            people: [...given.keys()],
+            loose: sides.flatMap((side) => (side.teamId === null ? [side.people.filter((id) => given.has(id))] : [])),
+        });
         const left = players.length - given.size;
-        if (left > 0) announce(langText('sessionGroups.vests.short', { count: String(left) }), true);
+        const said = [
+            before.some((id) => id === undefined || !given.has(id)) ? langText('sessionGroups.vests.overwritten') : '',
+            paused.length ? langText('sessionGroups.vests.without', { names: paused.join(', ') }) : '',
+            left > 0 ? langText('sessionGroups.vests.short', { count: String(left) }) : '',
+        ];
+        if (said.some(Boolean)) useNotifications().notify({ type: 'warning', content: sentences(said) });
     }
 
     const dropTarget = shallowRef<number | null>(null);

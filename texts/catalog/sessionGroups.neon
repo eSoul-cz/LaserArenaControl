@@ -156,6 +156,8 @@ sessionGroups:
 		twice: 'Stejné jméno je už na vestě %{vest}'
 		other: 'Je to někdo jiný'
 		short: 'Vesty nestačí, bez vesty zůstalo: %{count}'
+		overwritten: 'Rozepsaná hra byla přepsána'
+		without: 'Bez: %{names} (pauza)'
 	parts: 'Části skupiny'
 	part:
 		people: 'Hráči a týmy'
@@ -206,6 +208,7 @@ sessionGroups:
 		who: 'Byl to někdo jiný'
 		whoNamed: '%{name}: byl to někdo jiný'
 		swap: 'Prohodit vybrané dva'
+		swapOnly: 'Prohodit jde jen dva hráče z této skupiny.'
 		whoTitle: 'Hra %{number}: kdo hrál jako %{name}?'
 		search: 'Hledat ve skupině'
 		nobody: 'Nikdo ze skupiny'
@@ -237,6 +240,10 @@ sessionGroups:
 		prepaid: 'předplaceno: %{games}'
 		all: 'Zaplatil vše'
 		allNamed: 'Zaplatil vše: %{name}'
+		unfinished: 'nedohrál'
+		paidWhat: 'Zaplaceno: %{what}'
+		unpaidWhat: 'Nezaplaceno: %{what}'
+		everybodyWhat: 'všem %{games}'
 	people:
 		one: '%{count} člověk'
 		few: '%{count} lidé'

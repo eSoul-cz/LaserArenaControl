@@ -15,6 +15,8 @@ export interface PayRow {
     free: boolean;
     owed: number;
     prepaid: number;
+    /** Finished games: nobody has paid up before the first one is over. */
+    played: number;
     /** By game code: the person played, and whether it is paid. */
     games: ReadonlyMap<string, boolean>;
 }
@@ -50,6 +52,13 @@ function onKeydown(event: KeyboardEvent) {
     } else return;
     event.preventDefault();
     next?.focus();
+}
+
+/** The box stays as stored until LAC answers: a payment that fails must not look like one that was made. */
+function toggle(person: number, code: string, box: HTMLInputElement) {
+    const paid = box.checked;
+    box.checked = !paid;
+    emit('pay', person, code, paid);
 }
 
 const owedGames = (count: number) => langTextPlural('sessionGroups.games.one', 'sessionGroups.games.plural', count, { count });
@@ -88,7 +97,13 @@ const owedGames = (count: number) => langTextPlural('sessionGroups.games.one', '
                 <tr>
                     <th :colspan="columns" scope="colgroup" class="app-pay-table__section">{{ section.title }}</th>
                 </tr>
-                <tr v-for="row in section.rows" :key="row.id" :data-person="row.id" :data-highlight="highlight === row.id || undefined">
+                <tr
+                    v-for="row in section.rows"
+                    :key="row.id"
+                    :data-person="row.id"
+                    :data-highlight="highlight === row.id || undefined"
+                    :data-done="(!row.free && !row.owed && row.played > 0) || undefined"
+                >
                     <th scope="row" class="app-pay-table__name">
                         <span class="app-pay-table__swatch" :style="row.color ? { '--team-color': row.color } : undefined" aria-hidden="true"></span>
                         {{ row.name }}
@@ -104,7 +119,7 @@ const owedGames = (count: number) => langTextPlural('sessionGroups.games.one', '
                                     :data-code="game.code"
                                     :data-person="row.id"
                                     :aria-label="langText('sessionGroups.pay.box', { name: row.name, number: String(game.number) })"
-                                    @change="emit('pay', row.id, game.code, ($event.target as HTMLInputElement).checked)"
+                                    @change="toggle(row.id, game.code, $event.target as HTMLInputElement)"
                                 />
                             </label>
                         </template>
@@ -112,9 +127,10 @@ const owedGames = (count: number) => langTextPlural('sessionGroups.games.one', '
                     <td class="app-pay-table__owed">
                         <span v-if="row.free" class="app-pay-table__note">{{ langText('sessionGroups.person.free') }}</span>
                         <span v-else-if="row.owed" class="app-pay-table__owes">{{ owedGames(row.owed) }}</span>
-                        <span v-else-if="row.games.size" class="app-pay-table__paid">
+                        <span v-else-if="row.played" class="app-pay-table__paid">
                             <i class="fa-solid fa-check" aria-hidden="true"></i> {{ langText('sessionGroups.pay.paid') }}
                         </span>
+                        <span v-else class="app-pay-table__note">{{ langText('sessionGroups.pay.unfinished') }}</span>
                         <span v-if="row.prepaid" class="app-pay-table__note">{{
                             langText('sessionGroups.pay.prepaid', { games: owedGames(row.prepaid) })
                         }}</span>

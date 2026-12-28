@@ -30,6 +30,7 @@ const props = defineProps<{
     teams: TeamDef[];
     vests: readonly number[];
 }>();
+const emit = defineEmits<{ loaded: [] }>();
 
 /** A second click while the first write runs would put the games into the line twice: LAC does not tell them apart. */
 let writing = false;
@@ -73,6 +74,11 @@ const suggestion = computed(() => {
 const present = (ids: readonly number[]) => ids.filter((id) => !persons.value.get(id)?.paused);
 const queueSides = (origin: Way, sides: { color: TeamKey; teamId: number | null; people: number[] }[], solo = false) =>
     write((api) => api.queue(props.group.id, { origin, solo, sides: sides.map((side) => ({ ...side, people: present(side.people) })) }));
+/** The suggested teams straight onto the vests; the form says who was left out. */
+function toVests(people: VestPeople, sides: { color: TeamKey; teamId: number | null; people: number[] }[]) {
+    people.loadGame(props.group, { solo: false, sides });
+    emit('loaded');
+}
 
 const chosen = reactive<{ first: number | string | null; second: number | string | null }>({ first: null, second: null });
 const options = computed(() =>
@@ -169,12 +175,7 @@ const generate = () =>
                             color="warning"
                             icon="circle-chevron-up"
                             :aria-describedby="titleId"
-                            @click="
-                                people.loadGame(group, {
-                                    solo: false,
-                                    sides: suggestion!.sides.map((side) => ({ ...side, people: present(side.people) })),
-                                })
-                            "
+                            @click="toVests(people, suggestion!.sides)"
                             >{{ langText('sessionGroups.person.toVest') }}</AppColorButton
                         >
                     </template>
@@ -229,7 +230,8 @@ const generate = () =>
                 </p>
                 <div class="app-prepare-game__numbers">
                     <AppTextField
-                        :model-value="rotation.size || String(size)"
+                        :model-value="rotation.size"
+                        :placeholder="String(size)"
                         type="number"
                         min="1"
                         :label="langText('sessionGroups.play.size')"

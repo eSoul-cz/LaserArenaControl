@@ -1542,6 +1542,11 @@ msgid "Neodehrané zaplacené hry zůstanou předplacené."
 msgstr "Les parties payées non jouées restent prépayées."
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.everybodyWhat"
+msgid "všem %{games}"
+msgstr "tout le monde, %{games}"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.found"
 msgid "Nalezení"
 msgstr "Trouvés"
@@ -1597,6 +1602,11 @@ msgid "Zaplaceno"
 msgstr "Payé"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.paidWhat"
+msgid "Zaplaceno: %{what}"
+msgstr "Payé : %{what}"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.played"
 msgid "hrál"
 msgstr "joué"
@@ -1617,9 +1627,19 @@ msgid "Zpět"
 msgstr "Annuler"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.unfinished"
+msgid "nedohrál"
+msgstr "pas terminé"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.unpaid"
 msgid "Nezaplatili"
 msgstr "Impayés"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.unpaidWhat"
+msgid "Nezaplaceno: %{what}"
+msgstr "Non payé : %{what}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.who"
@@ -1942,6 +1962,11 @@ msgid "Prohodit vybrané dva"
 msgstr "Échanger les deux choisis"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.swapOnly"
+msgid "Prohodit jde jen dva hráče z této skupiny."
+msgstr "Seuls deux joueurs de ce groupe peuvent être échangés."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.up"
 msgid "Posunout dopředu"
 msgstr "Avancer"
@@ -2147,6 +2172,11 @@ msgid "Je to někdo jiný"
 msgstr "C’est quelqu’un d’autre"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.overwritten"
+msgid "Rozepsaná hra byla přepsána"
+msgstr "La partie en préparation a été remplacée"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.put"
 msgid "%{name}: vesta %{vest}"
 msgstr "%{name} : gilet %{vest}"
@@ -2180,6 +2210,11 @@ msgstr "Le gilet %{vest} porte déjà ce nom"
 msgctxt "sessionGroups.vests.wishes"
 msgid "Chce vestu %{vest}"
 msgstr "Souhaite le gilet %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.without"
+msgid "Bez: %{names} (pauza)"
+msgstr "Sans : %{names} (en pause)"
 
 #: texts/catalog/setup.neon
 msgctxt "setup.clearAll"

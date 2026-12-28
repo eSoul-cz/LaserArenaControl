@@ -62,4 +62,10 @@
         border-block-end: thin solid var(--border);
         text-align: start;
     }
+
+    .app-played-game__note {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
 }

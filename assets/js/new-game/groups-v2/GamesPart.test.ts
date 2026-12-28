@@ -53,3 +53,46 @@ it('offers for a result only people who are not on another vest of that game', a
     expect([...document.querySelectorAll('.app-group-games__people button')].map((button) => button.textContent!.trim())).toEqual(['Cyril']);
     app.unmount();
 });
+
+it('does not swap a result with a guest, who is nobody here', async () => {
+    const player = (vest: number, personId: number | null, name: string) => ({
+        vest,
+        personId,
+        name,
+        color: 0 as const,
+        score: 0,
+        skill: null,
+        position: null,
+    });
+    const fake = new FakeGroups([
+        fakeGroup(1, 'Testers', {
+            persons: [fakePerson(11, 'Anna')],
+            gamesPlayed: [
+                {
+                    code: 'g1',
+                    number: 1,
+                    start: null,
+                    state: 'finished',
+                    mode: 'Solo',
+                    solo: true,
+                    sides: [],
+                    players: [player(1, 11, 'Anna'), player(2, null, 'Karel')],
+                    otherGroups: [],
+                },
+            ],
+        }),
+    ]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    const group = (await store.load(1))!;
+    const people = useVestPeople({ form: newForm(), store, vests: [], storage: memoryStorage() });
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({ render: () => h(GamesPart, { group, store, people, teams: [], vests: [] }) });
+    app.mount(host);
+
+    host.querySelectorAll<HTMLInputElement>('.app-played-game__body input[type="checkbox"]').forEach((box) => box.click());
+    await nextTick();
+    const swap = [...host.querySelectorAll('button')].find((button) => button.textContent!.trim() === 'Prohodit vybrané dva')!;
+
+    expect(swap.disabled).toBe(true);
+    app.unmount();
+});

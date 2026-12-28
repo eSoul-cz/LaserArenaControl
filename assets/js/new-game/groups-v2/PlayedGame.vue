@@ -23,9 +23,15 @@ const score = computed(() =>
     props.game.solo ? '' : props.game.sides.map((side) => [side.name, side.score].filter((part) => part !== null).join(' ')).join(' × '),
 );
 
+/**
+ * A result belongs to a person of the group, so two of them can change places. A guest of another group or a player who
+ * is nobody has none here: LAC would leave one row without its person and give their result away.
+ */
+const swappable = computed(() => pair.value.length === 2 && pair.value.every((player) => player.personId !== null));
+
 function swap() {
     const [first, second] = pair.value;
-    if (!first || !second) return;
+    if (!first || !second || !swappable.value) return;
     selected.clear();
     emit('swap', first, second);
 }
@@ -83,9 +89,8 @@ function swap() {
                     </tr>
                 </tbody>
             </table>
-            <AppColorButton size="s" icon="shuffle" :disabled="pair.length !== 2" @click="swap">{{
-                langText('sessionGroups.play.swap')
-            }}</AppColorButton>
+            <AppColorButton size="s" icon="shuffle" :disabled="!swappable" @click="swap">{{ langText('sessionGroups.play.swap') }}</AppColorButton>
+            <p v-if="pair.length === 2 && !swappable" class="app-played-game__note">{{ langText('sessionGroups.play.swapOnly') }}</p>
         </div>
     </li>
 </template>

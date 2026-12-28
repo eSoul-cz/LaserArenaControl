@@ -75,6 +75,11 @@
         font-weight: 700;
     }
 
+    /* Everything they played is paid: crossed out */
+    .app-pay-table__table tr[data-done] th.app-pay-table__name {
+        text-decoration: line-through;
+    }
+
     .app-pay-table__note {
         display: block;
         color: var(--text-muted);

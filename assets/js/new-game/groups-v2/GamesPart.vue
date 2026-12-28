@@ -71,10 +71,17 @@ function load(game: QueuedGame) {
     emit('loaded');
 }
 
-function move(index: number, step: 1 | -1) {
-    const order = queue.value.map((game) => game.id);
-    [order[index], order[index + step]] = [order[index + step]!, order[index]!];
-    write((api) => api.reorder(props.group.id, order));
+/** In the line as it is when this click's turn comes: a second click right after the first moves the game on. */
+function move(id: number, step: 1 | -1) {
+    write(async (api) => {
+        const line = (props.store.get(props.group.id) ?? props.group).queue;
+        const order = [...line].sort((a, b) => a.sort - b.sort).map((game) => game.id);
+        const at = order.indexOf(id);
+        const to = at + step;
+        if (at < 0 || to < 0 || to >= order.length) return undefined;
+        [order[at], order[to]] = [order[to]!, id];
+        return api.reorder(props.group.id, order);
+    });
 }
 
 /* "Byl to někdo jiný": whose a result is. */
@@ -118,7 +125,7 @@ const swap = (game: SessionGame, first: GamePlayer, second: GamePlayer) =>
             :players="gamePills(game)"
         />
 
-        <PrepareGame :group="group" :store="store" :people="people" :teams="teams" :vests="vests" />
+        <PrepareGame :group="group" :store="store" :people="people" :teams="teams" :vests="vests" @loaded="emit('loaded')" />
 
         <section class="app-group-games__section" aria-labelledby="app-group-games-queue">
             <h3 id="app-group-games-queue">{{ langText('sessionGroups.play.queued') }}</h3>
@@ -139,7 +146,7 @@ const swap = (game: SessionGame, first: GamePlayer, second: GamePlayer) =>
                                 :label="langText('sessionGroups.play.up')"
                                 :aria-describedby="titleId"
                                 :disabled="index === 0"
-                                @click="move(index, -1)"
+                                @click="move(game.id, -1)"
                             />
                             <AppColorButton
                                 color="secondary"
@@ -147,7 +154,7 @@ const swap = (game: SessionGame, first: GamePlayer, second: GamePlayer) =>
                                 :label="langText('sessionGroups.play.down')"
                                 :aria-describedby="titleId"
                                 :disabled="index === queue.length - 1"
-                                @click="move(index, 1)"
+                                @click="move(game.id, 1)"
                             />
                             <AppColorButton
                                 color="danger"

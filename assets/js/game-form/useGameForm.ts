@@ -10,7 +10,7 @@ import {
     type ShallowRef,
     type WritableComputedRef,
 } from 'vue';
-import { buildExport, buildLoadBody, type FormSnapshot } from './export';
+import { buildExport, buildLoadBody, type FormSnapshot, type GroupLineup } from './export';
 import { groupGame } from './groupGame';
 import { asSkill, blankPlayer, isActive, isAnotherName, isBirthday, starScale } from './players';
 import type {
@@ -97,8 +97,9 @@ export interface GameForm {
     setPerson(vest: number, person: { id: number; name: string; code: string }): void;
     /** By colour: the session group's team whose people are the whole side; it goes with the load. */
     setSideTeams(teams: Readonly<Record<number, number>>): void;
-    /** The session group's prepared game put into the form; the load says so. */
-    setQueueItem(item: { id: number; group: number } | null): void;
+    /** The session group's game put into the form: what of it the load says, and what is saved with the form. */
+    setLineup(lineup: GroupLineup | null): void;
+    lineup(): GroupLineup | null;
     /** A row dragged onto another: the players trade their vests. */
     swap(a: number, b: number): void;
     clearAll(): void;
@@ -155,11 +156,11 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         customGroupName: '',
         addedGroups: [] as GroupOption[],
         tableId: null as number | null,
+        lineup: null as GroupLineup | null,
     });
     const { players } = state;
     /** Not a part of the form's look or of what is saved: derived from the people on the vests. */
     let sideTeams: Readonly<Record<number, number>> = {};
-    let queueItem: { id: number; group: number } | null = null;
     const problems = shallowRef<FormProblems>(noProblems());
     const changed = () => (problems.value = noProblems());
     // One object per row, new only when that row changes: a key typed in one row redraws no other.
@@ -361,7 +362,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
     }
 
     function clearAll(): void {
-        queueItem = null;
+        state.lineup = null;
         for (const vest of order.value) Object.assign(players[vest]!, blankPlayer());
         for (const team of offer().teams) state.teamNames[team.key] = team.defaultName;
         state.group = null;
@@ -633,7 +634,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         putPerson,
         setPerson,
         setSideTeams: (teams) => void (sideTeams = teams),
-        setQueueItem: (item) => void (queueItem = item),
+        setLineup: (lineup) => void (state.lineup = lineup),
+        lineup: () => state.lineup,
         groupCreated(id, name) {
             addGroup(id, name);
             state.group = id;
@@ -660,7 +662,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
                 tableSelect: offer().tables ? state.tableId : undefined,
                 maxSkill: state.maxSkill,
                 sideTeams,
-                queueItem,
+                lineup: state.lineup,
             }),
         watched: () => [state, music.state, memory.memory],
     };

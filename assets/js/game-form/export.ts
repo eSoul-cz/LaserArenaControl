@@ -4,6 +4,17 @@ import { isActive } from './players';
 import type { FormPlayer, GameExport, GameMode, GroupChoice, LoadBody, MaxSkill, TableOption } from './types';
 import type { PlayerLink } from './usePlayerLinks';
 
+/** What the form keeps about the session group's game put into it: saved with the form, gone when it is cleared. */
+export interface GroupLineup {
+    group: number;
+    /** The prepared game it is, if it is one. */
+    queueItem: number | null;
+    /** Who was put on the vests. */
+    people: number[];
+    /** The sides put together from people, who were no team: no team is read into them, by who was on each. */
+    loose: number[][];
+}
+
 export interface FormSnapshot {
     players: Readonly<Record<number, Readonly<FormPlayer>>>;
     /** The vest numbers in the order of the rows. */
@@ -85,8 +96,7 @@ export function buildLoadBody(
         maxSkill: MaxSkill;
         /** By colour: the session group's team that is the side. */
         sideTeams?: Readonly<Record<number, number>>;
-        /** The prepared game of the group that is in the form. */
-        queueItem?: { id: number; group: number } | null;
+        lineup?: GroupLineup | null;
     },
 ): LoadBody {
     const { mode } = form;
@@ -121,7 +131,14 @@ export function buildLoadBody(
         body.groupName = form.group && form.group.choice !== 'new' ? form.group.name : '';
     }
     if (extra.tableSelect !== undefined) body.tableSelect = extra.tableSelect === null ? '' : String(extra.tableSelect);
-    // Only while the game is still that group's.
-    if (extra.queueItem && form.group?.choice === extra.queueItem.group) body.groupQueue = extra.queueItem.id;
+    const { lineup } = extra;
+    // The prepared game only while it is still that group's and at least half of its people are still on the vests
+    if (lineup && lineup.queueItem !== null && form.group?.choice === lineup.group) {
+        const still = form.order.filter((vest) => {
+            const player = form.players[vest]!;
+            return isActive(player) && player.personId !== undefined && lineup.people.includes(player.personId);
+        });
+        if (still.length * 2 >= lineup.people.length) body.groupQueue = lineup.queueItem;
+    }
     return body;
 }

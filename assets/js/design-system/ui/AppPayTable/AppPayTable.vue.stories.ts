@@ -10,6 +10,7 @@ const row = (id: number, name: string, extra: Partial<PayRow> = {}): PayRow => (
     free: false,
     owed: 2,
     prepaid: 0,
+    played: 2,
     games: new Map([
         ['a', false],
         ['b', false],

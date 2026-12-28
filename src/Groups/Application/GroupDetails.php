@@ -542,8 +542,8 @@ final readonly class GroupDetails
      *
      * @return list<Current>
      */
-    public function currentGames(): array {
-        $games = $this->current->all();
+    public function currentGames(bool $forNewGroup = false): array {
+        $games = $this->current->all($forNewGroup);
         $loads = $this->repository->loads(
             array_values(array_filter(array_map(static fn (CurrentGame $game) => $game->loadId, $games))),
         );
@@ -594,7 +594,7 @@ final readonly class GroupDetails
                 return ['code' => null, 'group' => null, 'names' => []];
             }
         }
-        foreach ($this->currentGames() as $current) {
+        foreach ($this->currentGames(forNewGroup: true) as $current) {
             if ($current['game']->system === $system) {
                 return ['code' => $current['game']->code, 'group' => $current['group'], 'names' => array_column($current['game']->players, 'name')];
             }

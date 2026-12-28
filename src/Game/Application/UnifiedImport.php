@@ -99,6 +99,7 @@ class UnifiedImport
                 return $this->write($parsed, $match, $revisions);
             });
             $this->groupLinks->publish($revisions);
+            $this->groupLinks->imported($parsed->getMeta());
         } finally {
             // A process that read the game while the transaction was open may have cached the old one.
             $parsed->clearCache();

@@ -65,10 +65,9 @@ final readonly class Groups
      * @throws GroupError
      */
     public function createFromGame(?string $name, string $code): GroupDetail {
-        foreach ($this->details->currentGames() as $current) {
-            if ($current['game']->code === $code) {
-                return $this->fromCurrent($name, $current);
-            }
+        $current = $this->onConsole($code);
+        if ($current !== null) {
+            return $this->fromCurrent($name, $current);
         }
 
         $id = null;
@@ -187,6 +186,28 @@ final readonly class Groups
         $this->events->trigger('gate-reload', ['type' => 'group-results', 'group' => $groupId, 'time' => time()]);
 
         return $group;
+    }
+
+    /**
+     * The game a console's code names. A game read as loaded may have started meanwhile: it is the playing one then.
+     *
+     * @return array{game:CurrentGame,group:int|null,vests:array<int,int>,teams:array<int,int>}|null
+     */
+    private function onConsole(string $code): ?array {
+        $games = $this->details->currentGames(forNewGroup: true);
+        $codes = [$code];
+        if (str_ends_with($code, '-loaded')) {
+            $codes[] = substr($code, 0, -strlen('loaded')) . 'playing';
+        }
+        foreach ($codes as $wanted) {
+            foreach ($games as $current) {
+                if ($current['game']->code === $wanted) {
+                    return $current;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

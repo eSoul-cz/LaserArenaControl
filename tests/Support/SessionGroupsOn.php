@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Core\Info;
 use App\CQRS\AsyncCommandBus;
 use App\CQRS\CommandHandlers\ClearGroupsCommandHandler;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\UnifiedImport;
 use App\Groups\Application\SessionGroupsSwitch;
+use App\Groups\Infrastructure\CurrentGames;
 use App\Services\EventService;
 use App\Services\ImportService;
 use App\Services\Mercure\MercureHub;
@@ -63,6 +65,8 @@ trait SessionGroupsOn
             $container->addService($name, $service);
         }
         self::switches(false);
+        // What LAC remembers of the consoles
+        Info::set(CurrentGames::MEMORY, null);
     }
 
     private static function switches(bool $on): void {

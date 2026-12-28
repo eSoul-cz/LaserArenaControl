@@ -15,36 +15,63 @@ use Throwable;
 /**
  * The games on the consoles right now, as the import left them (`<system>-game-loaded`, `<system>-game-started`), for
  * as long as the new game page shows them as such.
+ *
+ * The console writes its file some seconds after a load and after a start, and the file comes to LAC later still, so
+ * LAC also remembers what it loaded itself.
  */
 final readonly class CurrentGames
 {
+    /**
+     * What LAC remembers itself, in one value so that asking costs one query at most: `sent`, the game it last loaded on
+     * a console of each system, and `ended`, the loads that are on a console no more.
+     */
+    public const string MEMORY = 'groups-consoles';
+    private const int KEPT_ENDED = 20;
+
     public function __construct(private Config $config) {
     }
 
     /**
+     * @param bool $forNewGroup Making a group of the game: a loaded game counts for as long as a started one, since
+     *                          the console may still start it
+     *
      * @return list<CurrentGame> The playing game before the loaded one of each system
      * @throws Throwable When a state cannot be read: that is not the same as no game
      */
-    public function all(): array {
-        $env = $this->config->getConfig('ENV');
-        $loadedFor = (int) ($env['GAME_LOADED_TIME'] ?? 300);
-        $startedFor = (int) ($env['GAME_STARTED_TIME'] ?? 1800);
+    public function all(bool $forNewGroup = false): array {
+        [$loadedFor, $startedFor] = $this->times();
+        if ($forNewGroup) {
+            $loadedFor = $startedFor;
+        }
         $now = time();
+        $memory = $this->memory();
 
         $games = [];
         foreach (GameFactory::getSupportedSystems() as $system) {
-            $playing = $this->read($system . '-game-started');
-            if ($playing !== null && $playing->start !== null && $now - $playing->start->getTimestamp() <= $startedFor) {
-                $games[] = $this->current($playing, $system, 'playing');
-            } else {
+            $playing = $this->file($system . '-game-started', $memory['ended']);
+            $loaded = $this->file($system . '-game-loaded', $memory['ended']);
+            $sent = self::sent($memory, $system);
+            if ($playing !== null && ($playing->start === null || $now - $playing->start->getTimestamp() > $startedFor)) {
                 $playing = null;
             }
-            $loaded = $this->read($system . '-game-loaded');
+            if ($playing !== null) {
+                $games[] = $this->current($playing, $system, 'playing');
+            }
+
             if (
-                $loaded !== null && $loaded->fileTime !== null && $now - $loaded->fileTime->getTimestamp() <= $loadedFor
-                // Not the file of the game that is playing already
-                && ($playing === null || $loaded->fileTime > $playing->start)
+                $loaded !== null && ($loaded->fileTime === null || $now - $loaded->fileTime->getTimestamp() > $loadedFor
+                // The file of the game that is playing already
+                || ($playing !== null && $loaded->fileTime <= $playing->start))
             ) {
+                $loaded = null;
+            }
+            // What LAC sent the console and no file tells of yet; while a game plays, the console takes no load
+            if (
+                $playing === null && $sent?->loadedAt !== null && $now - $sent->loadedAt->getTimestamp() <= $loadedFor
+                && ($loaded === null || $sent->loadedAt->getTimestamp() > self::loadTime($loaded))
+            ) {
+                $games[] = $sent;
+            } elseif ($loaded !== null) {
                 $games[] = $this->current($loaded, $system, 'loaded');
             }
         }
@@ -52,11 +79,74 @@ final readonly class CurrentGames
         return $games;
     }
 
-    /** @phpstan-ignore missingType.generics */
-    private function read(string $key): ?Game {
+    /** LAC sent the game to a console */
+    public function loaded(CurrentGame $game): void {
+        $memory = $this->memory();
+        $memory['sent'][$game->system] = $game;
+        Info::set(self::MEMORY, $memory);
+    }
+
+    /** The result of the load is in, or there is none to come */
+    public function ended(string ...$loadIds): void {
+        $memory = $this->memory();
+        $new = array_diff($loadIds, $memory['ended']);
+        if ($new !== []) {
+            $memory['ended'] = array_slice([...$memory['ended'], ...$new], -self::KEPT_ENDED);
+            Info::set(self::MEMORY, $memory);
+        }
+    }
+
+    /** @return array{int,int} For how long a loaded and a started game are shown, in seconds */
+    private function times(): array {
+        $env = $this->config->getConfig('ENV');
+
+        return [(int) ($env['GAME_LOADED_TIME'] ?? 300), (int) ($env['GAME_STARTED_TIME'] ?? 1800)];
+    }
+
+    /**
+     * @return array{sent:array<string,CurrentGame>,ended:list<string>}
+     * @throws Throwable
+     */
+    private function memory(): array {
+        $memory = Info::read(self::MEMORY);
+        $sent = is_array($memory) && is_array($memory['sent'] ?? null) ? $memory['sent'] : [];
+        $ended = is_array($memory) && is_array($memory['ended'] ?? null) ? $memory['ended'] : [];
+
+        return [
+            'sent'  => array_filter($sent, static fn (mixed $game) => $game instanceof CurrentGame),
+            'ended' => array_values(array_filter($ended, is_string(...))),
+        ];
+    }
+
+    /**
+     * @param list<string> $ended
+     *
+     * @return Game|null The game a file of the console told of, none of an ended load
+     * @throws Throwable
+     * @phpstan-ignore missingType.generics
+     */
+    private function file(string $key, array $ended): ?Game {
         $game = Info::read($key);
 
-        return $game instanceof Game ? $game : null;
+        return $game instanceof Game && ! in_array(DibiLoadSnapshots::loadId($game->getMeta()), $ended, true) ? $game : null;
+    }
+
+    /** @param array{sent:array<string,CurrentGame>,ended:list<string>} $memory */
+    private static function sent(array $memory, string $system): ?CurrentGame {
+        $sent = $memory['sent'][$system] ?? null;
+
+        return $sent !== null && ! in_array($sent->loadId, $memory['ended'], true) ? $sent : null;
+    }
+
+    /**
+     * When LAC made the load of the game, by its own clock; the file's time for a game the console loaded itself.
+     *
+     * @phpstan-ignore missingType.generics
+     */
+    private static function loadTime(Game $game): int {
+        $time = $game->getMeta()['loadTime'] ?? null;
+
+        return is_numeric($time) ? (int) $time : $game->fileTime?->getTimestamp() ?? 0;
     }
 
     /** @phpstan-ignore missingType.generics */

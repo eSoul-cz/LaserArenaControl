@@ -9,12 +9,16 @@ use App\Exceptions\GameModeNotFoundException;
 use App\Game\Application\Edit\HandResults;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\GameModels\Factory\GameModeFactory;
+use App\GameModels\Game\GameModes\AbstractMode;
 use App\Groups\Domain\NameKey;
 use App\Groups\Domain\TeamChange;
+use App\Groups\Infrastructure\CurrentGame;
+use App\Groups\Infrastructure\CurrentGames;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
 use App\Models\System;
 use Closure;
+use DateTimeImmutable;
 use Dibi\Exception as DibiException;
 use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\Player;
@@ -39,6 +43,7 @@ final readonly class GameLinks
         private GroupChanges        $changes,
         private People              $people,
         private Teams               $teams,
+        private CurrentGames        $current,
     ) {
     }
 
@@ -62,6 +67,8 @@ final readonly class GameLinks
         if ($loadId === null) {
             return;
         }
+        // Known from now on, while the console has not written its file yet
+        $this->beside(fn () => $this->current->loaded(self::sent($console, $loadId, $meta, $data)));
         $this->beside(function () use ($console, $loadId, $meta, $data): void {
             // On its own: a game of another group that cannot return does not keep this load from being recorded
             $this->backInLine((int) $console->id);
@@ -91,6 +98,18 @@ final readonly class GameLinks
     }
 
     /**
+     * The result of the load is stored: its game is on the console no more. A failure is logged.
+     *
+     * @param array<string,mixed> $meta Of the load file, as the result file carries it
+     */
+    public function imported(array $meta): void {
+        $loadId = DibiLoadSnapshots::loadId($meta);
+        if ($this->switch->enabled && $loadId !== null) {
+            $this->beside(fn () => $this->current->ended($loadId));
+        }
+    }
+
+    /**
      * A result file of the load says its game started: the prepared game is played, however late the file comes.
      *
      * @param array<string,mixed> $meta Of the load file, as the result file carries it
@@ -105,6 +124,7 @@ final readonly class GameLinks
      * @param array<string,mixed> $meta Of the load file, as the result file carries it
      */
     public function notPlayed(array $meta): void {
+        $this->imported($meta);
         $this->mark($meta, $this->repository->markNotPlayed(...));
     }
 
@@ -556,11 +576,51 @@ final readonly class GameLinks
 
     /** @param array<string,mixed> $data The body of the load request */
     private static function solo(array $data): bool {
+        return self::mode($data)?->isSolo() ?? false;
+    }
+
+    /** @param array<string,mixed> $data */
+    private static function mode(array $data): ?AbstractMode {
         try {
-            return GameModeFactory::getById((int) ($data['game-mode'] ?? 0))?->isSolo() ?? false;
+            return GameModeFactory::getById((int) ($data['game-mode'] ?? 0));
         } catch (GameModeNotFoundException) {
-            return false;
+            return null;
         }
+    }
+
+    /**
+     * The load as the console's file will tell of it.
+     *
+     * @param array<string,mixed> $meta
+     * @param array<string,mixed> $data
+     */
+    private static function sent(System $console, string $loadId, array $meta, array $data): CurrentGame {
+        $solo = self::solo($data);
+        $players = [];
+        foreach (self::rows($data, (array) ($meta['vests'] ?? [])) as $row) {
+            $players[] = ['vest' => $row['vest'], 'name' => $row['name'], 'color' => $row['team'], 'code' => $row['code']];
+        }
+        $teams = [];
+        foreach ($solo || ! is_array($data['team'] ?? null) ? [] : $data['team'] as $color => $team) {
+            if (is_array($team) && is_string($team['name'] ?? null)) {
+                $teams[(int) $color] = $team['name'];
+            }
+        }
+        $group = $meta['group'] ?? null;
+
+        return new CurrentGame(
+            $console->type->value . '-loaded',
+            $console->type->value,
+            'loaded',
+            null,
+            new DateTimeImmutable('@' . (int) $meta['loadTime']),
+            self::mode($data)?->getName() ?? '',
+            $solo,
+            is_numeric($group) && (int) $group > 0 ? (int) $group : null,
+            $loadId,
+            $players,
+            $teams,
+        );
     }
 
     /**

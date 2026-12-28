@@ -13,6 +13,8 @@ use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Evo5\Game as ConsoleGame;
 use App\GameModels\Game\Lasermaxx\Evo5\Player as ConsolePlayer;
+use App\Groups\Infrastructure\CurrentGame;
+use App\Groups\Infrastructure\CurrentGames;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Http\Controllers\GameControl;
 use App\Models\GameGroup;
@@ -848,6 +850,38 @@ final class SessionGroupGamesTest extends TestCase
         return $ids;
     }
 
+    #[Test]
+    public function a_group_made_before_the_console_reports_the_load_gets_its_result(): void {
+        // The console writes its file some seconds after a load and after a start, and the agent sends it later still
+        Info::set('evo5-game-loaded', null);
+        Info::set('evo5-game-started', null);
+        $this->load(
+            null,
+            [2 => ['name' => 'Ada', 'team' => '1'], 4 => ['name' => 'Bob', 'team' => '2']],
+            [1 => ['name' => 'Green team'], 2 => ['name' => 'Blue team']],
+        );
+
+        $running = $this->ok('GET', '/groups/running?system=evo5');
+        self::assertSame(['evo5-loaded', null, ['Ada', 'Bob']], [$running['code'], $running['group'], $running['names']]);
+        $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
+
+        $this->import($this->resultFile(null));
+        $detail = $this->ok('GET', '/groups/' . $made['id']);
+        self::assertSame(1, $detail['games']);
+        self::assertSame(['Ada' => 1, 'Bob' => 1], array_column($detail['persons'], 'owed', 'displayName'));
+        // The result is in: the load is on the console no more
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+    }
+
+    #[Test]
+    public function a_group_made_with_the_code_read_before_the_start_takes_the_started_game(): void {
+        $this->onConsole('started', 'ccc-100', [1 => [2 => 'Ada']]);
+
+        $made = $this->ok('POST', '/groups', ['fromGame' => 'evo5-loaded']);
+
+        self::assertSame($made['id'], (int) DB::select('session_loads', '[group_id]')->where('[load_id] = %s', 'ccc-100')->fetchSingle(false));
+    }
+
     /** @return list<int> The prepared games of the group, in their order */
     private function line(int $group): array {
         return array_column($this->ok('GET', '/groups/' . $group)['queue'], 'id');
@@ -1085,6 +1119,13 @@ final class SessionGroupGamesTest extends TestCase
         preg_match('/^TIMING\{[^,]+,[^,]+,[^,]+,\s*(\d+)/m', (string) file_get_contents(self::RESULT), $match);
         $loadTime = (DateTimeImmutable::createFromFormat('YmdHis', $match[1] ?? '') ?: self::fail('No start'))->getTimestamp() - 60;
         DB::update('session_loads', ['load_id' => $hash . '-' . $loadTime], ['[load_id] = %s', $loadId]);
+        // What LAC remembers of the load is of the same load
+        $memory = Info::get(CurrentGames::MEMORY);
+        $sent = $memory['sent']['evo5'] ?? null;
+        if ($sent?->loadId === $loadId) {
+            $memory['sent']['evo5'] = new CurrentGame(...[...get_object_vars($sent), 'loadId' => $hash . '-' . $loadTime]);
+            Info::set(CurrentGames::MEMORY, $memory);
+        }
         $meta = json_encode(
             ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA'] + ($groupId === null ? [] : ['group' => $groupId]),
             JSON_THROW_ON_ERROR,

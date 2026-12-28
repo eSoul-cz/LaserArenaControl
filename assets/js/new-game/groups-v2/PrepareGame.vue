@@ -34,12 +34,12 @@ const props = defineProps<{
 const emit = defineEmits<{ loaded: [] }>();
 
 /** A second click while the first write runs would put the games into the line twice: LAC does not tell them apart. */
-let writing = false;
+const writing = ref(false);
 async function write(task: (api: GroupsApi) => Promise<unknown>) {
-    if (writing) return undefined;
-    writing = true;
+    if (writing.value) return undefined;
+    writing.value = true;
     const answer = await props.store.write(props.group.id, task);
-    writing = false;
+    writing.value = false;
     return answer;
 }
 
@@ -168,9 +168,14 @@ const generate = () =>
                     :players="suggestion.players"
                 >
                     <template #actions="{ titleId }">
-                        <AppColorButton size="s" icon="plus" :aria-describedby="titleId" @click="queueSides('teams', suggestion!.sides)">{{
-                            langText('sessionGroups.play.queue')
-                        }}</AppColorButton>
+                        <AppColorButton
+                            size="s"
+                            icon="plus"
+                            :aria-describedby="titleId"
+                            :disabled="writing"
+                            @click="queueSides('teams', suggestion!.sides)"
+                            >{{ langText('sessionGroups.play.queue') }}</AppColorButton
+                        >
                         <AppColorButton
                             v-if="people"
                             size="s"
@@ -191,7 +196,9 @@ const generate = () =>
                         <span aria-hidden="true">{{ langText('sessionGroups.play.secondTeam') }}</span>
                         <AppTeamSelect v-model="chosen.second" existing :teams="options" :label="langText('sessionGroups.play.secondTeam')" />
                     </div>
-                    <AppColorButton type="submit" icon="plus" :disabled="!picked">{{ langText('sessionGroups.play.queue') }}</AppColorButton>
+                    <AppColorButton type="submit" icon="plus" :disabled="!picked || writing">{{
+                        langText('sessionGroups.play.queue')
+                    }}</AppColorButton>
                 </form>
                 <p v-else class="app-prepare-game__note">{{ langText('sessionGroups.play.needTeams') }}</p>
             </div>
@@ -221,7 +228,7 @@ const generate = () =>
                         </template>
                     </li>
                 </ul>
-                <AppColorButton class="app-prepare-game__queue" type="submit" icon="plus" :disabled="!manual">{{
+                <AppColorButton class="app-prepare-game__queue" type="submit" icon="plus" :disabled="!manual || writing">{{
                     langText('sessionGroups.play.queue')
                 }}</AppColorButton>
             </form>
@@ -253,7 +260,7 @@ const generate = () =>
                         { value: 'fair', label: langText('sessionGroups.divide.fair') },
                     ]"
                 />
-                <AppColorButton type="submit" color="purple" icon="shuffle" :disabled="waiting.length < 2">{{
+                <AppColorButton type="submit" color="purple" icon="shuffle" :disabled="waiting.length < 2 || writing">{{
                     langText('sessionGroups.play.generate')
                 }}</AppColorButton>
             </form>

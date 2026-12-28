@@ -26,14 +26,21 @@ trait DrivesHttpWorker
         $worker = App::getService('roadrunner.worker.http');
         self::assertInstanceOf(HttpWorker::class, $worker);
         $psr7 = $this->createStub(PSR7Worker::class);
+        $this->connectWorker($worker, $responses, $logger);
+        return $worker;
+    }
+
+    /**
+     * @param list<ResponseInterface> $responses Filled with what the worker answers
+     */
+    private function connectWorker(HttpWorker $worker, array &$responses, LoggerInterface $logger): void {
+        $psr7 = $this->createStub(PSR7Worker::class);
         $psr7->method('respond')->willReturnCallback(static function (ResponseInterface $response) use (&$responses): void {
             $responses[] = $response;
         });
         new ReflectionProperty(\Lsr\Roadrunner\Workers\HttpWorker::class, 'psr7')->setValue($worker, $psr7);
         $worker->setLogger($logger);
-        return $worker;
     }
-
     /**
      * @param array<string, mixed>|null $body    Sent as JSON, as a script of the page does
      */

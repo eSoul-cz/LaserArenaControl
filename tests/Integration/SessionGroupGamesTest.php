@@ -961,6 +961,27 @@ final class SessionGroupGamesTest extends TestCase
         self::assertCount(2, $loads);
     }
 
+    /** Without a new load: LAC sends its last load file anew, or the console arms what it had */
+    #[Test]
+    #[DataProvider('cancels')]
+    public function a_cancelled_load_armed_and_started_again_is_the_running_game(string $where): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $load = $this->load($group, [2 => ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1']], []);
+        $this->starting($load, '+20 seconds');
+        $where === 'lac' ? $this->stop() : $this->consoleStates('ARMED', 'STANDBY');
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+
+        $this->onConsole('loaded', $load, [1 => [2 => 'Kuba']]);
+        $armed = Info::get('evo5-game-loaded');
+        $armed->fileTime = new DateTimeImmutable('+2 seconds');
+        Info::set('evo5-game-loaded', $armed);
+        self::assertSame('evo5-loaded', $this->ok('GET', '/groups/running?system=evo5')['code']);
+
+        $this->starting($load, '+40 seconds');
+        self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertTrue($this->ok('GET', '/groups/' . $group)['playing']);
+    }
+
     #[Test]
     public function a_game_under_way_is_not_cancelled_by_stop(): void {
         $group = SessionGroupWorld::birthday(games: 0);

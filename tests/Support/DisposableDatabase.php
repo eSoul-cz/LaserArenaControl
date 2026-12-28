@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Core\Info;
+use Lsr\Caching\Cache;
+use Lsr\Core\App;
 use Lsr\Db\DB;
+use Nette\Caching\Cache as NetteCache;
 
 /**
  * The guard of tests that change the schema of the configured database: they run only on a database made for tests, never
@@ -12,6 +16,9 @@ use Lsr\Db\DB;
  */
 trait DisposableDatabase
 {
+    /** @var array<string,string> The settings of the installation as the test found them, by key */
+    private array $settings = [];
+
     /**
      * @param string ...$droppedTables Tables the test drops: it is skipped when one of them holds rows
      */
@@ -30,5 +37,24 @@ trait DisposableDatabase
                 self::markTestSkipped('The test drops the table "' . $table . '", which holds rows.');
             }
         }
+    }
+
+    /**
+     * Remember the settings of the installation (`page_info`), for a test that deletes them and commits: the tests
+     * after it read them, in whatever order they run.
+     */
+    private function keepSettings(): void {
+        $this->settings = DB::select(Info::TABLE, '[key], [value]')->fetchPairs(cache: false);
+    }
+
+    private function restoreSettings(): void {
+        DB::delete(Info::TABLE, ['1 = 1']);
+        foreach ($this->settings as $key => $value) {
+            DB::insert(Info::TABLE, ['key' => $key, 'value%bin' => $value]);
+        }
+        Info::clearStaticCache();
+        $cache = App::getServiceByType(Cache::class);
+        self::assertNotNull($cache);
+        $cache->clean([NetteCache::All => true]);
     }
 }

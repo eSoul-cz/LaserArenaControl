@@ -672,7 +672,7 @@ describe('the way back after a game took the place of what was typed', () => {
         const { form, people, a } = await setup();
         form.setName(3, 'Typed');
         people.loadGame(a, game);
-        const offered = people.wayBack.value!;
+        const offered = people.wayBack.value!.undo;
         form.setName(6, 'Somebody later');
         await nextTick();
         expect(people.wayBack.value).toBeNull();
@@ -694,14 +694,14 @@ describe('the way back after a game took the place of what was typed', () => {
         people.loadGame(a, game);
         people.loadGame(a, game);
         await nextTick();
-        people.wayBack.value!();
+        people.wayBack.value!.undo();
         expect(rows()).toEqual({ 3: 'Typed' });
 
         people.loadGame(a, game);
         const first = rows();
         people.loadGame(a, { solo: false, sides: [{ color: 1, teamId: 22, people: [13] }] });
         await nextTick();
-        people.wayBack.value!();
+        people.wayBack.value!.undo();
         expect(rows()).toEqual(first);
     });
 
@@ -739,7 +739,7 @@ describe('the way back after a game took the place of what was typed', () => {
 
         people.loadGame(a, game);
         await nextTick();
-        people.wayBack.value!();
+        people.wayBack.value!.undo();
 
         expect(form.toLoadBody('load').team[0]).toMatchObject({ name: 'Sharks' });
     });
@@ -749,7 +749,7 @@ describe('the way back after a game took the place of what was typed', () => {
         form.setName(3, 'Typed');
         people.loadGame(a, game);
 
-        people.wayBack.value!();
+        people.wayBack.value!.undo();
         await store.write(1, () => Promise.resolve(undefined));
 
         expect(server.log.filter((request) => request.method !== 'GET')).toEqual([]);

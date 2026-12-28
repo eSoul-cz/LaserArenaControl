@@ -79,6 +79,7 @@ final class MigrateGamesCommandTest extends TestCase
 
     protected function setUp(): void {
         $this->requireDisposableDatabase();
+        $this->keepSettings();
         $this->clean();
         foreach (self::GAMES as $system => $file) {
             $this->store($system, $file);
@@ -91,6 +92,7 @@ final class MigrateGamesCommandTest extends TestCase
         if ($this->mapping !== '') {
             unlink($this->mapping);
             $this->clean();
+            $this->restoreSettings();
         }
     }
 

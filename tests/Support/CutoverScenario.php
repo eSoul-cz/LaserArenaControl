@@ -67,6 +67,7 @@ trait CutoverScenario
 
     protected function setUp(): void {
         $this->requireDisposableDatabase();
+        $this->keepSettings();
         $this->clean();
         $this->dir = sys_get_temp_dir() . '/lac-cutover-' . uniqid('', true);
         mkdir($this->dir);
@@ -89,6 +90,7 @@ trait CutoverScenario
         array_map(unlink(...), glob($this->dir . '/*') ?: []);
         rmdir($this->dir);
         $this->clean();
+        $this->restoreSettings();
         $this->switchGames(false);
     }
 

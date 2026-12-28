@@ -43,6 +43,8 @@ final class DbInstallRepeatTest extends TestCase
     }
 
     protected function tearDown(): void {
+        // Left open, it counts as another application on the database, which `games:way-back` refuses to run beside
+        DB::getConnection()->connection->disconnect();
         DB::init($this->connection);
     }
 

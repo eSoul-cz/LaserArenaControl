@@ -41,6 +41,8 @@ final class SessionGroupTabletTest extends TestCase
         'id', 'name', 'revision', 'phone',
         'persons[].id', 'persons[].displayName', 'persons[].registered', 'persons[].stars', 'persons[].preferredVest',
         'persons[].paused', 'persons[].teamId', 'persons[].played', 'persons[].queued', 'persons[].playing', 'persons[].onTurn',
+        // For the overview of the turns: a round number and the time of the last game
+        'persons[].round', 'persons[].last', 'teams[].last',
         'teams[].id', 'teams[].name', 'teams[].color', 'teams[].people[]', 'teams[].paused', 'teams[].retired',
         'teams[].continues', 'teams[].games', 'teams[].sort',
         'gamesPlayed[].code', 'gamesPlayed[].number', 'gamesPlayed[].start', 'gamesPlayed[].state', 'gamesPlayed[].mode',

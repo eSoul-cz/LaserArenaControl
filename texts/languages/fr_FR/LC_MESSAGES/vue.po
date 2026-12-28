@@ -45,6 +45,14 @@ msgstr[1] "+ %{count} préparées"
 msgstr[2] "+ %{count} préparées"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.coming"
+msgid "%{count} připravená"
+msgid_plural "%{count} připravených"
+msgstr[0] "%{count} préparée"
+msgstr[1] "%{count} préparées"
+msgstr[2] "%{count} préparées"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.unpaid"
 msgid "%{count} nezaplatil"
 msgid_plural "%{count} nezaplatilo"

@@ -744,6 +744,17 @@ describe('the way back after a game took the place of what was typed', () => {
         expect(form.toLoadBody('load').team[0]).toMatchObject({ name: 'Sharks' });
     });
 
+    it('keeps a game that stood in the line before the load there', async () => {
+        const { server, store, form, people, a } = await setup();
+        form.setName(3, 'Typed');
+        people.loadGame(a, game);
+
+        people.wayBack.value!();
+        await store.write(1, () => Promise.resolve(undefined));
+
+        expect(server.log.filter((request) => request.method !== 'GET')).toEqual([]);
+    });
+
     it('is not offered when nothing was typed', async () => {
         const { people, a } = await setup();
         people.loadGame(a, game);

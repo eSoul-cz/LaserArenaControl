@@ -27,6 +27,7 @@ export function fakePerson(id: number, name: string, extra: Partial<Person> = {}
         strength: 100,
         onTurn: false,
         round: null,
+        last: null,
         owed: 0,
         prepaid: 0,
         similarTo: [],
@@ -48,6 +49,7 @@ export function fakeTeam(id: number, name: string, color: TeamKey, extra: Partia
         strength: 0,
         rated: true,
         sort: id,
+        last: null,
         ...extra,
     };
 }
@@ -109,15 +111,25 @@ function rank(group: SessionGroup): Ranking {
     return { people, teams };
 }
 
-/** What the server derives from the people and teams. */
+/** The start of the last played or running game `who` was in. */
+const lastStart = (games: SessionGroup['gamesPlayed'], who: (game: SessionGroup['gamesPlayed'][number]) => boolean) =>
+    games
+        .filter((game) => game.state !== 'loaded' && who(game))
+        .flatMap((game) => game.start ?? [])
+        .sort((a, b) => Date.parse(a) - Date.parse(b))
+        .at(-1) ?? null;
+
+/** What the server derives from the people, teams and games. */
 export function derive(group: SessionGroup): SessionGroup {
     for (const person of group.persons) {
         person.displayName = person.label ? `${person.name} ${person.label}` : person.name;
+        person.last = lastStart(group.gamesPlayed, (game) => game.players.some((player) => player.personId === person.id)) ?? person.last;
     }
     for (const team of group.teams) {
         if (!team.retired) {
             team.people = group.persons.filter((person) => person.teamId === team.id).map((person) => person.id);
             team.strength = team.people.reduce((sum, id) => sum + group.persons.find((person) => person.id === id)!.strength, 0);
+            team.last = lastStart(group.gamesPlayed, (game) => game.sides.some((side) => side.teamId === team.id)) ?? team.last;
         }
     }
     group.people = group.persons.length;

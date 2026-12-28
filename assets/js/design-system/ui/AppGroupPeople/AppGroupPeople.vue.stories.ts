@@ -26,6 +26,7 @@ const person = (id: number, name: string, extra: Partial<Person> = {}): Person =
     strength: 100,
     onTurn: false,
     round: null,
+    last: null,
     owed: 0,
     prepaid: 0,
     similarTo: [],
@@ -49,6 +50,7 @@ const team: SessionTeam = {
     strength: 300,
     rated: true,
     sort: 1,
+    last: null,
 };
 const choices = [
     { id: 1, name: 'Draci', color: teams[0]!.color },

@@ -613,6 +613,32 @@ final class SessionGroupGamesTest extends TestCase
         self::assertSame(422, $this->api('POST', '/groups/' . $group . '/queue', ['origin' => 'people', 'sides' => [['people' => [999_999]]]])[0]);
     }
 
+    /** A round is what has been played: a prepared game gives its turn for the order only */
+    #[Test]
+    public function rounds_are_counted_from_played_games_and_the_last_one_of_each_is_told(): void {
+        $group = SessionGroupWorld::birthday(games: 2);
+        $before = $this->ok('GET', '/groups/' . $group);
+        $rounds = array_column($before['persons'], 'round', 'id');
+        self::assertGreaterThan(0, $before['rotation']['round']);
+
+        $detail = $this->ok('POST', '/groups/' . $group . '/queue/generate', ['size' => 4]);
+
+        self::assertSame($before['rotation'], $detail['rotation']);
+        self::assertSame($rounds, array_column($detail['persons'], 'round', 'id'));
+        // The order counts them all the same: not everybody who has not played the round is still on turn
+        self::assertNotSame(array_column($before['persons'], 'onTurn'), array_column($detail['persons'], 'onTurn'));
+        $starts = [];
+        foreach ($detail['gamesPlayed'] as $game) {
+            foreach ($game['players'] as $player) {
+                $starts[$player['personId']] = max($starts[$player['personId']] ?? '', $game['start']);
+            }
+        }
+        self::assertNotEmpty($starts);
+        foreach ($detail['persons'] as $person) {
+            self::assertSame($starts[$person['id']] ?? null, $person['last']);
+        }
+    }
+
     #[Test]
     public function the_game_of_named_people_is_drawn_from_them_alone(): void {
         $group = SessionGroupWorld::birthday(games: 0);

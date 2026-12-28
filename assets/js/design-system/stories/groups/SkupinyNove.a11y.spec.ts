@@ -394,8 +394,11 @@ test('a game put on the vests over typed names can be taken back from the drawer
         .click();
     await drawer(page).getByRole('tab', { name: 'Hry' }).click();
     await drawer(page).getByRole('tab', { name: 'Střídání' }).click();
+    const prepared = drawer(page).getByRole('region', { name: 'Připravené hry' }).getByRole('article');
+    await expect(prepared).toHaveCount(1);
     await drawer(page).getByRole('article', { name: 'Další hra' }).getByRole('button', { name: 'Na vesty' }).click();
     await expect(vestName(page, 6)).not.toHaveValue('By hand');
+    await expect(prepared).toHaveCount(2);
     // In sight where the drawer is scrolled, not at its top only
     const back = drawer(page).getByRole('button', { name: 'Zpět', exact: true });
     await expect(back).toBeInViewport();
@@ -405,5 +408,7 @@ test('a game put on the vests over typed names can be taken back from the drawer
 
     await expect(vestName(page, 6)).toHaveValue('By hand');
     await expect(vestName(page, 1)).toHaveValue('');
+    // The game the click put into the line is out of it again
+    await expect(prepared).toHaveCount(1);
     await expect(back).toHaveCount(0);
 });

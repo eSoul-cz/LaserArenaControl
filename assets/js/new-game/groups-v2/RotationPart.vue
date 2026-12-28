@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { langText } from '@/copy';
+import { langText, langTextPlural } from '@/copy';
 import {
     AppBadge,
     AppCheckbox,
@@ -8,6 +8,7 @@ import {
     AppPlayerPills,
     AppRadioChips,
     AppTextField,
+    type Person,
     type SessionGroup,
     type TeamDef,
 } from '@/design-system';
@@ -73,13 +74,15 @@ async function prepare(load: boolean) {
             item.sides.flatMap((side) => side.people).every((person) => chosen.includes(person)),
     );
     if (!game) return;
-    props.people!.loadGame(answer, { solo: game.solo, sides: game.sides, queueItem: game.id });
+    props.people!.loadGame(answer, { solo: game.solo, sides: game.sides, queueItem: game.id, added: true });
     emit('loaded');
 }
 
+/** Not played the newest round yet: a prepared game does not count until it is played. */
+const waits = (person: Person) => person.round === null || person.round < props.group.rotation.round;
 const state = computed(() => {
     const here = present.value.length;
-    const waiting = present.value.filter((turn) => turn.person.onTurn).length;
+    const waiting = present.value.filter((turn) => waits(turn.person)).length;
     const round = String(props.group.rotation.round);
     if (!here) return langText('sessionGroups.turns.allPaused');
     if (!props.group.rotation.round) return langText('sessionGroups.turns.firstRound');
@@ -199,7 +202,7 @@ const list = (met: Meeting[]) => met.map((item) => langText('sessionGroups.turns
                         </th>
                         <td class="app-rotation__number">{{ row.played }}</td>
                         <td class="app-rotation__number">{{ row.prepared }}</td>
-                        <td class="app-rotation__number app-rotation__detail">{{ row.last === null ? '–' : when(row.last) }}</td>
+                        <td class="app-rotation__number app-rotation__detail">{{ row.team.last === null ? '–' : when(row.team.last) }}</td>
                     </tr>
                 </tbody>
             </table>
@@ -234,12 +237,17 @@ const list = (met: Meeting[]) => met.map((item) => langText('sessionGroups.turns
                         </th>
                         <td class="app-rotation__number">{{ turn.played }}</td>
                         <td class="app-rotation__number">{{ turn.prepared }}</td>
-                        <td class="app-rotation__number app-rotation__detail">{{ turn.last === null ? '–' : when(turn.last) }}</td>
+                        <td class="app-rotation__number app-rotation__detail">{{ turn.person.last === null ? '–' : when(turn.person.last) }}</td>
                         <td class="app-rotation__number app-rotation__detail">{{ turn.person.round ?? '–' }}</td>
                         <td>
                             <AppBadge v-if="turn.person.paused" tone="check">{{ langText('sessionGroups.turns.paused') }}</AppBadge>
                             <AppBadge v-else-if="turn.person.playing" tone="playable">{{ langText('sessionGroups.person.playing') }}</AppBadge>
-                            <AppBadge v-else-if="turn.person.onTurn">{{ langText('sessionGroups.turns.onTurn') }}</AppBadge>
+                            <AppBadge v-else-if="turn.prepared" tone="out">{{
+                                langTextPlural('sessionGroups.turns.coming.one', 'sessionGroups.turns.coming.plural', turn.prepared, {
+                                    count: turn.prepared,
+                                })
+                            }}</AppBadge>
+                            <AppBadge v-else-if="waits(turn.person)">{{ langText('sessionGroups.turns.onTurn') }}</AppBadge>
                             <span v-else class="app-rotation__muted">{{ langText('sessionGroups.turns.had') }}</span>
                         </td>
                     </tr>

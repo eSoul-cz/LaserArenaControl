@@ -23,6 +23,8 @@ const person = (id: number, name: string, teamId: number | null, extra: Record<s
     queued: 0,
     playing: false,
     onTurn: false,
+    round: null,
+    last: null,
     ...extra,
 });
 const team = (id: number, name: string, color: number, people: number[]) => ({
@@ -35,6 +37,7 @@ const team = (id: number, name: string, color: number, people: number[]) => ({
     continues: null,
     games: 0,
     sort: id,
+    last: null,
 });
 
 function world() {

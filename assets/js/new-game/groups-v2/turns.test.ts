@@ -24,9 +24,9 @@ const side = (teamId: number | null, color: TeamKey, name = '') => ({ teamId, co
 describe('who is on turn', () => {
     const group = fakeGroup(1, 'Testers', {
         persons: [
-            fakePerson(1, 'Anna', { played: 2 }),
-            fakePerson(2, 'Bob', { played: 1 }),
-            fakePerson(3, 'Cyril', { played: 2 }),
+            fakePerson(1, 'Anna', { played: 2, last: '2026-12-27T12:00:00+01:00' }),
+            fakePerson(2, 'Bob', { played: 1, last: '2026-12-27T11:00:00+01:00' }),
+            fakePerson(3, 'Cyril', { played: 2, last: '2026-12-27T12:00:00+01:00' }),
             fakePerson(4, 'Dana', { onTurn: true, queued: 1 }),
             fakePerson(5, 'Emil', { onTurn: true }),
             fakePerson(6, 'Fany', { onTurn: true, paused: true }),
@@ -55,8 +55,8 @@ describe('who is on turn', () => {
     });
 
     it('counts a loaded game as prepared and keeps it out of the history', () => {
-        expect(of(2)).toMatchObject({ played: 1, prepared: 1, last: '2026-12-27T11:00:00+01:00' });
-        expect(of(5)).toMatchObject({ prepared: 1, last: null, with: [], against: [] });
+        expect(of(2)).toMatchObject({ played: 1, prepared: 1 });
+        expect(of(5)).toMatchObject({ prepared: 1, with: [], against: [] });
     });
 
     it('tells whom somebody played with and against, the most often first', () => {
@@ -89,7 +89,7 @@ describe('who is on turn', () => {
 
 describe('who has waited longest', () => {
     const persons = [
-        fakePerson(1, 'Anna', { played: 1 }),
+        fakePerson(1, 'Anna', { played: 1, last: '2026-12-27T11:00:00+01:00' }),
         fakePerson(2, 'Bob'),
         fakePerson(3, 'Cyril'),
         fakePerson(4, 'Dana', { queued: 1 }),
@@ -98,7 +98,7 @@ describe('who has waited longest', () => {
     ];
 
     it('is everybody who has not played yet, whatever their number', () => {
-        const turns = personTurns(fakeGroup(1, 'Testers', { persons, gamesPlayed: [game(1, 'finished', [[1, 0]])] }));
+        const turns = personTurns(fakeGroup(1, 'Testers', { persons }));
         const { people, since } = longestWaiting(turns);
         expect(people.map((person) => person.name)).toEqual(['Bob', 'Cyril']);
         expect(since).toBeNull();
@@ -107,8 +107,10 @@ describe('who has waited longest', () => {
     it('then whose last game started first', () => {
         const turns = personTurns(
             fakeGroup(1, 'Testers', {
-                persons: [fakePerson(1, 'Anna', { played: 1 }), fakePerson(2, 'Bob', { played: 1 })],
-                gamesPlayed: [game(2, 'finished', [[1, 0]]), game(1, 'finished', [[2, 0]])],
+                persons: [
+                    fakePerson(1, 'Anna', { played: 1, last: '2026-12-27T12:00:00+01:00' }),
+                    fakePerson(2, 'Bob', { played: 1, last: '2026-12-27T11:00:00+01:00' }),
+                ],
             }),
         );
         expect(longestWaiting(turns)).toMatchObject({ people: [{ name: 'Bob' }], since: '2026-12-27T11:00:00+01:00' });
@@ -118,7 +120,10 @@ describe('who has waited longest', () => {
 it('counts the games of each team, those it has coming and whom it met, also a side that is no team', () => {
     const group = fakeGroup(1, 'Testers', {
         persons: [fakePerson(1, 'Anna', { teamId: 21 }), fakePerson(2, 'Bob', { teamId: 22 })],
-        teams: [fakeTeam(21, 'Draci', 0, { people: [1], games: 2 }), fakeTeam(22, 'Sovy', 1, { people: [2], games: 1 })],
+        teams: [
+            fakeTeam(21, 'Draci', 0, { people: [1], games: 2, last: '2026-12-27T12:00:00+01:00' }),
+            fakeTeam(22, 'Sovy', 1, { people: [2], games: 1, last: '2026-12-27T11:00:00+01:00' }),
+        ],
         gamesPlayed: [
             game(1, 'finished', [], { sides: [side(21, 0, 'Red'), side(22, 1, 'Green')] }),
             game(2, 'finished', [], { sides: [side(21, 0, 'Red'), side(null, 2, 'Hosté')] }),
@@ -138,13 +143,12 @@ it('counts the games of each team, those it has coming and whom it met, also a s
         ],
     });
 
-    expect(teamTurns(group).map(({ team, played, prepared, last, against }) => [team.name, played, prepared, last, against])).toEqual([
-        ['Sovy', 1, 1, '2026-12-27T11:00:00+01:00', [{ name: 'Draci', games: 1 }]],
+    expect(teamTurns(group).map(({ team, played, prepared, against }) => [team.name, played, prepared, against])).toEqual([
+        ['Sovy', 1, 1, [{ name: 'Draci', games: 1 }]],
         [
             'Draci',
             2,
             1,
-            '2026-12-27T12:00:00+01:00',
             [
                 { name: 'Hosté', games: 1 },
                 { name: 'Sovy', games: 1 },

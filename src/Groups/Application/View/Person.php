@@ -29,7 +29,10 @@ final readonly class Person
         /** For calculations only, never shown beside a person */
         public float   $strength,
         public bool    $onTurn,
+        /** Of the played and running games */
         public ?int    $round,
+        /** Start of their last played or running game */
+        public ?string $last,
         public int     $owed,
         public int     $prepaid,
         public array   $similarTo,

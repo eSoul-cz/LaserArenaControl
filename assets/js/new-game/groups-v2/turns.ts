@@ -14,8 +14,6 @@ interface Turn {
     played: number;
     /** Games in the line and the one loaded on the vests. */
     prepared: number;
-    /** When their last game started: running or finished; null before the first one. */
-    last: string | null;
     /** The most often met first. */
     against: Meeting[];
 }
@@ -43,7 +41,6 @@ function meetings<T extends number | string>(met: Map<T, number>, name: (key: T)
  */
 export function personTurns(group: SessionGroup): PersonTurn[] {
     const persons = new Map(group.persons.map((person) => [person.id, person]));
-    const last = new Map<number, string>();
     const loaded = new Map<number, number>();
     /** In the arena now: that game is neither a finished one nor one to come, and counts in the order all the same. */
     const running = new Set<number>();
@@ -60,7 +57,6 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
                 continue;
             }
             if (game.state === 'playing') running.add(id);
-            if (game.start !== null && longer(last.get(id) ?? null, game.start) < 0) last.set(id, game.start);
             for (const other of players) {
                 if (other.personId === id) continue;
                 // Without teams everybody plays against everybody
@@ -77,7 +73,6 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
             person,
             played: person.played,
             prepared: person.queued + (loaded.get(person.id) ?? 0),
-            last: last.get(person.id) ?? null,
             with: meetings(together.get(person.id)!, name),
             against: meetings(opposed.get(person.id)!, name),
         }))
@@ -89,7 +84,7 @@ export function personTurns(group: SessionGroup): PersonTurn[] {
                 // Of two with as many, the one with nothing coming first
                 a.prepared - b.prepared ||
                 inArena(a) - inArena(b) ||
-                longer(a.last, b.last) ||
+                longer(a.person.last, b.person.last) ||
                 name(a.person.id).localeCompare(name(b.person.id)),
         );
 }
@@ -102,7 +97,6 @@ export function teamTurns(group: SessionGroup): TeamTurn[] {
     return activeTeams(group)
         .filter((team) => team.people.length > 0)
         .map((team) => {
-            let last: string | null = null;
             let prepared = group.queue.filter((game) => game.sides.some((side) => side.teamId === team.id)).length;
             const opposed = new Map<string, number>();
             for (const game of group.gamesPlayed) {
@@ -111,7 +105,6 @@ export function teamTurns(group: SessionGroup): TeamTurn[] {
                     prepared++;
                     continue;
                 }
-                if (game.start !== null && longer(last, game.start) < 0) last = game.start;
                 for (const side of game.sides) {
                     // A side that is no team goes by the name it played under
                     if (side.teamId === team.id) continue;
@@ -119,14 +112,14 @@ export function teamTurns(group: SessionGroup): TeamTurn[] {
                     opposed.set(name, (opposed.get(name) ?? 0) + 1);
                 }
             }
-            return { team, played: team.games, prepared, last, against: meetings(opposed, (side) => side) };
+            return { team, played: team.games, prepared, against: meetings(opposed, (side) => side) };
         })
         .sort(
             (a, b) =>
                 Number(a.team.paused) - Number(b.team.paused) ||
                 a.played + a.prepared + inArena(a) - b.played - b.prepared - inArena(b) ||
                 inArena(a) - inArena(b) ||
-                longer(a.last, b.last) ||
+                longer(a.team.last, b.team.last) ||
                 a.team.name.localeCompare(b.team.name),
         );
 }
@@ -138,8 +131,8 @@ export function teamTurns(group: SessionGroup): TeamTurn[] {
 export function longestWaiting(turns: readonly PersonTurn[]): { people: Person[]; since: string | null } {
     const free = turns.filter((turn) => !turn.person.paused && !turn.person.playing && turn.prepared === 0);
     const since = free.reduce<string | null | undefined>(
-        (found, turn) => (found === undefined || longer(turn.last, found) < 0 ? turn.last : found),
+        (found, turn) => (found === undefined || longer(turn.person.last, found) < 0 ? turn.person.last : found),
         undefined,
     );
-    return { people: free.filter((turn) => turn.last === since).map((turn) => turn.person), since: since ?? null };
+    return { people: free.filter((turn) => turn.person.last === since).map((turn) => turn.person), since: since ?? null };
 }

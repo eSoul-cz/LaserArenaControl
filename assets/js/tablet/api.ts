@@ -46,10 +46,13 @@ export interface TeamWas {
 
 /** A group as LAC gives it to a tablet (App\Groups\Application\Tablet\TabletGroup): every field of it. */
 export interface TabletGroup extends Pick<SessionGroup, 'id' | 'name' | 'revision' | 'suggestion' | 'rotation' | 'phone'> {
-    persons: (Pick<Person, 'id' | 'displayName' | 'stars' | 'preferredVest' | 'paused' | 'teamId' | 'played' | 'queued' | 'playing' | 'onTurn'> & {
+    persons: (Pick<
+        Person,
+        'id' | 'displayName' | 'stars' | 'preferredVest' | 'paused' | 'teamId' | 'played' | 'queued' | 'playing' | 'onTurn' | 'round' | 'last'
+    > & {
         registered: boolean;
     })[];
-    teams: Pick<SessionTeam, 'id' | 'name' | 'color' | 'people' | 'paused' | 'retired' | 'continues' | 'games' | 'sort'>[];
+    teams: Pick<SessionTeam, 'id' | 'name' | 'color' | 'people' | 'paused' | 'retired' | 'continues' | 'games' | 'sort' | 'last'>[];
     gamesPlayed: (Pick<SessionGame, 'code' | 'number' | 'start' | 'state' | 'mode' | 'solo'> & {
         sides: Pick<SessionGame['sides'][number], 'name' | 'score'>[];
         players: Pick<SessionGame['players'][number], 'name' | 'color' | 'score' | 'position'>[];
@@ -83,7 +86,6 @@ export function toGroup(data: TabletGroup): SessionGroup {
             // Only that there is an account, never which
             code: registered ? '' : null,
             addedBy: 'staff',
-            round: null,
             free: false,
             averageSkill: null,
             strength: 0,

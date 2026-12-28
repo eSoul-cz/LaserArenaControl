@@ -26,12 +26,14 @@ class Lac {
         queued: 0,
         playing: false,
         onTurn: false,
+        round: null,
+        last: null,
     }));
     teams = [this.newTeam(11, 'Draci', [1, 2, 3], null), this.newTeam(12, 'Sokoli', [4], null)];
     private next = 20;
 
     newTeam(id: number, name: string, people: number[], continues: number | null) {
-        return { id, name, color: 0, people, paused: false, retired: false, continues, games: 1, sort: continues ?? id };
+        return { id, name, color: 0, people, paused: false, retired: false, continues, games: 1, sort: continues ?? id, last: null };
     }
 
     /** Everybody has played: another composition is another team that continues it. */

@@ -32,6 +32,7 @@ use DateTimeImmutable;
 use Lsr\Core\App;
 use Lsr\Db\Connection;
 use Lsr\Db\DB;
+use Lsr\Lg\Results\Enums\GameModeType;
 use Lsr\LgDomain\Game\Player;
 use Lsr\Logging\Logger;
 use Lsr\Orm\ModelRepository;
@@ -941,6 +942,29 @@ final class SessionGroupGamesTest extends TestCase
         $this->stop();
 
         self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+    }
+
+    /** @return iterable<string,array{string,bool}> */
+    public static function clocks(): iterable {
+        yield 'stopped in LAC' => ['lac', true];
+        yield 'stopped on the console' => ['console', true];
+        yield 'stopped in LAC without the session groups' => ['lac', false];
+    }
+
+    /** The console writes nothing more for a game given up in its countdown: the pages' clock would count it down */
+    #[Test]
+    #[DataProvider('clocks')]
+    public function the_clock_ends_with_a_game_cancelled_in_the_countdown(string $where, bool $groups): void {
+        if ( ! $groups) {
+            self::switches(false);
+        }
+        $this->starting('ddd-100', '+20 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+
+        $where === 'lac' ? $this->stop() : $this->consoleStates('ARMED', 'STANDBY');
+
+        self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
     }
 
     /** The console's file of the load says the game starts then: a countdown writes its start ahead */
@@ -948,6 +972,8 @@ final class SessionGroupGamesTest extends TestCase
         $this->onConsole('started', $loadId, [1 => [2 => 'Kuba']]);
         $state = Info::get('evo5-game-started');
         $state->start = new DateTimeImmutable($start);
+        // The page's clock reads the whole game, which needs its mode
+        $state->mode = GameModeFactory::findByName('Team deathmatch', GameModeType::TEAM, 'evo5');
         Info::set('evo5-game-started', $state);
     }
 

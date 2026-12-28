@@ -24,8 +24,8 @@ final readonly class CurrentGames
 {
     /**
      * What LAC remembers itself, in one value so that asking costs one query at most: `sent`, the game it last loaded on
-     * a console of each system, and `ended`, the loads that are on a console no more (their result is in, or they were
-     * cancelled).
+     * a console of each system, `ended`, the loads that are on a console no more (their result is in, or they were
+     * cancelled), and `cancelled`, those given up without a result to come, for the clock of the pages.
      */
     public const string MEMORY = 'groups-consoles';
     private const int KEPT_ENDED = 20;
@@ -102,22 +102,53 @@ final readonly class CurrentGames
      * The console of the system was told to stop, or says it stands by: a game that did not start will not be played.
      * A game under way is left for its result to end it.
      *
+     * @param bool $byStaff LAC's own stop, which gives up whatever was sent or loaded. A console that only says it stands
+     *                      by may be between two loads, the next game sent already.
+     *
+     * @return bool Whether a clock of the pages may have to stop: see {@see wasCancelled()}
+     *
      * @throws Throwable
      */
-    public function cancel(string $system): void {
+    public function cancel(string $system, bool $byStaff = false): bool {
         [, $startedFor] = $this->times();
         $memory = $this->memory();
         $playing = $this->file($system . '-game-started', $memory['ended']);
         $since = $playing?->start === null ? null : time() - $playing->start->getTimestamp();
         if ($since !== null && $since >= 0 && $since <= $startedFor) {
-            return;
+            return false;
         }
         $loaded = $this->file($system . '-game-loaded', $memory['ended']);
-        $this->ended(...array_values(array_filter([
-            $playing === null ? null : DibiLoadSnapshots::loadId($playing->getMeta()),
+        $countdown = $playing === null ? null : DibiLoadSnapshots::loadId($playing->getMeta());
+        $given = array_values(array_filter([
+            $countdown,
             $loaded === null ? null : DibiLoadSnapshots::loadId($loaded->getMeta()),
             self::sent($memory, $system)?->loadId,
-        ])));
+        ]));
+        $this->ended(...$given);
+
+        // A clock counts from the console's file of a start: the countdown that was on, and after LAC's own stop also a
+        // load whose file of a start is still on its way
+        $clock = $byStaff ? $given : ($countdown === null ? [] : [$countdown]);
+        if ($clock === []) {
+            return false;
+        }
+        $memory = $this->memory();
+        $memory['cancelled'] = array_slice([...array_diff($memory['cancelled'], $clock), ...$clock], -self::KEPT_ENDED);
+        Info::set(self::MEMORY, $memory);
+
+        return true;
+    }
+
+    /**
+     * @param array<string,mixed> $meta Of a game on a console
+     *
+     * @return bool The game was given up before it started: the console will say no more of it
+     * @throws Throwable
+     */
+    public function wasCancelled(array $meta): bool {
+        $loadId = DibiLoadSnapshots::loadId($meta);
+
+        return $loadId !== null && in_array($loadId, $this->memory()['cancelled'], true);
     }
 
     /** @return array{int,int} For how long a loaded and a started game are shown, in seconds */
@@ -128,17 +159,19 @@ final readonly class CurrentGames
     }
 
     /**
-     * @return array{sent:array<string,CurrentGame>,ended:list<string>}
+     * @return array{sent:array<string,CurrentGame>,ended:list<string>,cancelled:list<string>}
      * @throws Throwable
      */
     private function memory(): array {
         $memory = Info::read(self::MEMORY);
         $sent = is_array($memory) && is_array($memory['sent'] ?? null) ? $memory['sent'] : [];
         $ended = is_array($memory) && is_array($memory['ended'] ?? null) ? $memory['ended'] : [];
+        $cancelled = is_array($memory) && is_array($memory['cancelled'] ?? null) ? $memory['cancelled'] : [];
 
         return [
             'sent'  => array_filter($sent, static fn (mixed $game) => $game instanceof CurrentGame),
             'ended' => array_values(array_filter($ended, is_string(...))),
+            'cancelled' => array_values(array_filter($cancelled, is_string(...))),
         ];
     }
 
@@ -155,7 +188,7 @@ final readonly class CurrentGames
         return $game instanceof Game && ! in_array(DibiLoadSnapshots::loadId($game->getMeta()), $ended, true) ? $game : null;
     }
 
-    /** @param array{sent:array<string,CurrentGame>,ended:list<string>} $memory */
+    /** @param array{sent:array<string,CurrentGame>,ended:list<string>,cancelled:list<string>} $memory */
     private static function sent(array $memory, string $system): ?CurrentGame {
         $sent = $memory['sent'][$system] ?? null;
 

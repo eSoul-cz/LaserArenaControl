@@ -19,6 +19,7 @@ use App\GameModels\Factory\GameFactory;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
 use App\Gate\GateGames;
+use App\Groups\Application\GameLinks;
 use App\Http\Controllers\WithGameCodeParam;
 use DateTimeImmutable;
 use JsonException;
@@ -46,6 +47,7 @@ class GameHelpers extends ApiController
         private readonly UnifiedGamesSwitch $unified,
         private readonly GateGames          $games,
         private readonly LegacyGameData     $legacyData,
+        private readonly GameLinks          $groupLinks,
     ) {
     }
 
@@ -112,7 +114,9 @@ class GameHelpers extends ApiController
             'currentServerTime' => time(),
             'started'           => $game->isStarted(),
             'finished'          => $game->isFinished(),
-            'ended' => $game instanceof GameView ? $game->isFinished() : $game->isEnded(),
+            // Also given up in the countdown: the console writes nothing that would say so
+            'ended' => ($game instanceof GameView ? $game->isFinished() : $game->isEnded())
+                || $this->groupLinks->givenUp($game->getMeta()),
             'loadTime'          => $game->fileTime?->getTimestamp(),
             'startTime'         => $game->start?->getTimestamp(),
             'endTime'           => $game->end?->getTimestamp(),

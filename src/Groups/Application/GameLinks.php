@@ -17,6 +17,7 @@ use App\Groups\Infrastructure\CurrentGames;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
 use App\Models\System;
+use App\Services\EventService;
 use Closure;
 use DateTimeImmutable;
 use Dibi\Exception as DibiException;
@@ -44,6 +45,7 @@ final readonly class GameLinks
         private People              $people,
         private Teams               $teams,
         private CurrentGames        $current,
+        private EventService        $events,
     ) {
     }
 
@@ -91,12 +93,30 @@ final readonly class GameLinks
     /**
      * A stop was sent to the console, or the console says it stands by after it was armed: a game that did not start
      * will not be played. A failure is logged.
+     *
+     * @param bool $byStaff LAC's own stop
      */
-    public function cancelled(int $system): void {
+    public function cancelled(int $system, bool $byStaff = false): void {
+        // Also without the session groups: the pages' clock asks whether the game was given up
+        $this->beside(function () use ($system, $byStaff): void {
+            if ($this->current->cancel(System::get($system)->type->value, $byStaff)) {
+                // As for a game that ended with nothing to save: the pages that follow the running game read it again
+                $this->events->trigger('game-imported', ['count' => 0, 'empty' => true]);
+            }
+        });
         if ($this->switch->enabled) {
-            $this->beside(fn () => $this->current->cancel(System::get($system)->type->value));
             $this->beside(fn () => $this->backInLine($system));
         }
+    }
+
+    /**
+     * @param array<string,mixed> $meta Of a game on a console
+     *
+     * @return bool The game was given up before it started, so its time does not run
+     * @throws Throwable
+     */
+    public function givenUp(array $meta): bool {
+        return $this->current->wasCancelled($meta);
     }
 
     /**

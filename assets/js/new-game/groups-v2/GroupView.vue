@@ -145,6 +145,15 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                 {{ archived ? langText('sessionGroups.restore') : langText('sessionGroups.archive') }}
             </AppButton>
         </header>
+        <!-- The toast with "Zpět" lies under the drawer: the way back is here too. -->
+        <div v-if="archiving.pending(group.id)" class="app-session-group__on-vests" role="status">
+            <span>{{
+                langTextPlural('sessionGroups.archiving.unpaid.one', 'sessionGroups.archiving.unpaid.plural', unpaid, { count: unpaid })
+            }}</span>
+            <AppColorButton size="s" outline icon="rotate-left" @click="archiving.undo(group.id)">{{
+                langText('sessionGroups.archiving.undo')
+            }}</AppColorButton>
+        </div>
         <div v-if="covers && onVests" class="app-session-group__on-vests" role="status">
             <span>{{ langText('sessionGroups.onVests', { count: String(onVests) }) }}</span>
             <AppColorButton size="s" outline icon="circle-chevron-up" @click="emit('showVests')">{{

@@ -12,7 +12,7 @@ import { useGroupStore } from './useGroupStore';
 import { useVestPeople } from './useVestPeople';
 
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
-await loadTexts(['sessionGroups', 'shell']);
+await loadTexts(['sessionGroups', 'shell', 'game', 'setup', 'dialogs']);
 
 it('goes back to the list when the group cannot be read', async () => {
     const fake = new FakeGroups();
@@ -210,4 +210,29 @@ it('shows the row whose name is past the limit instead of having the whole group
     await vi.waitFor(() => expect(long).toEqual([2]));
     expect(posted).toEqual([]);
     unmount();
+});
+
+it('takes "Do archivu" back in the drawer itself, over which the toast does not reach', async () => {
+    const fake = new FakeGroups([fakeGroup(4, 'Narozeniny', { persons: [fakePerson(91, 'Ada', { owed: 1, played: 1 })] })]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    await store.load(4);
+    const archiving = useArchiving(store);
+    const form = newForm();
+    const people = useVestPeople({ form, store, vests: [], storage: memoryStorage() });
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({
+        render: () => h(SessionGroups, { open: true, system: 2, store, people, archiving, form, teams: [], vests: [], group: 4 }),
+    });
+    app.mount(host);
+    const button = (text: string) => [...host.querySelectorAll('button')].find((item) => item.textContent!.trim() === text);
+    await vi.waitFor(() => expect(button('Do archivu')).toBeDefined());
+
+    button('Do archivu')!.click();
+    await vi.waitFor(() => expect(button('Zpět')).toBeDefined());
+    button('Zpět')!.click();
+
+    await vi.waitFor(() => expect(button('Zpět')).toBeUndefined());
+    expect(archiving.pending(4)).toBe(false);
+    app.unmount();
+    host.remove();
 });

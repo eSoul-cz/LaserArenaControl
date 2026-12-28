@@ -2380,6 +2380,11 @@ msgid "Vzít zpět z: %{name}"
 msgstr "Vziať späť z: %{name}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.takeBackShort"
+msgid "Vzít zpět"
+msgstr "Vziať späť"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.team.add"
 msgid "Přidat hráče"
 msgstr "Pridať hráča"

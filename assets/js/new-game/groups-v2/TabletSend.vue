@@ -14,6 +14,8 @@ const open = shallowRef(false);
 /** The tablet asked about before it is forgotten. */
 const forgetting = shallowRef<number | null>(null);
 const showing = computed(() => tablets.value.filter((tablet) => tablet.groupId === props.group.id));
+/** The arena's only tablet shows the group: there is nowhere else to send it, and its name says nothing. */
+const only = computed(() => tablets.value.length === 1 && showing.value.length === 1);
 const address = `${window.location.origin}/public/tablet`;
 
 async function read() {
@@ -66,10 +68,13 @@ const seen = (tablet: CustomerTablet) =>
         outline
         color="secondary"
         icon="tablet-screen-button"
+        :aria-label="langText('sessionGroups.tablet.takeBack', { name: tablet.name })"
         @click="write((api) => api.takeBackTablet(tablet.id))"
-        >{{ langText('sessionGroups.tablet.takeBack', { name: tablet.name }) }}</AppColorButton
+        >{{
+            only ? langText('sessionGroups.tablet.takeBackShort') : langText('sessionGroups.tablet.takeBack', { name: tablet.name })
+        }}</AppColorButton
     >
-    <AppButton variant="ghost" size="s" @click="show">
+    <AppButton v-if="!only" variant="ghost" size="s" @click="show">
         <i class="fa-solid fa-tablet-screen-button" aria-hidden="true"></i>
         {{ langText('sessionGroups.tablet.send') }}
     </AppButton>

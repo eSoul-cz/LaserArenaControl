@@ -321,6 +321,7 @@ sessionGroups:
 	tablet:
 		send: 'Na tablet'
 		takeBack: 'Vzít zpět z: %{name}'
+		takeBackShort: 'Vzít zpět'
 		here: 'ukazuje tuto skupinu'
 		other: 'ukazuje skupinu %{name}'
 		public: 'ukazuje veřejnou stránku'

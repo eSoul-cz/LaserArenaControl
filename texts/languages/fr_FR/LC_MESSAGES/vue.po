@@ -488,6 +488,11 @@ msgid "Spustit hru"
 msgstr "Lancer le match"
 
 #: texts/catalog/game.neon
+msgctxt "game.control.stillLoading"
+msgid "Hra se ještě nahrává do konzole. Spusťte ji, až se nahraje."
+msgstr "La partie est encore en cours de chargement dans la console. Lancez-la une fois chargée."
+
+#: texts/catalog/game.neon
 msgctxt "game.control.stop"
 msgid "Ukončit hru"
 msgstr "Arrêter le match"

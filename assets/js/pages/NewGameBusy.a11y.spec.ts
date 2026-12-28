@@ -120,6 +120,21 @@ test('Busy › turning the gates on: the ring stands in the middle', async ({ pa
     gates.release();
 });
 
+test('Busy › Start pressed while the console still loads is not sent, and the page says so', async ({ page }) => {
+    const console_ = held();
+    const sent = await open(page, { status: 'STANDBY', answers: { '/control/loadSafe/2': console_.answer({ message: 'Success' }) } });
+    await fill(page);
+    await page.getByRole('button', { name: 'Nahrát hru' }).click();
+    await expect.poll(() => sent.some((request) => request.url === '/control/loadSafe/2')).toBe(true);
+    // The game file is written and the page is free again, while the console loads for some seconds yet.
+    await expect(page.locator('dialog.app-busy[open]')).toHaveCount(0);
+    // Forced, as a finger: the button says it is not to be pressed yet.
+    await page.getByRole('button', { name: 'Spustit hru' }).click({ force: true });
+    await expect(page.getByText('Hra se ještě nahrává do konzole.')).toBeVisible();
+    expect(sent.filter((request) => request.url.startsWith('/control/start'))).toEqual([]);
+    console_.release();
+});
+
 test('Busy › a console slow to load does not keep the page covered: the next names can be typed', async ({ page }) => {
     const console_ = held();
     const sent = await open(page, { answers: { '/control/loadSafe/2': console_.answer({ message: 'Success' }) } });

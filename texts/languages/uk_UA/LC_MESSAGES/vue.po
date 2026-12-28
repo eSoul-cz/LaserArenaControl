@@ -488,6 +488,11 @@ msgid "Spustit hru"
 msgstr "Почати гру"
 
 #: texts/catalog/game.neon
+msgctxt "game.control.stillLoading"
+msgid "Hra se ještě nahrává do konzole. Spusťte ji, až se nahraje."
+msgstr "Гра ще завантажується в консоль. Запустіть її, коли вона завантажиться."
+
+#: texts/catalog/game.neon
 msgctxt "game.control.stop"
 msgid "Ukončit hru"
 msgstr "Зупинити гру"

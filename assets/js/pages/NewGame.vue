@@ -405,6 +405,7 @@ function cornerState() {
             :last-game="lastGame"
             @load="load"
             @start="start"
+            @start-early="notifications.notify({ type: 'warning', content: langText('game.control.stillLoading') })"
             @stop="stop"
             @prepare="prepared.prepare(form.toExport())"
             @select-last-game="selectLastGame"

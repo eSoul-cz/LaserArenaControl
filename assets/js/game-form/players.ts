@@ -29,12 +29,6 @@ export function starScale(ratings: number[], max: MaxSkill): (rating: number) =>
 export const asSkill = (stars: number | undefined): SkillLevel =>
     stars !== undefined && Number.isInteger(stars) && stars >= 1 && stars <= 6 ? (stars as SkillLevel) : 1;
 
-/** Whether a birthday (any year) is the given day. */
-export function isBirthday(birthday: string, today = new Date()): boolean {
-    const date = new Date(birthday);
-    return date.getDate() === today.getDate() && date.getMonth() === today.getMonth();
-}
-
 /** Another name, not the same one typed on: the field emptied, or written over so that neither end is left. */
 export function isAnotherName(before: string, now: string): boolean {
     const old = before.trim().toLowerCase();

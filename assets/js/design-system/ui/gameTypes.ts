@@ -38,7 +38,8 @@ export interface PlayerRecord {
     nickname: string;
     code: string;
     rank: number;
-    birthday?: string | null;
+    /** Null or missing when the account gives no birthday. */
+    birthdayToday?: boolean | null;
 }
 
 /** A finished game offered under "Last games". */

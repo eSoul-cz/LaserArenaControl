@@ -9,16 +9,12 @@ import type { PlayerRecord } from '../gameTypes';
 import './AppUserSearch.css';
 
 /**
- * Looks a registered player up by name, e-mail or code. The page searches (local and public together, after a pause in
- * the typing) and hands the answers in; the query starts as the row's name. ↓ goes from the field into the list, ↑ ↓
+ * Looks a registered player up by name, code or whole e-mail. The page searches (local and public together, after a pause
+ * in the typing) and hands the answers in; the query starts as the row's name. ↓ goes from the field into the list, ↑ ↓
  * move in it, Enter or a press picks; Enter in the field does nothing. A tap beside the dialog does not close it.
  */
-export interface SearchResult extends PlayerRecord {
-    email?: string | null;
-}
-
-const props = defineProps<{ results: readonly SearchResult[]; loading: boolean }>();
-const emit = defineEmits<{ pick: [result: SearchResult]; close: [] }>();
+const props = defineProps<{ results: readonly PlayerRecord[]; loading: boolean }>();
+const emit = defineEmits<{ pick: [result: PlayerRecord]; close: [] }>();
 const open = defineModel<boolean>('open', { default: false });
 const query = defineModel<string>('query', { default: '' });
 
@@ -48,7 +44,7 @@ function move(event: KeyboardEvent) {
     if (next < 0) root.value?.querySelector('input')?.focus();
     else list[Math.min(next, list.length - 1)]?.focus();
 }
-function pick(result: SearchResult) {
+function pick(result: PlayerRecord) {
     emit('pick', result);
     open.value = false;
 }
@@ -73,7 +69,6 @@ function pick(result: SearchResult) {
                 <li v-for="result in results" :key="result.code">
                     <button type="button" class="app-user-search__result" @click="pick(result)" @keydown="move">
                         {{ result.code }}: {{ result.nickname }}
-                        <span v-if="result.email" class="app-user-search__email">({{ result.email }})</span>
                     </button>
                 </li>
             </ul>

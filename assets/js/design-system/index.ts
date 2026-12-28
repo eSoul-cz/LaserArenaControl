@@ -74,7 +74,6 @@ export { default as AppThresholdForm } from './ui/AppThresholdForm/AppThresholdF
 export { default as AppToast } from './ui/AppToast/AppToast.vue';
 export { default as AppToggleChips } from './ui/AppToggleChips/AppToggleChips.vue';
 export { default as AppTooltip } from './ui/AppTooltip/AppTooltip.vue';
-export type { SearchResult } from './ui/AppUserSearch/AppUserSearch.vue';
 export { default as AppVariations } from './ui/AppVariations/AppVariations.vue';
 export { default as AppVestList } from './ui/AppVestList/AppVestList.vue';
 export { default as AppVestNumber } from './ui/AppVestNumber/AppVestNumber.vue';

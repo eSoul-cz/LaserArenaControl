@@ -22,7 +22,7 @@ import {
     type DrawerId,
     type GroupSelection,
     type LazyPart,
-    type SearchResult,
+    type PlayerRecord,
 } from '@/design-system';
 import type { FormCatalog, GameImport } from '@/game-form/types';
 import { useGameForm } from '@/game-form/useGameForm';
@@ -263,7 +263,7 @@ const search = usePlayerSearch();
 function searchFor(vest: number): void {
     search.start(vest, form.players[vest]?.name ?? '');
 }
-function pickFound(result: SearchResult): void {
+function pickFound(result: PlayerRecord): void {
     if (search.vest.value !== null) form.pickPlayer(search.vest.value, result);
 }
 

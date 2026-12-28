@@ -3,10 +3,11 @@ import { defineComponent, h, ref } from 'vue';
 import { opener, searchLong, searchResults } from '../../stories/drawersData';
 import { compare, darkPage, inLanguage, row, stack, storyFrame } from '../../stories/lac';
 import today from '../../stories/today/user-search.png';
-import AppUserSearch, { type SearchResult } from './AppUserSearch.vue';
+import type { PlayerRecord } from '../gameTypes';
+import AppUserSearch from './AppUserSearch.vue';
 
 /** The dialog with a search of its own: it answers the fixtures after a moment. */
-const search = (options: { query?: string; results?: SearchResult[]; loading?: boolean; initially?: boolean; label?: string } = {}) =>
+const search = (options: { query?: string; results?: PlayerRecord[]; loading?: boolean; initially?: boolean; label?: string } = {}) =>
     h(
         defineComponent({
             setup() {
@@ -21,7 +22,7 @@ const search = (options: { query?: string; results?: SearchResult[]; loading?: b
                     loading.value = value !== '';
                     clearTimeout(timer);
                     timer = setTimeout(() => {
-                        results.value = searchResults.filter((r) => `${r.code} ${r.nickname} ${r.email}`.toLowerCase().includes(value.toLowerCase()));
+                        results.value = searchResults.filter((r) => `${r.code} ${r.nickname}`.toLowerCase().includes(value.toLowerCase()));
                         loading.value = false;
                     }, 500);
                 };
@@ -37,7 +38,7 @@ const search = (options: { query?: string; results?: SearchResult[]; loading?: b
                                     'onUpdate:query': type,
                                     results: results.value,
                                     loading: loading.value,
-                                    onPick: (result: SearchResult) => (picked.value = `pick ${result.code}`),
+                                    onPick: (result: PlayerRecord) => (picked.value = `pick ${result.code}`),
                                 }),
                             options.initially,
                         ),

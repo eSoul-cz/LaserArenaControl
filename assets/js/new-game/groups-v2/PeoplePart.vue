@@ -4,28 +4,23 @@ import {
     activeTeams,
     AppColorButton,
     AppDragGhost,
-    AppModal,
     AppPersonAdd,
     AppPersonRow,
     AppTeamCard,
-    AppTextField,
-    NAME_MAX,
-    nameKey,
     type Person,
-    type PersonDraft,
-    type PlayerRecord,
     type SessionGroup,
     type SessionTeam,
     type TeamDef,
     type TeamKey,
 } from '@/design-system';
-import { request } from '@/utils/http';
-import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
-import { sameNameConflict, type GroupsApi, type NewPerson, type PersonPatch, type SameNameConflict } from './api';
+import { computed, nextTick, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
+import type { GroupsApi, PersonPatch } from './api';
 import DividePanel from './DividePanel.vue';
-import { distinctNames, mergeable, shownStars, storedStars } from './people';
+import { mergeable, shownStars, storedStars } from './people';
 import './PeoplePart.css';
 import PersonDialog from './PersonDialog.vue';
+import SameNameDialog from './SameNameDialog.vue';
+import { useAddPeople } from './useAddPeople';
 import type { GroupStore } from './useGroupStore';
 import { usePersonDrag, type DropTarget } from './usePersonDrag';
 import { madeTeam, useTeamKeys } from './useTeamKeys';
@@ -74,100 +69,8 @@ function similarTo(person: Person) {
     return found ? { id: found.id, name: found.displayName } : null;
 }
 
-const suggestions = shallowRef<PlayerRecord[]>([]);
-let asked = 0;
-async function suggest(text: string) {
-    const number = ++asked;
-    try {
-        const players = await request<PlayerRecord[]>(`/players/find?search=${encodeURIComponent(text)}`);
-        if (number === asked) suggestions.value = players;
-    } catch (error) {
-        console.warn('Registered players cannot be searched', error);
-    }
-}
-
-const newPerson = (draft: PersonDraft, teamId: number | null): NewPerson => ({
-    name: draft.name,
-    ...(draft.code !== null && { code: draft.code }),
-    ...(draft.stars !== null && { stars: storedStars(draft.stars, props.maxSkill)! }),
-    ...(draft.preferredVest !== null && { preferredVest: draft.preferredVest }),
-    ...(teamId !== null && { teamId }),
-});
-
-interface Same {
-    draft: PersonDraft;
-    conflict: SameNameConflict;
-    /** The name of the second one, as the operator may change it. */
-    name: string;
-}
-const same = shallowReactive<{ ask: Same | null }>({ ask: null });
-const secondName = shallowRef('');
-const secondTaken = computed(() => props.group.persons.some((person) => nameKey(person.displayName) === nameKey(secondName.value)));
-
-/**
- * The id of the team a line points at, made first when the line names a new one. Read inside the write, so that a team
- * an earlier write has just made or replaced is the one.
- */
-async function teamId(choice: number | string | null): Promise<number | null> {
-    if (choice === null) return null;
-    const group = props.store.get(props.group.id)!;
-    const teams = activeTeams(group);
-    const found = teams.find((team) => (typeof choice === 'number' ? keyOf(team) === choice : nameKey(team.name) === nameKey(choice)));
-    if (found || typeof choice === 'number') return found?.id ?? null;
-    const made = await props.store.api.addTeam(group.id, { name: choice });
-    props.store.apply(made);
-    return madeTeam(made, new Set(teams.map((team) => team.id)))?.id ?? null;
-}
-
-async function add(draft: PersonDraft, line: { restore(draft: PersonDraft): void } | null) {
-    const id = props.group.id;
-    const answer = await props.store.write<SessionGroup | { same: SameNameConflict }>(id, async (api) => {
-        const team = await teamId(draft.team);
-        try {
-            return await api.addPeople(id, [newPerson(draft, team)]);
-        } catch (error) {
-            const conflict = sameNameConflict(error);
-            if (conflict) return { same: conflict };
-            throw error;
-        }
-    });
-    if (answer === undefined) line?.restore(draft);
-    else if ('same' in answer) {
-        same.ask = { draft, conflict: answer.same, name: draft.name };
-        secondName.value = answer.same.suggestion.slice(0, NAME_MAX);
-    }
-}
-
-/** The same person: nobody is added; a team chosen with the name gets them. */
-function isSame() {
-    const { draft } = same.ask!;
-    same.ask = null;
-    if (draft.team === null) return;
-    const id = props.group.id;
-    void props.store.write(id, async (api) => api.addPeople(id, [newPerson(draft, await teamId(draft.team))], 'same'));
-}
-
-function isAnother() {
-    const name = secondName.value.trim();
-    if (!name || secondTaken.value) return;
-    const { draft } = same.ask!;
-    same.ask = null;
-    const id = props.group.id;
-    void props.store.write(id, async (api) => api.addPeople(id, [newPerson({ ...draft, name }, await teamId(draft.team))], 'new'));
-}
-
-function addLines(names: string[], team: number | string | null) {
-    const id = props.group.id;
-    void props.store.write(id, async (api) => {
-        const teamTo = await teamId(team);
-        const taken = props.store.get(id)!.persons.map((person) => person.displayName);
-        return api.addPeople(
-            id,
-            distinctNames(names, taken).map((name) => ({ name, ...(teamTo !== null && { teamId: teamTo }) })),
-            'new',
-        );
-    });
-}
+const adder = useAddPeople({ group: () => props.group, store: props.store, keyOf, maxSkill: () => props.maxSkill });
+const { suggestions, suggest, add, addLines } = adder;
 
 const write = (task: (api: GroupsApi) => Promise<unknown>) => void props.store.write(props.group.id, task);
 const patch = (person: number, data: PersonPatch) => write((api) => api.updatePerson(props.group.id, person, data));
@@ -412,29 +315,7 @@ defineExpose({ focus: () => mainLine.value?.focus() });
             @merge="mergeInto"
         />
         <Teleport to="body">
-            <AppModal
-                :open="same.ask !== null"
-                :title="langText('sessionGroups.same.title', { name: same.ask?.name ?? '' })"
-                @update:open="!$event && (same.ask = null)"
-            >
-                <form id="app-same-name" @submit.prevent="isAnother">
-                    <p>{{ langText('sessionGroups.same.text') }}</p>
-                    <AppTextField
-                        v-model="secondName"
-                        :label="langText('sessionGroups.same.label')"
-                        :maxlength="NAME_MAX"
-                        :error="secondTaken ? langText('sessionGroups.same.taken') : undefined"
-                        autocomplete="off"
-                        autofocus
-                    />
-                </form>
-                <template #footer>
-                    <AppColorButton color="secondary" @click="isSame">{{ langText('sessionGroups.same.same') }}</AppColorButton>
-                    <AppColorButton type="submit" form="app-same-name" :disabled="!secondName.trim() || secondTaken">{{
-                        langText('sessionGroups.same.second')
-                    }}</AppColorButton>
-                </template>
-            </AppModal>
+            <SameNameDialog :adding="adder" />
         </Teleport>
     </div>
 </template>

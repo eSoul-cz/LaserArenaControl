@@ -8,9 +8,11 @@ import { activeTeams, type SessionGroup, type SessionTeam } from '@/design-syste
 export const madeTeam = (group: SessionGroup, known: ReadonlySet<number>) =>
     activeTeams(group).find((team) => !known.has(team.id) && (team.continues === null || !known.has(team.continues)));
 
-export function useTeamKeys() {
+export type TeamKeyOf = (team: Pick<SessionTeam, 'id' | 'continues'>) => number;
+
+export function useTeamKeys(): TeamKeyOf {
     const keys = new Map<number, number>();
-    return (team: Pick<SessionTeam, 'id' | 'continues'>): number => {
+    return (team) => {
         let key = keys.get(team.id);
         if (key === undefined) {
             key = team.continues === null ? team.id : (keys.get(team.continues) ?? team.continues);

@@ -26,7 +26,8 @@ import type { VestPeople } from './useVestPeople';
 const props = defineProps<{
     group: SessionGroup;
     store: GroupStore;
-    people: VestPeople;
+    /** Without it (the tablet) a game only goes into the line: nothing is put on a vest. */
+    people?: VestPeople;
     teams: TeamDef[];
     vests: readonly number[];
 }>();
@@ -171,6 +172,7 @@ const generate = () =>
                             langText('sessionGroups.play.queue')
                         }}</AppColorButton>
                         <AppColorButton
+                            v-if="people"
                             size="s"
                             color="warning"
                             icon="circle-chevron-up"

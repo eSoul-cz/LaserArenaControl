@@ -35,6 +35,8 @@ export interface PlayerEntry {
 }
 /** A registered player as `/players/find` and `/players/public/find` answer. */
 export interface PlayerRecord {
+    /** `code` is only a reference to send back: the name alone is shown (the customers' tablet). */
+    noCode?: boolean;
     nickname: string;
     code: string;
     rank: number;

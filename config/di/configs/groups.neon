@@ -26,6 +26,10 @@ services:
 	groups.announcement: App\Groups\Application\GroupAnnouncement
 	# The group's switch to hide its results on the gate
 	groups.hiding: App\Groups\Application\GroupHiding
+	groups.tabletRepository: App\Groups\Infrastructure\TabletRepository
+	groups.tablets: App\Groups\Application\Tablets
+	groups.operatorWins: App\Groups\Application\OperatorWins
+	groups.tabletAccounts: App\Groups\Application\TabletAccounts
 
 search:
 	groups.controllers:

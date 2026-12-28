@@ -9,10 +9,12 @@ import { useDivide } from './useDivide';
 import type { GroupStore } from './useGroupStore';
 
 /**
- * Dividing into teams: whom, how many in a team, into which teams, at random or by strength. What it will do is said
- * beforehand, in numbers (the same whoever is drawn where), and the last division can be taken back.
+ * Dividing into teams: whom, how many in a team, into which teams, at random or by strength. With the drawer's `store`
+ * the panel divides itself: what it will do is said beforehand, in numbers (the same whoever is drawn where), and the
+ * last division can be taken back. Without it (the tablet) `divide` asks for the division.
  */
-const props = defineProps<{ group: SessionGroup; store: GroupStore }>();
+const props = defineProps<{ group: SessionGroup; store?: GroupStore }>();
+const emit = defineEmits<{ divide: [data: Divide] }>();
 
 const open = ref(false);
 const who = ref<'free' | 'all'>('free');
@@ -32,12 +34,12 @@ const request = computed<Divide>(() => ({
 const plan = shallowRef<DividePlan | null>(null);
 let asked = 0;
 watch(
-    () => open.value && [JSON.stringify(request.value), props.group.revision].join(),
+    () => props.store && open.value && [JSON.stringify(request.value), props.group.revision].join(),
     async (shown) => {
         const number = ++asked;
         if (!shown) return void (plan.value = null);
         try {
-            const answer = await props.store.api.dividePlan(props.group.id, request.value);
+            const answer = await props.store!.api.dividePlan(props.group.id, request.value);
             if (number === asked) plan.value = answer;
         } catch (error) {
             if (number !== asked) return;
@@ -91,16 +93,20 @@ const preview = computed(() => {
     return { lines, possible: filled + fresh > 0 };
 });
 
-const { divided, divide, undo } = useDivide(props.store, () => props.group);
+const drawer = props.store && useDivide(props.store, () => props.group);
+const divided = computed(() => drawer?.divided.value);
+const possible = computed(() => (props.store ? !!preview.value?.possible : props.group.persons.length > 1));
 
 function run(fair: boolean) {
-    void divide({ ...request.value, fair });
+    const data = { ...request.value, fair };
+    if (drawer) void drawer.divide(data);
+    else emit('divide', data);
     // The teams are what to look at now
     open.value = false;
 }
 
 async function takeBack() {
-    if (await undo()) announce(langText('sessionGroups.divide.undone'));
+    if (await drawer!.undo()) announce(langText('sessionGroups.divide.undone'));
 }
 </script>
 
@@ -139,14 +145,14 @@ async function takeBack() {
                     { value: 'both', label: langText('sessionGroups.divide.both') },
                 ]"
             />
-            <div class="app-divide__plan" role="status">
+            <div v-if="store" class="app-divide__plan" role="status">
                 <p v-for="line in preview?.lines" :key="line">{{ line }}</p>
             </div>
             <div class="app-divide__go">
-                <AppColorButton color="purple" icon="shuffle" :disabled="!preview?.possible" @click="run(false)">{{
+                <AppColorButton color="purple" icon="shuffle" :disabled="!possible" @click="run(false)">{{
                     langText('sessionGroups.divide.random')
                 }}</AppColorButton>
-                <AppColorButton color="success" icon="star" :disabled="!preview?.possible" @click="run(true)">{{
+                <AppColorButton color="success" icon="star" :disabled="!possible" @click="run(true)">{{
                     langText('sessionGroups.divide.fair')
                 }}</AppColorButton>
             </div>

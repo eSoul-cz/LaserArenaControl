@@ -11,7 +11,8 @@ import AppPersonStars from './AppPersonStars.vue';
 /**
  * One person of a group as one joined line: handle, name (a click puts them on a vest and off it), wished vest, stars,
  * pause. The handle's menu does by keyboard and touch what dragging does. A mouse drags from the name or the handle, a
- * finger only from the handle, so that the list scrolls.
+ * finger only from the handle, so that the list scrolls. A customer (the tablet) has no vests to put anybody on: the name
+ * opens the person; `noDrag` is a list with nowhere to drop (G-72), without the handle.
  */
 const props = withDefaults(
     defineProps<{
@@ -27,8 +28,12 @@ const props = withDefaults(
         /** The vest numbers of the system. */
         vests: readonly number[];
         maxSkill: number;
+        customer?: boolean;
+        noDrag?: boolean;
+        /** Said first under the name, such as the person's team. */
+        note?: string | null;
     }>(),
-    { vest: null, teams: () => [], similar: null },
+    { vest: null, teams: () => [], similar: null, customer: false, noDrag: false, note: null },
 );
 
 const emit = defineEmits<{
@@ -45,6 +50,7 @@ const emit = defineEmits<{
 
 const meta = computed(() =>
     [
+        props.note,
         props.person.playing && langText('sessionGroups.person.playing'),
         props.person.paused && langText('sessionGroups.person.paused'),
         props.person.code && `LaserLiga ${props.person.code}`,
@@ -57,6 +63,7 @@ const meta = computed(() =>
 );
 
 function press(event: PointerEvent) {
+    if (props.noDrag) return;
     const handle = (event.currentTarget as HTMLElement).classList.contains('app-person-row__handle');
     if (handle || event.pointerType === 'mouse') emit('press', event);
 }
@@ -85,7 +92,7 @@ installTooltips();
 <template>
     <li ref="root" class="app-person-row" :data-person="person.id" :data-paused="person.paused || undefined" :data-on="vest !== null || undefined">
         <div class="app-person-row__line">
-            <DropdownMenuRoot v-model:open="open" :modal="false">
+            <DropdownMenuRoot v-if="!noDrag" v-model:open="open" :modal="false">
                 <DropdownMenuTrigger as-child>
                     <button
                         type="button"
@@ -100,7 +107,7 @@ installTooltips();
                 </DropdownMenuTrigger>
                 <DropdownMenuPortal :to="portal">
                     <DropdownMenuContent class="app-menu" align="start" :side-offset="4" :collision-padding="8" loop>
-                        <DropdownMenuItem class="app-menu__item" @select="emit('toggle')">{{
+                        <DropdownMenuItem v-if="!customer" class="app-menu__item" @select="emit('toggle')">{{
                             vest === null ? langText('sessionGroups.person.toVest') : langText('sessionGroups.person.offVest', { vest: String(vest) })
                         }}</DropdownMenuItem>
                         <DropdownMenuItem class="app-menu__item" @select="emit('edit')">{{ langText('sessionGroups.person.edit') }}</DropdownMenuItem>
@@ -118,7 +125,14 @@ installTooltips();
                     </DropdownMenuContent>
                 </DropdownMenuPortal>
             </DropdownMenuRoot>
-            <button type="button" class="app-person-row__name" :aria-pressed="vest !== null" @pointerdown="press" @click="emit('toggle')">
+            <button
+                type="button"
+                class="app-person-row__name"
+                :aria-pressed="customer ? undefined : vest !== null"
+                :aria-haspopup="customer ? 'dialog' : undefined"
+                @pointerdown="press"
+                @click="customer ? emit('edit') : emit('toggle')"
+            >
                 <span class="app-person-row__who" :data-registered="person.code !== null || undefined">{{ person.displayName }}</span>
                 <span v-if="meta" class="app-person-row__meta">{{ meta }}</span>
                 <span v-if="vest !== null" class="app-person-row__vest">{{ langText('sessionGroups.person.onVest', { vest: String(vest) }) }}</span>

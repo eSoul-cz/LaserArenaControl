@@ -31,20 +31,22 @@ final readonly class People
 
     /**
      * @param list<NewPerson> $people
-     * @param string          $sameName `ask` refuses a name that is there, `same` takes it for the same person, `new`
-     *                                  gives the second one a number ("Honza 2")
+     * @param string          $sameName   `ask` refuses a name that is there, `same` takes it for the same person, `new`
+     *                                    gives the second one a number ("Honza 2")
+     * @param bool            $keepTheirs Stars, wished vest and team of somebody who is there already are left as they are
      *
      * @return list<int> The person of each entry, added or found
      * @throws GroupError
      */
-    public function add(int $groupId, array $people, string $sameName = 'ask'): array {
+    public function add(int $groupId, array $people, string $sameName = 'ask', bool $keepTheirs = false): array {
         /** @var list<array{name:string,entry:array{id:int}|array{new:int}}> $known */
         $known = [];
         /** @var array<string,array{id:int}|array{new:int}> $codes Who has which account */
         $codes = [];
         /** @var array<int,true> $withAccount Members that have one */
         $withAccount = [];
-        foreach ($this->repository->members([$groupId]) as $member) {
+        $members = $this->members($groupId);
+        foreach ($members as $member) {
             $known[] = ['name' => $member->displayName(), 'entry' => ['id' => $member->id]];
             if ($member->code !== null) {
                 $codes[$member->code] = ['id' => $member->id];
@@ -129,19 +131,25 @@ final readonly class People
 
         $result = [];
         $teams = [];
+        $inTeam = $keepTheirs ? $this->teamOf($groupId) : [];
         foreach ($people as $index => $person) {
             $entry = $entries[$index];
             $id = isset($entry['new']) ? $ids[$entry['new']] : $entry['id'];
             $result[] = $id;
+            // Who was in the group before this request: what they have stays, a customer only fills in what is missing
+            $there = $keepTheirs && isset($entry['id']) ? $members[$id] : null;
             if ( ! isset($creates[$index])) {
                 // What was said about somebody who is there already, or came earlier in this request
                 $values = array_filter(
-                    ['stars' => $person['stars'], 'preferred_vest' => $person['preferredVest']],
+                    [
+                        'stars'          => $there?->stars === null ? $person['stars'] : null,
+                        'preferred_vest' => $there?->preferredVest === null ? $person['preferredVest'] : null,
+                    ],
                     static fn (?int $value) => $value !== null,
                 );
                 $this->repository->updateMember($id, [], $values);
             }
-            if ($person['teamId'] !== null) {
+            if ($person['teamId'] !== null && ($there === null || ! isset($inTeam[$id]))) {
                 $teams[$person['teamId']][] = $id;
             }
         }

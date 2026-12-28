@@ -377,6 +377,34 @@
                 "nette.inject": true
             }
         },
+        "#App\\Groups\\Http\\TabletDeviceController": {
+            "type": "App\\Groups\\Http\\TabletDeviceController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletGroupController": {
+            "type": "App\\Groups\\Http\\TabletGroupController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletPageController": {
+            "type": "App\\Groups\\Http\\TabletPageController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
+        "#App\\Groups\\Http\\TabletsController": {
+            "type": "App\\Groups\\Http\\TabletsController",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Groups\\Http\\TeamsController": {
             "type": "App\\Groups\\Http\\TeamsController",
             "tags": {
@@ -1524,6 +1552,10 @@
             "type": "App\\Groups\\Infrastructure\\GroupMirror",
             "tags": []
         },
+        "groups.operatorWins": {
+            "type": "App\\Groups\\Application\\OperatorWins",
+            "tags": []
+        },
         "groups.paying": {
             "type": "App\\Groups\\Application\\Paying",
             "tags": []
@@ -1546,6 +1578,18 @@
         },
         "groups.switch": {
             "type": "App\\Groups\\Application\\SessionGroupsSwitch",
+            "tags": []
+        },
+        "groups.tabletAccounts": {
+            "type": "App\\Groups\\Application\\TabletAccounts",
+            "tags": []
+        },
+        "groups.tabletRepository": {
+            "type": "App\\Groups\\Infrastructure\\TabletRepository",
+            "tags": []
+        },
+        "groups.tablets": {
+            "type": "App\\Groups\\Application\\Tablets",
             "tags": []
         },
         "groups.takeover": {
@@ -3721,6 +3765,11 @@
                 "groups.groups"
             ]
         ],
+        "App\\Groups\\Application\\OperatorWins": [
+            [
+                "groups.operatorWins"
+            ]
+        ],
         "App\\Groups\\Application\\Paying": [
             [
                 "groups.paying"
@@ -3746,6 +3795,16 @@
                 "groups.switch"
             ]
         ],
+        "App\\Groups\\Application\\TabletAccounts": [
+            [
+                "groups.tabletAccounts"
+            ]
+        ],
+        "App\\Groups\\Application\\Tablets": [
+            [
+                "groups.tablets"
+            ]
+        ],
         "App\\Groups\\Application\\Teams": [
             [
                 "groups.teams"
@@ -3759,6 +3818,9 @@
                 "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
+                "#App\\Groups\\Http\\TabletDeviceController",
+                "#App\\Groups\\Http\\TabletGroupController",
+                "#App\\Groups\\Http\\TabletsController",
                 "#App\\Groups\\Http\\TeamsController"
             ]
         ],
@@ -3792,6 +3854,26 @@
                 "#App\\Groups\\Http\\ResultsController"
             ]
         ],
+        "App\\Groups\\Http\\TabletDeviceController": [
+            [
+                "#App\\Groups\\Http\\TabletDeviceController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletGroupController": [
+            [
+                "#App\\Groups\\Http\\TabletGroupController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletPageController": [
+            [
+                "#App\\Groups\\Http\\TabletPageController"
+            ]
+        ],
+        "App\\Groups\\Http\\TabletsController": [
+            [
+                "#App\\Groups\\Http\\TabletsController"
+            ]
+        ],
         "App\\Groups\\Http\\TeamsController": [
             [
                 "#App\\Groups\\Http\\TeamsController"
@@ -3820,6 +3902,11 @@
         "App\\Groups\\Infrastructure\\MergeJournal": [
             [
                 "groups.merges"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\TabletRepository": [
+            [
+                "groups.tabletRepository"
             ]
         ],
         "App\\Http\\Controllers\\Api\\AgentEndpoint": [
@@ -4079,6 +4166,7 @@
         ],
         "App\\Http\\Inertia\\VuePageController": [
             [
+                "#App\\Groups\\Http\\TabletPageController",
                 "#App\\Http\\Controllers\\NewGame",
                 "#App\\Http\\Controllers\\Settings\\Packs"
             ]
@@ -4591,6 +4679,10 @@
                 "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
+                "#App\\Groups\\Http\\TabletDeviceController",
+                "#App\\Groups\\Http\\TabletGroupController",
+                "#App\\Groups\\Http\\TabletPageController",
+                "#App\\Groups\\Http\\TabletsController",
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
@@ -4790,6 +4882,10 @@
                 "#App\\Groups\\Http\\PrintController",
                 "#App\\Groups\\Http\\QueueController",
                 "#App\\Groups\\Http\\ResultsController",
+                "#App\\Groups\\Http\\TabletDeviceController",
+                "#App\\Groups\\Http\\TabletGroupController",
+                "#App\\Groups\\Http\\TabletPageController",
+                "#App\\Groups\\Http\\TabletsController",
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",

@@ -1773,11 +1773,6 @@ msgid "her: %{count}"
 msgstr "Spiele: %{count}"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.play.customer"
-msgid "od zákazníka"
-msgstr "vom Kunden"
-
-#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.down"
 msgid "Posunout dozadu"
 msgstr "Nach hinten"
@@ -1796,6 +1791,16 @@ msgstr "Woraus das Spiel entsteht"
 msgctxt "sessionGroups.play.fromPeople"
 msgid "Z hráčů"
 msgstr "Aus Spielern"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.fromPhone"
+msgid "z telefonu"
+msgstr "vom Telefon"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.fromTablet"
+msgid "z tabletu"
+msgstr "vom Tablet"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.fromTeams"
@@ -2211,6 +2216,81 @@ msgstr "Gruppe anzeigen"
 msgctxt "sessionGroups.showVests"
 msgid "Zobrazit vesty"
 msgstr "Westen anzeigen"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.back"
+msgid "Vzít zpět"
+msgstr "Zurückholen"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.forget"
+msgid "Zapomenout tablet %{name}"
+msgstr "Tablet %{name} vergessen"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.forgetAsk"
+msgid "Zapomenout tablet %{name}? Bude se muset přihlásit znovu."
+msgstr "Tablet %{name} vergessen? Es muss sich dann neu anmelden."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.forgetYes"
+msgid "Zapomenout"
+msgstr "Vergessen"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.here"
+msgid "ukazuje tuto skupinu"
+msgstr "zeigt diese Gruppe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.keep"
+msgid "Ponechat"
+msgstr "Behalten"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.none"
+msgid "Zatím se žádný tablet nepřihlásil. Otevřete na něm %{url} a pojmenujte ho."
+msgstr "Noch hat sich kein Tablet angemeldet. Öffnen Sie darauf %{url} und geben Sie ihm einen Namen."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.offline"
+msgid "naposledy %{time}"
+msgstr "zuletzt %{time}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.online"
+msgid "připojený"
+msgstr "verbunden"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.other"
+msgid "ukazuje skupinu %{name}"
+msgstr "zeigt die Gruppe %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.public"
+msgid "ukazuje veřejnou stránku"
+msgstr "zeigt die öffentliche Seite"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.send"
+msgid "Na tablet"
+msgstr "Aufs Tablet"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.sendNamed"
+msgid "Poslat na tablet %{name}"
+msgstr "An das Tablet %{name} senden"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.sendShort"
+msgid "Poslat"
+msgstr "Senden"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.takeBack"
+msgid "Vzít zpět z: %{name}"
+msgstr "Zurückholen von: %{name}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.team.add"
@@ -2831,4 +2911,154 @@ msgstr "Zum dunklen Modus wechseln"
 msgctxt "shell.theme.toLight"
 msgid "Přepnout na světlý režim"
 msgstr "Zum hellen Modus wechseln"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.loading"
+msgid "Tablet se připojuje…"
+msgstr "Das Tablet verbindet sich…"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.name.hint"
+msgid "Obsluha podle něj pozná, kam skupinu poslat."
+msgstr "Unter diesem Namen schickt das Personal Gruppen auf das Tablet."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.name.label"
+msgid "Jméno tabletu"
+msgstr "Name des Tablets"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.name.save"
+msgid "Uložit jméno"
+msgstr "Name speichern"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.name.title"
+msgid "Nový tablet"
+msgstr "Neues Tablet"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.nick.intro"
+msgid "Dobrá přezdívka je klíčovou součástí každého hráče. Pokud ji ještě nemáte, myslete na tyto body:"
+msgstr "Ein guter Spitzname gehört zu jedem Spieler. Falls Sie noch keinen haben, beachten Sie:"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.nick.personal"
+msgid "Osobní: musí se vám líbit, ostatní hráči vás tak budou oslovovat."
+msgstr "Persönlich: Er muss Ihnen gefallen, andere Spieler werden Sie so nennen."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.nick.sayable"
+msgid "Dobře vyslovitelná: náhodná směs čísel a písmen není ideální."
+msgstr "Gut aussprechbar: Eine zufällige Mischung aus Zahlen und Buchstaben ist nicht ideal."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.nick.title"
+msgid "Jak poznat dobrou přezdívku?"
+msgstr "Woran erkennt man einen guten Spitznamen?"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.nick.unique"
+msgid "Unikátní: přezdívka není křestní jméno. Je jen vaše. Vyhněte se běžným přezdívkám jako Terminátor i jménům jako Honza."
+msgstr "Einzigartig: Ein Spitzname ist kein Vorname. Er gehört nur Ihnen. Meiden Sie häufige wie Terminator und Namen wie Hans."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.offline"
+msgid "Bez spojení s LAC"
+msgstr "Keine Verbindung zu LAC"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.operator"
+msgid "Obsluha to mezitím změnila, platí její verze."
+msgstr "Das Personal hat es inzwischen geändert, seine Fassung gilt."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.part.people"
+msgid "Lidé"
+msgstr "Personen"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.part.prepare"
+msgid "Připravit hru"
+msgstr "Spiel vorbereiten"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.part.results"
+msgid "Výsledky"
+msgstr "Ergebnisse"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.part.teams"
+msgid "Týmy"
+msgstr "Teams"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.parts"
+msgid "Části stránky"
+msgstr "Bereiche der Seite"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.people.hint"
+msgid "Klepnutím na jméno vyberete tým; tam jméno i upravíte."
+msgstr "Tippen Sie auf einen Namen, um das Team zu wählen; dort ändern Sie auch den Namen."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.person.name"
+msgid "Jméno"
+msgstr "Name"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.person.remove"
+msgid "Odebrat ze skupiny"
+msgstr "Aus der Gruppe entfernen"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.person.team"
+msgid "Tým"
+msgstr "Team"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.person.vest"
+msgid "Preferovaná vesta"
+msgstr "Wunschweste"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.prepare.hint"
+msgid "Hru nahraje a spustí obsluha."
+msgstr "Das Personal lädt und startet das Spiel."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.public"
+msgid "Veřejná stránka"
+msgstr "Öffentliche Seite"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.results.back"
+msgid "Zpět na hry"
+msgstr "Zurück zu den Spielen"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.results.liga"
+msgid "Výsledky hry na LaserLize"
+msgstr "Spielergebnisse auf LaserLiga"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.results.open"
+msgid "Otevřít výsledek"
+msgstr "Ergebnis öffnen"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.results.qr"
+msgid "QR kód s výsledky hry"
+msgstr "QR-Code mit den Spielergebnissen"
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.teams.hint"
+msgid "Do jiného týmu hráče přetáhněte za úchyt vedle jména, nebo na úchyt klepněte."
+msgstr "Ziehen Sie Spieler am Griff neben dem Namen in ein anderes Team oder tippen Sie auf den Griff."
+
+#: texts/catalog/tablet.neon
+msgctxt "tablet.title"
+msgid "Tablet"
+msgstr "Tablet"
 

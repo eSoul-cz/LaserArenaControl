@@ -58,7 +58,8 @@ export function usePersonDrag(drop: (person: number, target: DropTarget) => void
         end();
         const handle = event.currentTarget as HTMLElement;
         const panel = handle.closest('dialog');
-        const scroller = scrollerOf(handle);
+        // On a page (the tablet) the document scrolls; in the drawer only its own panel.
+        const scroller = scrollerOf(handle) ?? (panel ? null : document.scrollingElement);
         const { pointerId, clientX: startX, clientY: startY } = event;
         let x = startX;
         let y = startY;

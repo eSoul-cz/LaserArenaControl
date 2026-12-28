@@ -37,6 +37,7 @@ final readonly class Groups
         private GroupAnnouncement $announcement,
         private EventService      $events,
         private ResultsHiding     $hiding,
+        private Tablets         $tablets,
     ) {
     }
 
@@ -135,7 +136,7 @@ final readonly class Groups
     public function update(int $groupId, ?string $name, ?bool $resultsHidden): GroupDetail {
         $group = $this->changes->change($groupId, function () use ($groupId, $name, $resultsHidden): void {
             if ($name !== null) {
-                $this->mirror->rename($groupId, $name);
+                $this->rename($groupId, $name);
             }
             if ($resultsHidden !== null) {
                 $this->repository->updateState($groupId, ['results_hidden' => (int) $resultsHidden]);
@@ -155,8 +156,18 @@ final readonly class Groups
         return $group;
     }
 
+    /** Inside {@see GroupChanges::change()} */
+    public function rename(int $groupId, string $name): void {
+        $this->mirror->rename($groupId, $name);
+    }
+
     public function setArchived(int $groupId, bool $archived): GroupDetail {
-        return $this->changes->change($groupId, fn () => $this->mirror->setActive($groupId, ! $archived));
+        $group = $this->changes->change($groupId, fn () => $this->mirror->setActive($groupId, ! $archived));
+        if ($archived) {
+            $this->tablets->takeBackGroup($groupId);
+        }
+
+        return $group;
     }
 
     /**

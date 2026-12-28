@@ -1,0 +1,247 @@
+/* The customers' tablet: the parts' bar at the bottom, everything for a finger, nothing selected by holding one. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    /* The height of the on-screen keyboard (useKeyboardRoom.ts). */
+    html {
+        --tablet-keyboard: 0rem;
+    }
+
+    body.app-tablet-mode {
+        /* Safari on the iPad knows only its own name of it. */
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body.app-tablet-mode :is(input, textarea) {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
+    /* A joined row's borders take from its height: the parts inside still are 44 px for a finger. */
+    @media (pointer: coarse) {
+        body.app-tablet-mode {
+            --vest-row-block-size: 3rem;
+        }
+    }
+
+    .app-tablet {
+        --tablet-parts: 4.5rem;
+
+        display: flex;
+        flex-direction: column;
+        min-block-size: 100dvb;
+        /* The bar, and the keyboard's room so that the last field gets above it. */
+        padding-block-end: calc(var(--tablet-parts) + var(--tablet-keyboard));
+    }
+
+    .app-tablet__bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-xs);
+        padding: var(--space-s) var(--space-m);
+        background: var(--surface-raised);
+    }
+
+    .app-tablet__logo {
+        font-weight: var(--weight-heading);
+    }
+
+    .app-tablet__device {
+        color: var(--text-muted);
+    }
+
+    .app-tablet__offline {
+        font-weight: 700;
+    }
+
+    .app-tablet__body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-s);
+        box-sizing: border-box;
+        inline-size: 100%;
+        max-inline-size: 72rem;
+        margin-inline: auto;
+        padding: var(--space-m);
+    }
+
+    .app-tablet__body h2,
+    .app-tablet__body h3 {
+        margin: 0;
+    }
+
+    .app-tablet__body h2 {
+        font-size: var(--step-2);
+    }
+
+    /* The part's own heading says it already. */
+    .app-tablet .app-prepare-game > h3 {
+        display: none;
+    }
+
+    .app-tablet__count {
+        color: var(--text-muted);
+        font-size: var(--step--1);
+        font-weight: 400;
+    }
+
+    .app-tablet__note {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-tablet__people {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+        align-items: start;
+        gap: var(--space-3xs) var(--space-s);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-tablet__parts {
+        position: fixed;
+        inset-block-end: 0;
+        inset-inline: 0;
+        z-index: var(--z-sticky, 20);
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border-block-start: thin solid var(--border);
+        background: var(--surface-raised);
+        padding-block-end: env(safe-area-inset-bottom);
+    }
+
+    html[data-keyboard] .app-tablet__parts {
+        display: none;
+    }
+
+    .app-tablet__part {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-3xs);
+        min-block-size: var(--tablet-parts);
+        border: 0;
+        border-block-start: 0.1875rem solid transparent;
+        background: none;
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .app-tablet__part[aria-current] {
+        border-block-start-color: var(--accent);
+        color: var(--accent-text);
+        font-weight: 700;
+    }
+
+    .app-tablet__public {
+        position: fixed;
+        inset: 0;
+        inline-size: 100%;
+        block-size: 100%;
+        border: 0;
+    }
+
+    .app-tablet__waiting,
+    .app-tablet__name {
+        display: grid;
+        gap: var(--space-s);
+        box-sizing: border-box;
+        inline-size: min(100%, 32rem);
+        margin-inline: auto;
+        padding: var(--space-l) var(--space-m);
+    }
+
+    .app-tablet__name form {
+        display: grid;
+        gap: var(--space-s);
+        justify-items: start;
+    }
+
+    .app-tablet__name form > .app-text-field {
+        justify-self: stretch;
+    }
+
+    .app-nick-hint {
+        display: inline-grid;
+        place-items: center;
+        min-inline-size: var(--control-min-block-size);
+        min-block-size: var(--control-min-block-size);
+        margin-block: calc(-1 * var(--space-xs));
+        border: 0;
+        background: none;
+        color: var(--accent-text);
+        cursor: pointer;
+    }
+
+    .app-nick-hint__points {
+        margin: 0;
+        padding-inline-start: var(--space-m);
+    }
+
+    .app-person-sheet {
+        display: grid;
+        gap: var(--space-s);
+    }
+
+    .app-person-sheet__team,
+    .app-person-sheet__vest {
+        display: grid;
+        gap: var(--space-3xs);
+    }
+
+    .app-person-sheet__vest select {
+        min-block-size: var(--control-min-block-size);
+        font: inherit;
+    }
+
+    .app-person-sheet__remove {
+        margin-inline-end: auto;
+    }
+
+    .app-person-sheet__problem {
+        margin: 0;
+        color: var(--danger-text);
+    }
+
+    .app-tablet__result {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: var(--space-s);
+    }
+
+    .app-tablet__qr {
+        margin: 0;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+
+    .app-tablet__qr svg {
+        inline-size: 10rem;
+        block-size: 10rem;
+        /* A QR code is read dark on light in either theme. */
+        background: var(--color-white);
+    }
+
+    .app-tablet__liga {
+        inline-size: 100%;
+        block-size: max(30rem, 70dvb);
+        border: thin solid var(--border);
+    }
+
+    /* With the keyboard out a dialog stands at the top, in the part of the screen that is seen. */
+    html[data-keyboard] body.app-tablet-mode dialog.app-dialog {
+        margin-block: var(--space-xs) auto;
+        max-block-size: calc(100dvb - var(--tablet-keyboard) - 2 * var(--space-xs));
+    }
+}

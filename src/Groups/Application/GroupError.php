@@ -27,6 +27,11 @@ final class GroupError extends RuntimeException
         return new self(404, 'not-found', lang('Nenalezeno', context: 'groups'));
     }
 
+    /** A tablet that is not let in */
+    public static function access(string $reason, string $message): self {
+        return new self(401, $reason, $message);
+    }
+
     /**
      * @param array<string,mixed> $data
      */
@@ -36,5 +41,10 @@ final class GroupError extends RuntimeException
 
     public static function invalid(string $message): self {
         return new self(422, 'invalid', $message);
+    }
+
+    /** The same refusal naming only these: what it says to somebody who must not get the rest */
+    public function only(string ...$keys): self {
+        return new self($this->status, $this->reason, $this->getMessage(), array_intersect_key($this->data, array_flip($keys)));
     }
 }

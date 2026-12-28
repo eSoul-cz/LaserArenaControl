@@ -5,7 +5,7 @@
 import type { Payment, Person, QueuedGame, Ranking, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
 import { nameKey, similarNames } from '@/design-system';
 import { HttpError, type RequestOptions } from '@/utils/http';
-import type { NewGroup, NewPerson, PaymentRequest, PersonPatch, SameName, Send, TeamPatch } from './api';
+import type { CustomerTablet, NewGroup, NewPerson, PaymentRequest, PersonPatch, SameName, Send, TeamPatch } from './api';
 
 export function fakePerson(id: number, name: string, extra: Partial<Person> = {}): Person {
     return {
@@ -115,6 +115,7 @@ const error = (status: number, body: Record<string, unknown> = {}) => new HttpEr
 
 export class FakeGroups {
     readonly groups = new Map<number, SessionGroup>();
+    tablets: CustomerTablet[] = [];
     /** Every request: method, URL and body. */
     readonly log: { method: string; url: string; body?: Record<string, unknown> }[] = [];
     private next = 1000;
@@ -154,10 +155,24 @@ export class FakeGroups {
         return { id, name, state, people, games, unpaidPeople, playing, lastActivity, resultsHidden };
     }
 
+    /** Sending a group to a tablet, taking it back and forgetting the tablet. */
+    private tablet(method: string, id: number, group: SessionGroup | null): { tablets: CustomerTablet[] } {
+        const tablet = this.tablets.find((item) => item.id === id);
+        if (id && !tablet) throw error(404);
+        if (tablet && method === 'POST') Object.assign(tablet, { groupId: group!.id, groupName: group!.name });
+        if (tablet && method === 'DELETE') {
+            // Without a group: forgotten; a `…/group` address takes the group back.
+            if (this.log.at(-1)!.url.endsWith('/group')) Object.assign(tablet, { groupId: null, groupName: null });
+            else this.tablets = this.tablets.filter((item) => item !== tablet);
+        }
+        return { tablets: this.tablets };
+    }
+
     private handle(method: string, url: string, body: Record<string, unknown>): unknown {
         const [path, query] = url.split('?') as [string, string?];
         if (path === '/players/find') return [];
         if (path === '/api/game/loaded') throw error(404);
+        if (path.startsWith('/tablets')) return this.tablet(method, Number(path.split('/')[2] ?? 0), null);
         const parts = path.split('/').slice(2);
         if (!parts.length) {
             if (method === 'POST') return this.create(body as NewGroup);
@@ -181,6 +196,7 @@ export class FakeGroups {
             });
         }
         if (!resource) return this.change(id, (g) => Object.assign(g, body));
+        if (resource === 'tablet') return this.tablet(method, Number(body.tabletId), group);
         if (resource === 'archive') return this.change(id, (g) => (g.state = 'archived'));
         if (resource === 'restore') return this.change(id, (g) => (g.state = 'active'));
         if (resource === 'announce') return this.change(id, (g) => (g.resultsHidden = false));

@@ -304,3 +304,43 @@ for (const width of [1440, 1024, 834]) {
         }
     });
 }
+
+test('"Hry": the ranking comes first; its results are hidden and announced', async ({ page }) => {
+    await openStory(page, story('poradi'));
+    await drawer(page).getByRole('tab', { name: 'Hry' }).click();
+    const ranking = drawer(page).getByRole('region', { name: 'Pořadí' });
+    await expect(ranking.getByRole('row').filter({ hasText: 'Draci' })).toContainText('3');
+    const people = ranking.getByRole('table', { name: /^Hráči/ }).locator('tbody tr');
+    await expect(people).toHaveCount(5);
+    await ranking.getByRole('button', { name: 'Celé pořadí (7)' }).click();
+    await expect(people).toHaveCount(7);
+    await expect(people.first()).toContainText('Anna');
+    await expectNoAxeViolations(page, 'ranking');
+
+    const hide = ranking.getByRole('checkbox', { name: 'Skrýt výsledky této skupiny' });
+    await expect(hide).toBeChecked();
+    await ranking.getByRole('button', { name: 'Vyhlásit výsledky' }).click();
+    const ask = page.getByRole('dialog', { name: 'Vyhlásit výsledky' });
+    await expect(ask).toContainText('přestanou skrývat');
+    await expectNoAxeViolations(page, 'announce');
+    await ask.getByRole('button', { name: 'Vyhlásit na tabuli' }).click();
+    await expect(ask).toBeHidden();
+    await expect(hide).not.toBeChecked();
+    await hide.focus();
+    await page.keyboard.press('Space');
+    await expect(hide).toBeChecked();
+});
+
+for (const width of [834, 390]) {
+    test(`the ranking fits at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openStory(page, story('poradi'));
+        await drawer(page).getByRole('tab', { name: 'Hry' }).click();
+        await expect(drawer(page).getByRole('region', { name: 'Pořadí' })).toBeVisible();
+        expect(
+            await drawer(page)
+                .locator('.app-dialog__body')
+                .evaluate((body) => body.scrollWidth <= body.clientWidth),
+        ).toBe(true);
+    });
+}

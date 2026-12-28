@@ -17,11 +17,12 @@ import type { GroupsApi } from './api';
 import './GamesPart.css';
 import PlayedGame from './PlayedGame.vue';
 import PrepareGame from './PrepareGame.vue';
+import RankingSection from './RankingSection.vue';
 import { pill, sideName } from './sides';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
 
-/** "Hry": what is on the console, preparing the next one, the line of prepared games and the played ones. */
+/** "Hry": the ranking, what is on the console, preparing the next one, the line of prepared games and the played ones. */
 const props = defineProps<{
     group: SessionGroup;
     store: GroupStore;
@@ -115,6 +116,8 @@ const swap = (game: SessionGame, first: GamePlayer, second: GamePlayer) =>
 
 <template>
     <div class="app-group-games">
+        <RankingSection :group="group" :store="store" :people="people" :teams="teams" />
+
         <AppGameCard
             v-for="game in current"
             :key="game.code"

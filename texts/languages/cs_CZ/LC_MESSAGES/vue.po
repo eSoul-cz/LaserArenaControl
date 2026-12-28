@@ -2022,6 +2022,156 @@ msgid "Právě hraje"
 msgstr "Právě hraje"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.all"
+msgid "Celé pořadí (%{count})"
+msgstr "Celé pořadí (%{count})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announce"
+msgid "Vyhlásit výsledky"
+msgstr "Vyhlásit výsledky"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceHidden"
+msgid "Vyhlášením se výsledky této skupiny přestanou skrývat."
+msgstr "Vyhlášením se výsledky této skupiny přestanou skrývat."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceOnGate"
+msgid "Vyhlásit na tabuli"
+msgstr "Vyhlásit na tabuli"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announceShown"
+msgid "Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně."
+msgstr "Tabule ukáže pořadí skupiny stejně jako hru zobrazenou ručně."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.announced"
+msgid "Výsledky jsou na tabuli."
+msgstr "Výsledky jsou na tabuli."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.draws"
+msgid "Remízy"
+msgstr "Remízy"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.drawsShort"
+msgid "R"
+msgstr "R"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.empty"
+msgid "Pořadí bude po první hře."
+msgstr "Pořadí bude po první hře."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.games"
+msgid "Zápasy"
+msgstr "Zápasy"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.gamesShort"
+msgid "Z"
+msgstr "Z"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.hide"
+msgid "Skrýt výsledky této skupiny"
+msgstr "Skrýt výsledky této skupiny"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.hideHint"
+msgid "Tabule neukáže výsledky her této skupiny, dokud je nevyhlásíte. Ostatních skupin se to netýká."
+msgstr "Tabule neukáže výsledky her této skupiny, dokud je nevyhlásíte. Ostatních skupin se to netýká."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.less"
+msgid "Méně"
+msgstr "Méně"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.level"
+msgid "Úroveň"
+msgstr "Úroveň"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.levelOf"
+msgid "úroveň %{level}"
+msgstr "úroveň %{level}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.losses"
+msgid "Prohry"
+msgstr "Prohry"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.lossesShort"
+msgid "P"
+msgstr "P"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.name"
+msgid "Jméno"
+msgstr "Jméno"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.people"
+msgid "Hráči"
+msgstr "Hráči"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.peopleNote"
+msgid "podle průměrného ohodnocení, jako na LaserLize"
+msgstr "podle průměrného ohodnocení, jako na LaserLize"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.played"
+msgid "Her"
+msgstr "Her"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.points"
+msgid "Body"
+msgstr "Body"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.print"
+msgid "List k tisku"
+msgstr "List k tisku"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.score"
+msgid "Skóre"
+msgstr "Skóre"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.team"
+msgid "Tým"
+msgstr "Tým"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.teams"
+msgid "Týmy"
+msgstr "Týmy"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.title"
+msgid "Pořadí"
+msgstr "Pořadí"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.wins"
+msgid "Výhry"
+msgstr "Výhry"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.rank.winsShort"
+msgid "V"
+msgstr "V"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.rename"
 msgid "Přejmenovat skupinu"
 msgstr "Přejmenovat skupinu"

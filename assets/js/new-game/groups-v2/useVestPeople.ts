@@ -94,6 +94,8 @@ export interface VestPeople {
     /** The vest a person is being dragged over. */
     dropTarget: Readonly<ShallowRef<number | null>>;
     aim(vest: number | null): void;
+    /** The stars a vest of the person gets: the set ones, else what their games say. */
+    skillOf(group: SessionGroup, person: Person): SkillLevel;
 }
 
 export function useVestPeople({ form, store, vests, modes = [], storage = localStorage }: VestPeopleOptions): VestPeople {
@@ -645,5 +647,6 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         loadGame,
         dropTarget,
         aim,
+        skillOf: (group, person) => levelOf(group, person) ?? 1,
     };
 }

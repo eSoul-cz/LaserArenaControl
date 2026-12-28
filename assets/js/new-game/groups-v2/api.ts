@@ -114,6 +114,16 @@ export class GroupsApi {
         return this.patch(`/groups/${id}`, { name });
     }
 
+    /** "Skrýt výsledky této skupiny". */
+    hideResults(id: number, resultsHidden: boolean) {
+        return this.patch(`/groups/${id}`, { resultsHidden });
+    }
+
+    /** "Vyhlásit výsledky": the ranking on the gate, and the group's results hidden no more. */
+    announce(id: number) {
+        return this.post(`/groups/${id}/announce`);
+    }
+
     archive(id: number) {
         return this.post(`/groups/${id}/archive`);
     }

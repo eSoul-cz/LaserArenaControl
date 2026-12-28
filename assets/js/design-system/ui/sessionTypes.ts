@@ -23,6 +23,38 @@ export interface SessionGroup extends SessionGroupSummary {
     payments: Payment[];
     suggestion: Suggestion | null;
     rotation: { round: number };
+    ranking: Ranking;
+}
+
+/** The people and teams of a group as LaserLiga ranks them, the best first. */
+export interface Ranking {
+    people: RankedPerson[];
+    teams: RankedTeam[];
+}
+
+export interface RankedPerson {
+    place: number;
+    /** Null: a player of a group's game who is nobody's person yet, ranked by name. */
+    personId: number | null;
+    name: string;
+    /** The mean skill of their games. */
+    skill: number;
+    games: number;
+}
+
+export interface RankedTeam {
+    place: number;
+    /** Null: people who played together and are no team of the group. */
+    teamId: number | null;
+    name: string;
+    color: TeamKey;
+    people: string[];
+    points: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    score: number;
+    games: number;
 }
 
 export interface Person {

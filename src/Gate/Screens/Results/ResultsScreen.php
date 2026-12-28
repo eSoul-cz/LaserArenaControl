@@ -14,6 +14,7 @@ use App\Gate\Hiding\ResultsHiding;
 use App\Gate\Screens\GateScreen;
 use App\Gate\Settings\GateSettings;
 use App\Gate\Settings\ResultsSettings;
+use App\Groups\Application\GroupHiding;
 use Exception;
 use Lsr\Core\Requests\Dto\ErrorResponse;
 use Lsr\Core\Templating\Latte;
@@ -27,7 +28,11 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
 
     private ?ResultsScreenInterface $childScreen = null;
 
-    public function __construct(Latte $latte, private readonly ResultsHiding $hiding) {
+    public function __construct(
+        Latte                          $latte,
+        private readonly ResultsHiding $hiding,
+        private readonly GroupHiding   $groups,
+    ) {
         parent::__construct($latte);
     }
 
@@ -104,8 +109,9 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
             throw new RuntimeException('Game must be set.');
         }
 
-        // Hidden by the gate's switch, or by the flag a game was loaded with
-        if ((($game->getMeta()['resultsHidden'] ?? false) && ! $this->hiding->announced($game->code)) || $this->hiding->hides($game)) {
+        // Hidden by the gate's switch, or, until they are announced, by the flag a game was loaded with or by its group
+        $own = ($game->getMeta()['resultsHidden'] ?? false) || $this->groups->hides($game);
+        if (($own && ! $this->hiding->announced($game->code)) || $this->hiding->hides($game)) {
             $childScreen = App::getService('gate.screens.results.hidden');
             assert($childScreen instanceof ResultsHiddenScreen);
             $childScreen->setSettings($this->getSettings())->setReloadTime(null)->setGame($game)->setParams($this->params);

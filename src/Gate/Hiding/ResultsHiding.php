@@ -13,6 +13,7 @@ use App\Gate\Gate;
 use App\Gate\GateGames;
 use App\Gate\Models\GateScreenModel;
 use App\Gate\Settings\ResultsSettings;
+use App\Groups\Application\GroupAnnouncement;
 use App\Models\SystemType;
 use App\Services\EventService;
 use Closure;
@@ -42,6 +43,7 @@ final readonly class ResultsHiding
         private ClockInterface     $clock,
         private Config             $config,
         private LoggerInterface    $logger,
+        private GroupAnnouncement  $announcement,
     ) {
     }
 
@@ -96,6 +98,8 @@ final readonly class ResultsHiding
             }
             return HidingState::start($mode, $value, $now)->after($old, $onConsole);
         });
+        // An announced group ranking would stay on the gate while the switch says the results are hidden
+        $this->announcement->clear();
         $this->changed();
         return $state === null ? HidingStatus::off() : HidingStatus::on($state);
     }
@@ -127,6 +131,17 @@ final readonly class ResultsHiding
     /** Whether the game's results were announced: its own wish to stay hidden, from when it was loaded, is over. */
     public function announced(string $code): bool {
         return Info::fresh(self::ANNOUNCED_KEY) === $code;
+    }
+
+    /**
+     * The games are to be hidden again: one of them announced before is so no longer.
+     *
+     * @param list<string> $codes
+     */
+    public function forgetAnnounced(array $codes): void {
+        if (in_array(Info::fresh(self::ANNOUNCED_KEY), $codes, true)) {
+            Info::set(self::ANNOUNCED_KEY, null);
+        }
     }
 
     /**

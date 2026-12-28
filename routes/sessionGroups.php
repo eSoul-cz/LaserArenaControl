@@ -12,6 +12,7 @@ use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Http\GroupsController;
 use App\Groups\Http\PaymentsController;
 use App\Groups\Http\PeopleController;
+use App\Groups\Http\PrintController;
 use App\Groups\Http\QueueController;
 use App\Groups\Http\ResultsController;
 use App\Groups\Http\TeamsController;
@@ -34,6 +35,8 @@ $group->patch('', [GroupsController::class, 'update']);
 $group->post('archive', [GroupsController::class, 'archive']);
 $group->post('restore', [GroupsController::class, 'restore']);
 $group->post('merge/undo', [PeopleController::class, 'unmerge']);
+$group->post('announce', [GroupsController::class, 'announce']);
+$group->get('print', [PrintController::class, 'ranking']);
 
 $people = $group->group('people');
 $people->post('', [PeopleController::class, 'add']);

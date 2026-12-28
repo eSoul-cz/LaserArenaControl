@@ -176,6 +176,26 @@ final readonly class GroupRepository
     }
 
     /**
+     * Whether a group of a game hides its results: the group it is set to, or a group of one of its people.
+     *
+     * @param list<int> $memberIds
+     */
+    public function resultsHidden(?int $groupId, array $memberIds): bool {
+        $conditions = [];
+        if ($groupId !== null) {
+            $conditions[] = ['[group_id] = %i', $groupId];
+        }
+        if ($memberIds !== []) {
+            $conditions[] = ['[group_id] IN (SELECT [session_group_id] FROM [roster_members] WHERE [id] IN %in)', $memberIds];
+        }
+
+        return $conditions !== [] && $this->db->query(
+            'SELECT 1 FROM [session_group_state] WHERE [results_hidden] = 1 AND (%or) LIMIT 1',
+            $conditions,
+        )->fetchSingle() !== null;
+    }
+
+    /**
      * @param array<string,mixed> $values
      */
     public function updateState(int $groupId, array $values): void {

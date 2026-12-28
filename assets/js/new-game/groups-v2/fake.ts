@@ -2,7 +2,7 @@
  * The `/groups` endpoints in memory, for tests and Storybook: the routes and answers of LAC's server, with its rules only as
  * far as the drawer can see them.
  */
-import type { Payment, Person, QueuedGame, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
+import type { Payment, Person, QueuedGame, Ranking, SessionGroup, SessionGroupSummary, SessionTeam, TeamKey } from '@/design-system';
 import { nameKey, similarNames } from '@/design-system';
 import { HttpError, type RequestOptions } from '@/utils/http';
 import type { NewGroup, NewPerson, PaymentRequest, PersonPatch, SameName, Send, TeamPatch } from './api';
@@ -57,8 +57,41 @@ export function fakeGroup(id: number, name: string, extra: Partial<SessionGroup>
         payments: [],
         suggestion: null,
         rotation: { round: 0 },
+        ranking: { people: [], teams: [] },
         ...extra,
     };
+}
+
+/** LaserLiga's ranking, as far as the drawer can see it: the mean skill of a person's games; teams 3/1/0, then score. */
+function rank(group: SessionGroup): Ranking {
+    const finished = group.gamesPlayed.filter((game) => game.state === 'finished');
+    const people = group.persons
+        .flatMap((person) => {
+            const skills = finished.flatMap((game) => game.players.filter((p) => p.personId === person.id).map((p) => p.skill ?? 0));
+            const skill = Math.round(skills.reduce((sum, value) => sum + value, 0) / skills.length);
+            return skills.length ? [{ personId: person.id, name: person.displayName, skill, games: skills.length }] : [];
+        })
+        .sort((a, b) => b.skill - a.skill)
+        .map((person, at) => ({ place: at + 1, ...person }));
+    const teams = group.teams
+        .flatMap((team) => {
+            const line = { teamId: team.id, name: team.name, color: team.color, points: 0, wins: 0, draws: 0, losses: 0, score: 0, games: 0 };
+            for (const game of finished) {
+                const side = game.sides.find((item) => item.teamId === team.id);
+                if (!side) continue;
+                const scores = game.sides.map((item) => item.score ?? 0);
+                const drawn = new Set(scores).size === 1;
+                line[drawn ? 'draws' : side.score === Math.max(...scores) ? 'wins' : 'losses']++;
+                line.score += side.score ?? 0;
+                line.games++;
+            }
+            line.points = 3 * line.wins + line.draws;
+            const names = team.people.flatMap((id) => group.persons.find((person) => person.id === id)?.displayName ?? []);
+            return line.games ? [{ ...line, people: names }] : [];
+        })
+        .sort((a, b) => b.points - a.points || b.score - a.score)
+        .map((team, at) => ({ place: at + 1, ...team }));
+    return { people, teams };
 }
 
 /** What the server derives from the people and teams. */
@@ -74,6 +107,7 @@ export function derive(group: SessionGroup): SessionGroup {
     }
     group.people = group.persons.length;
     group.unpaidPeople = group.persons.filter((person) => person.owed > 0 && !person.free).length;
+    group.ranking = rank(group);
     return group;
 }
 
@@ -149,6 +183,7 @@ export class FakeGroups {
         if (!resource) return this.change(id, (g) => Object.assign(g, body));
         if (resource === 'archive') return this.change(id, (g) => (g.state = 'archived'));
         if (resource === 'restore') return this.change(id, (g) => (g.state = 'active'));
+        if (resource === 'announce') return this.change(id, (g) => (g.resultsHidden = false));
         if (resource === 'people') {
             if (!item) return this.addPeople(group, body.people as NewPerson[], body.sameName as SameName);
             const person = Number(item);

@@ -17,9 +17,11 @@ use App\Gate\Logic\ScreenTriggerType;
 use App\Gate\Models\GateType;
 use App\Gate\Screens\DayStats\GeneralStatsScreen;
 use App\Gate\Screens\GateScreen;
+use App\Gate\Screens\GroupRankingScreen;
 use App\Gate\Screens\LiveGameScreen;
 use App\Gate\Screens\ReloadTimerInterface;
 use App\Gate\Screens\WithSettings;
+use App\Groups\Application\GroupAnnouncement;
 use DateTimeImmutable;
 use Dibi\Row;
 use Lsr\Core\Config;
@@ -42,6 +44,7 @@ class Gate
         private readonly LiveGames          $liveGames,
         private readonly UnifiedGamesSwitch $unified,
         private readonly GateGames          $games,
+        private readonly GroupAnnouncement  $announcement,
     ) {
     }
 
@@ -84,6 +87,13 @@ class Gate
         $systems = [$system];
         if ($system === 'all') {
             $systems = GameFactory::getSupportedSystems();
+        }
+
+        if ($activeGateType !== ScreenTriggerType::CUSTOM) {
+            $ranking = $this->announcedRanking($gate);
+            if ($ranking !== null) {
+                return $ranking->setGame($game)->setSystems($systems);
+            }
         }
 
         if (
@@ -172,6 +182,27 @@ class Gate
             ->setReloadTime(null)
             ->setGame($game)
             ->setSystems($systems);
+    }
+
+    /**
+     * The ranking of a group the staff announced, on a gate that shows games asked for by hand, for as long as it shows
+     * one of them.
+     */
+    private function announcedRanking(GateType $gate): ?GateScreen {
+        $announced = $this->announcement->last();
+        if ($announced === null || $gate->getScreensForTrigger(ScreenTriggerType::RESULTS_MANUAL) === []) {
+            return null;
+        }
+        $left = $announced['time'] + $this->getTmpResultsTime() - time();
+        if ($left < 0) {
+            return null;
+        }
+        $screen = App::getContainer()->createInstance(GroupRankingScreen::class);
+        $screen->setGroup($announced['group']);
+
+        return $screen->isActive()
+            ? $screen->setTrigger(ScreenTriggerType::RESULTS_MANUAL)->setReloadTime($left + 1)
+            : null;
     }
 
     private function hasLiveScreen(GateType $gate): bool {
@@ -337,6 +368,8 @@ class Gate
             Info::set('gate-game', $game);
         }
         Info::set('gate-time', $time);
+        // A game shown by hand takes the place of an announced group ranking
+        $this->announcement->clear();
         Info::set('gate-event', null);
     }
 

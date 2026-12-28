@@ -1,0 +1,103 @@
+{layout '../../@layoutPrint.latte'}
+
+{varType App\Groups\Application\View\GroupDetail $group}
+{varType DateTimeInterface $date}
+{varType string|null $url}
+{varType string|null $qr}
+
+{define addHead}
+    <style>
+        @page { size: A4 portrait; margin: 10mm; }
+        .ranking-sheet { color: #000; font-size: 11pt; max-width: 190mm; }
+        .ranking-sheet header { align-items: flex-start; display: flex; gap: 8mm; justify-content: space-between; }
+        .ranking-sheet h1 { font-size: 22pt; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
+        .ranking-sheet h2 { border-bottom: .6mm solid #000; font-size: 13pt; font-weight: 700; margin: 3mm 0 1mm; }
+        .ranking-sheet figure { flex: 0 0 auto; margin: 0; text-align: center; width: 42mm; }
+        .ranking-sheet figure svg { height: 30mm; width: 30mm; }
+        .ranking-sheet figcaption { font-size: 7pt; line-height: 1.3; overflow-wrap: anywhere; }
+        .ranking-sheet .columns { display: flex; gap: 8mm; }
+        .ranking-sheet .columns > table { align-self: flex-start; flex: 1 1 0; }
+        .ranking-sheet table { border-collapse: collapse; width: 100%; }
+        .ranking-sheet th { font-size: 8pt; font-weight: 600; text-transform: uppercase; }
+        .ranking-sheet td, .ranking-sheet th { border-bottom: .2mm solid #bbb; line-height: 1.2; padding: .5mm 1mm; }
+        .ranking-sheet tr { break-inside: avoid; }
+        .ranking-sheet .number { text-align: right; white-space: nowrap; width: 1%; }
+        .ranking-sheet .strong { font-weight: 700; }
+        .ranking-sheet .members { font-size: 8.5pt; }
+    </style>
+{/define}
+
+{define containerClasses} ranking-sheet{/define}
+
+{define content}
+    <header>
+        <div>
+            <h1>{$group->name}</h1>
+            <p>{$date|date:'d. m. Y'} · {_'Pořadí skupiny', context: 'groups'} · {_'Skill je průměr na hru', context: 'groups'}</p>
+        </div>
+        <figure n:if="$qr !== null">
+            {$qr|noescape}
+            <figcaption>{_'Výsledky na LaserLize', context: 'groups'}<br>{preg_replace('~^https?://~', '', $url)}</figcaption>
+        </figure>
+    </header>
+
+    <p n:if="$group->ranking->people === []">{_'Skupina zatím nemá žádné výsledky.', context: 'groups'}</p>
+
+    {if $group->ranking->people !== []}
+        {var $people = $group->ranking->people}
+        {var $columns = array_chunk($people, count($people) > 12 ? (int) ceil(count($people) / 2) : 12)}
+        <h2>{_'Hráči', context: 'groups'}</h2>
+        <div class="columns">
+            <table n:foreach="$columns as $column">
+                <thead>
+                <tr>
+                    <th class="number">#</th>
+                    <th>{_'Hráč'}</th>
+                    <th class="number">{_'Hry', context: 'groups'}</th>
+                    <th class="number">{_'Skill'}</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr n:foreach="$column as $person">
+                    <td class="number">{$person->place}.</td>
+                    <td n:class="$person->place <= 3 ? strong">{$person->name}</td>
+                    <td class="number">{$person->games}</td>
+                    <td class="number strong">{$person->skill}</td>
+                </tr>
+                </tbody>
+            </table>
+            <table n:if="count($columns) === 1" style="visibility: hidden"></table>
+        </div>
+    {/if}
+
+    {if $group->ranking->teams !== []}
+        <h2>{_'Týmy', context: 'groups'}</h2>
+        <table>
+            <thead>
+            <tr>
+                <th class="number">#</th>
+                <th>{_'Tým', context: 'groups'}</th>
+                <th class="number">{_'Výhry', context: 'groups'}</th>
+                <th class="number">{_'Remízy', context: 'groups'}</th>
+                <th class="number">{_'Prohry', context: 'groups'}</th>
+                <th class="number">{_'Body', context: 'groups'}</th>
+                <th class="number">{_'Skóre'}</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr n:foreach="$group->ranking->teams as $team">
+                <td class="number">{$team->place}.</td>
+                <td>
+                    <span class="strong">{$team->name}</span>
+                    <div class="members">{implode(', ', $team->people)}</div>
+                </td>
+                <td class="number">{$team->wins}</td>
+                <td class="number">{$team->draws}</td>
+                <td class="number">{$team->losses}</td>
+                <td class="number strong">{$team->points}</td>
+                <td class="number">{$team->score|number:0,',',' '}</td>
+            </tr>
+            </tbody>
+        </table>
+    {/if}
+{/define}

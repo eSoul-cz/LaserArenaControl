@@ -124,10 +124,12 @@ final class ResultsHidingTest extends TestCase
                 $whole = PageProbe::get('/gate/' . GateTypes::slug('results'));
                 self::assertSame(200, $whole->status, $style->value);
                 self::assertStringContainsString('hidden-' . $style->value, $whole->body);
+                $text = implode("\n", PageText::lines($whole->document->body));
                 foreach ($secrets as $secret) {
                     if ( ! ctype_digit($secret)) {
                         self::assertStringNotContainsString($secret, $whole->body, $style->value);
                     }
+                    self::assertStringNotContainsString($secret, $text, $style->value);
                 }
             }
         } finally {

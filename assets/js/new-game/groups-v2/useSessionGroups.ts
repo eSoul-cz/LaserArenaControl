@@ -20,12 +20,6 @@ export function useSessionGroups({ form, eventsUrl, vests, modes, api = new Grou
     const people = useVestPeople({ form, store, vests, modes });
     /** The group the drawer shows; null is the list. */
     const shown = shallowRef<number | null>(null);
-    const vestExtras = computed(() => ({
-        dropTarget: people.dropTarget.value,
-        notes: people.notes.value,
-        people: people.options.value,
-        // Enter keeps what was typed only while a group is chosen; without one the field is today's.
-        keepTyped: form.group.value !== null,
-    }));
+    const vestExtras = computed(() => ({ dropTarget: people.dropTarget.value, notes: people.notes.value, people: people.options.value }));
     return { store, people, shown, vestExtras };
 }

@@ -493,6 +493,19 @@ describe('a name typed on a vest while a group is chosen', () => {
         expect(form.players[3]!.code).toBe('');
     });
 
+    it('somebody else of that name keeps none of the stars and colour the first one brought', async () => {
+        const { form, people, a, type } = await chosen();
+        a.persons.find((person) => person.id === 13)!.stars = 5;
+        type(3, 'cyril');
+        people.commit(3);
+        expect(form.players[3]).toMatchObject({ skill: 3, team: 0 });
+
+        people.notes.value[3]!.action!.run();
+
+        await vi.waitFor(() => expect(form.players[3]!.name).toBe('Cyril 2'));
+        expect(form.players[3]).toMatchObject({ skill: 1, handSkill: false, team: null });
+    });
+
     it('lets go of a taken person when another group is chosen', async () => {
         const { form, people, type } = await chosen();
         type(3, 'bob');
@@ -531,6 +544,22 @@ describe('a merge of two people', () => {
         await people.unmerge(1);
         expect(rows()).toEqual({ 1: 'Anna', 2: 'Emil' });
         expect(form.players[2]!.personId).toBe(15);
+    });
+
+    it('leaves one vest to the two who were both on one and are one person, and undoing it gives both back', async () => {
+        const { form, people, a, person, rows } = await setup();
+        people.put(a, person(11));
+        people.put(a, person(15));
+        const anna = Number(Object.entries(rows()).find(([, name]) => name === 'Anna')![0]);
+        form.update(anna, { vip: true });
+        const before = rows();
+
+        await people.merge(1, 11, 15);
+        expect(Object.values(rows())).toEqual(['Emil']);
+
+        await people.unmerge(1);
+        expect(rows()).toEqual(before);
+        expect(form.players[anna]).toMatchObject({ personId: 11, vip: true });
     });
 
     it('stays to be taken back after LAC could not while a game was being saved, not once LAC has nothing to take back', async () => {

@@ -69,10 +69,19 @@ const offered = computed(() => props.people ?? []);
 const registeredOffered = computed(() => (props.people === undefined || props.modelValue.trim().length >= MIN_CHARS ? props.suggestions : []));
 const count = computed(() => offered.value.length + registeredOffered.value.length);
 const open = computed(() => focused.value && !dismissed.value && count.value > 0);
-// The first is marked as the list arrives, so that Enter takes it, as on today's page.
+// The first is marked as the list arrives, so that Enter takes it, as on today's page. With `keepTyped` an answer marks
+// nothing, and what the arrows marked stays marked.
 watch(
     () => props.suggestions,
-    () => (active.value = props.suggestions.length && !props.keepTyped ? 0 : -1),
+    (suggestions, before) => {
+        if (!props.keepTyped) active.value = suggestions.length ? 0 : -1;
+        else if (active.value >= offered.value.length) {
+            // A registered player: at their new place in the list
+            const code = before[active.value - offered.value.length]?.code;
+            const at = suggestions.findIndex((suggestion) => suggestion.code === code);
+            active.value = at < 0 ? -1 : offered.value.length + at;
+        }
+    },
 );
 watch(
     () => offered.value.map((person) => person.id).join(),

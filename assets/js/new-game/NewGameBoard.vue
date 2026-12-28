@@ -63,10 +63,8 @@ const props = defineProps<{
     /** The gate's switch to hide results; null until LAC answered. */
     hiding: HidingStatus | null;
     hidingBusy?: boolean;
-    /**
-     * With session groups: what their people add to the vest list. `people` and `keepTyped` only while a group is chosen.
-     */
-    vestExtras?: { dropTarget: number | null; notes: Record<number, VestNote>; people?: Record<number, NameOption[]>; keepTyped: boolean };
+    /** With session groups: what their people add to the vest list. `people` only while a group is chosen. */
+    vestExtras?: { dropTarget: number | null; notes: Record<number, VestNote>; people?: Record<number, NameOption[]> };
 }>();
 const variationsOpen = defineModel<boolean>('variationsOpen', { required: true });
 const emit = defineEmits<{
@@ -200,7 +198,7 @@ const system = useSystemChoice(props.page.system);
                 :packs-url="`/settings/packs?system=${page.system}`"
                 :drop-target="vestExtras?.dropTarget"
                 :notes="vestExtras?.notes"
-                :keep-typed="vestExtras?.keepTyped"
+                :keep-typed="!!vestExtras"
                 :maxlength="vestExtras ? NAME_MAX : undefined"
                 :people="vestExtras?.people"
                 @update="form.update"

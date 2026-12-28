@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Groups\Application;
 
 use App\Groups\Domain\Distinction;
+use App\Groups\Domain\MergeRevert;
 use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\MemberRow;
@@ -335,14 +336,19 @@ final readonly class People
     }
 
     /**
-     * Take the last merge of the group back, once.
+     * Take the last merge of the group back, once and whole.
      *
-     * @throws GroupError When there is nothing to take back by this
+     * @throws GroupError When there is nothing to take back by this, or what the merge touched changed since
      */
     public function unmerge(int $groupId, string $undo): void {
-        if ( ! $this->merges->revert($groupId, $undo)) {
-            throw GroupError::conflict('nothing-to-undo', lang('Toto sloučení už vrátit nejde.', context: 'groups'));
-        }
+        match ($this->merges->revert($groupId, $undo)) {
+            MergeRevert::Done    => null,
+            MergeRevert::Gone    => throw GroupError::conflict('nothing-to-undo', lang('Toto sloučení už vrátit nejde.', context: 'groups')),
+            MergeRevert::Changed => throw GroupError::conflict(
+                'changed',
+                lang('Skupina se od sloučení změnila, sloučení teď vrátit nejde.', context: 'groups'),
+            ),
+        };
     }
 
     /** The staff says two people with alike names are two */

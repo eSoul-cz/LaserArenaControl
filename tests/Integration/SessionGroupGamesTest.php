@@ -30,6 +30,7 @@ use Lsr\Orm\ModelRepository;
 use mysqli;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -204,6 +205,48 @@ final class SessionGroupGamesTest extends TestCase
         $persons = array_column($back['persons'], null, 'id');
         self::assertSame([1, 0], [$persons[$people['Kuba']]['played'], $persons[$people['Kuba']]['owed']]);
         self::assertSame(0, $persons[$late]['played']);
+        self::assertSame(0, (int) DB::select('session_payments', 'COUNT(*)')->where('[member_id] = %i', $late)->fetchSingle(false));
+    }
+
+    /**
+     * @return iterable<string,array{bool,bool}>
+     */
+    public static function runningGamePayments(): iterable {
+        yield 'paid before the merge, result after the undo' => [false, false];
+        yield 'paid before the merge, result before the undo' => [false, true];
+        yield 'paid after the merge, result after the undo' => [true, false];
+        yield 'paid after the merge, result before the undo' => [true, true];
+    }
+
+    #[Test]
+    #[DataProvider('runningGamePayments')]
+    public function the_payment_of_a_running_game_goes_back_with_the_person(bool $paidAfter, bool $arrivedBefore): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $late = $this->ok('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])['persons'][8]['id'];
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1'], 4 => ['name' => 'Terka', 'team' => '2']], [], 0);
+        $file = $this->resultFile($group);
+        $this->onConsole('started', (string) DB::select('session_loads', '[load_id]')->fetchSingle(false), [1 => [2 => 'Kuba'], 2 => [4 => 'Terka']]);
+        $pay = fn (int $person) => $this->ok('POST', $path . '/payments', ['cells' => [['personId' => $person, 'code' => 'evo5-playing', 'paid' => true]]]);
+
+        if ( ! $paidAfter) {
+            $pay($people['Kuba']);
+        }
+        $merged = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $late]);
+        if ($paidAfter) {
+            $pay($late);
+        }
+        if ($arrivedBefore) {
+            $this->import($file);
+        }
+        $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+        if ( ! $arrivedBefore) {
+            $this->import($file);
+        }
+
+        $persons = array_column($this->ok('GET', $path)['persons'], null, 'id');
+        self::assertSame([1, 0], [$persons[$people['Kuba']]['played'], $persons[$people['Kuba']]['owed']]);
         self::assertSame(0, (int) DB::select('session_payments', 'COUNT(*)')->where('[member_id] = %i', $late)->fetchSingle(false));
     }
 

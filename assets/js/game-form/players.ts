@@ -12,6 +12,8 @@ export const blankPlayer = (): FormPlayer => ({
     handSkill: false,
     birthdayOfRecord: false,
     personId: undefined,
+    personSkill: false,
+    personTeam: false,
 });
 
 /** A row counts only with a name; everything else in it is ignored. */

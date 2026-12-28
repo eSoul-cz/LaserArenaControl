@@ -207,6 +207,81 @@ final class SessionGroupsTest extends TestCase
     }
 
     #[Test]
+    public function a_merge_stays_while_a_team_it_made_has_other_people_than_it_left_there(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $path = '/groups/' . $group;
+        $people = array_column($this->api('GET', $path)[1]['persons'], 'id', 'name');
+        // Both teams played. Kuba's other entry is in the second one, so he leaves the first: a new team continues it
+        $second = $this->api('GET', $path)[1]['teams'][1]['id'];
+        $twin = $this->api('POST', $path . '/people', ['people' => [['name' => 'Kubáš', 'teamId' => $second]]])[1]['persons'][8]['id'];
+        $merged = $this->api('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $twin])[1];
+        $made = array_find(
+            $this->api('GET', $path)[1]['teams'],
+            static fn (array $team) => ! $team['retired'] && in_array($people['Terka'], $team['people'], true),
+        );
+        $team = $made['id'];
+        $refused = function () use ($group, $path, $merged): void {
+            $now = $this->stored($group);
+            [$status, $answer] = $this->api('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+            self::assertSame([409, 'changed'], [$status, $answer['values']['reason'] ?? null]);
+            self::assertSame($now, $this->stored($group));
+        };
+
+        $this->api('PATCH', $path . '/people/' . $people['Terka'], ['teamId' => null]);
+        $refused();
+        $this->api('PATCH', $path . '/people/' . $people['Terka'], ['teamId' => $team]);
+        $late = $late = $this->api('POST', $path . '/people', ['people' => [['name' => 'Posila', 'teamId' => $team]]])[1]['persons'];
+        $refused();
+
+        // Once the team is as the merge left it, the whole merge goes back
+        $this->api('PATCH', $path . '/people/' . array_column($late, 'id', 'name')['Posila'], ['teamId' => null]);
+        self::assertSame(200, $this->api('POST', $path . '/merge/undo', ['undo' => $merged['undo']])[0]);
+        $teams = array_filter($this->api('GET', $path)[1]['teams'], static fn (array $team) => ! $team['retired']);
+        self::assertContains(
+            [$people['Kuba'], $people['Terka'], $people['Míša'], $people['Šimon']],
+            array_column($teams, 'people'),
+        );
+    }
+
+    #[Test]
+    public function a_merge_stays_once_a_payment_it_moved_was_cancelled(): void {
+        $group = SessionGroupWorld::birthday(games: 2);
+        $path = '/groups/' . $group;
+        $detail = $this->api('GET', $path)[1];
+        $kuba = $detail['persons'][0]['id'];
+        $code = $detail['gamesPlayed'][0]['code'];
+        $late = $this->api('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])[1]['persons'][8]['id'];
+        $cell = static fn (int $person, bool $paid) => ['cells' => [['personId' => $person, 'code' => $code, 'paid' => $paid]]];
+        $this->api('POST', $path . '/payments', $cell($kuba, true));
+        $merged = $this->api('POST', $path . '/people/' . $kuba . '/merge', ['into' => $late])[1];
+        // The money was given back
+        $this->api('POST', $path . '/payments', $cell($late, false));
+        $now = $this->stored($group);
+
+        [$status, $refused] = $this->api('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+
+        self::assertSame([409, 'changed'], [$status, $refused['values']['reason'] ?? null]);
+        self::assertSame($now, $this->stored($group));
+    }
+
+    #[Test]
+    public function a_merge_stays_once_somebody_else_has_the_account_that_would_go_back(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = array_column($this->api('GET', $path)[1]['persons'], 'id', 'name');
+        $this->api('PATCH', $path . '/people/' . $people['Kuba'], ['code' => '1-AAAAA']);
+        $this->api('PATCH', $path . '/people/' . $people['Terka'], ['code' => '1-BBBBB']);
+        $merged = $this->api('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $people['Terka']])[1];
+        $this->api('PATCH', $path . '/people/' . $people['Míša'], ['code' => '1-AAAAA']);
+        $now = $this->stored($group);
+
+        [$status, $refused] = $this->api('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+
+        self::assertSame([409, 'changed'], [$status, $refused['values']['reason'] ?? null]);
+        self::assertSame($now, $this->stored($group));
+    }
+
+    #[Test]
     public function archived_and_restored_groups_are_listed_by_their_state(): void {
         $school = SessionGroupWorld::school(games: 1);
         $birthday = SessionGroupWorld::birthday();

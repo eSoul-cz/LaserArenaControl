@@ -72,6 +72,9 @@ export interface FormPlayer {
     birthdayOfRecord: boolean;
     /** The person of a session group on this vest; another name is nobody yet. */
     personId?: number;
+    /** The stars and the team colour came with the person: another name or person takes them away. */
+    personSkill: boolean;
+    personTeam: boolean;
 }
 
 export type MaxSkill = 3 | 6;
@@ -104,6 +107,8 @@ export interface ImportedPlayer {
     /** What the stars are scaled from, where the export saved it. */
     rating?: number | null;
     personId?: number;
+    personSkill?: boolean;
+    personTeam?: boolean;
 }
 
 export interface GameImport {
@@ -147,6 +152,8 @@ export interface ExportedPlayer {
     /** What the stars are scaled from, when that is not the stars themselves. */
     rating?: number;
     personId?: number;
+    personSkill?: boolean;
+    personTeam?: boolean;
 }
 
 /**

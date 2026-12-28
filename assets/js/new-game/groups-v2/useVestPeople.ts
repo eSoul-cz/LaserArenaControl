@@ -112,7 +112,8 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             // Who was taken for a typed name was the other group's: the new one takes its own.
             for (const vest of form.activeVests.value) {
                 const { personId, name } = form.players[vest]!;
-                if (personId !== undefined && typed.has(personId)) form.setPerson(vest, { id: undefined, name, code: typed.get(personId)! });
+                // The same human under the same name: what they brought stays until another one takes the row.
+                if (personId !== undefined && typed.has(personId)) form.setPerson(vest, { id: undefined, name, code: typed.get(personId)! }, false);
             }
             typed.clear();
         },
@@ -332,7 +333,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         // Those of the team who were on a vest before play in the same colour.
         for (const id of team.people) {
             const vest = onVests.value.get(id);
-            if (vest !== undefined && colour !== null) form.setTeam(vest, colour);
+            if (vest !== undefined && colour !== null) form.setTeam(vest, colour, true);
         }
         if (colour !== null) form.setTeamName(colour, team.name);
         announce(langText('sessionGroups.vests.team', { team: team.name, vests: [...given.values()].sort((a, b) => a - b).join(', ') }));
@@ -394,7 +395,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         if (added && form.players[vest]!.name.trim() === name) {
             const taken = form.players[vest]!.personId;
             // Another person has another account.
-            form.setPerson(vest, { id: added.id, name: added.displayName, code: '' });
+            form.setPerson(vest, { id: added.id, name: added.displayName, code: '' }, true);
             if (taken !== undefined) typed.delete(taken);
         }
     }
@@ -573,28 +574,24 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     const merges = shallowReactive(new Map<number, Merged & { undo: string; restore(): void }>());
 
     /**
-     * The vest of the merged person goes to who stays, so that the next load does not make them again; who stays is on one
-     * vest only, so their second row is cleared. The answer puts the rows back.
+     * The row of one person becomes the other's, or leaves where the other is on a vest already: one person is on one vest.
+     * What it returns undoes that.
      */
     function repoint(from: number, to: Person): () => void {
-        let taken = onVests.value.has(to.id);
-        const back = form.activeVests.value
-            .filter((vest) => form.players[vest]!.personId === from)
-            .map((vest) => {
-                const before = { ...form.players[vest]! };
-                if (!taken) {
-                    taken = true;
-                    form.setPerson(vest, { id: to.id, name: to.displayName, code: to.code ?? '' });
-                    return () => {
-                        if (form.players[vest]!.personId === to.id) form.setPerson(vest, { id: from, name: before.name, code: before.code });
-                    };
-                }
-                form.clearPlayer(vest);
-                return () => {
-                    if (!isActive(form.players[vest]!)) form.restorePlayer(vest, before);
-                };
-            });
-        return () => back.forEach((restore) => restore());
+        const vest = onVests.value.get(from);
+        if (vest === undefined) return () => {};
+        const before = { ...form.players[vest]! };
+        if (onVests.value.has(to.id)) {
+            form.clearPlayer(vest);
+            announce(langText('sessionGroups.vests.taken', { name: before.name, vest: String(vest) }));
+            return () => {
+                if (!isActive(form.players[vest]!)) form.restorePlayer(vest, before);
+            };
+        }
+        form.setPerson(vest, { id: to.id, name: to.displayName, code: to.code ?? '' });
+        return () => {
+            if (form.players[vest]!.personId === to.id) form.setPerson(vest, { id: from, name: before.name, code: before.code });
+        };
     }
 
     async function merge(groupId: number, person: number, into: number): Promise<void> {

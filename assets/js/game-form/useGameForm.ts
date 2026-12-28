@@ -83,8 +83,8 @@ export interface GameForm {
     update(vest: number, patch: Partial<PlayerEntry>): void;
     /** The name as typed: the row is no registered player any more. */
     setName(vest: number, name: string): void;
-    /** A click on a team: this row only. */
-    setTeam(vest: number, team: TeamKey | null): void;
+    /** A click on a team: this row only. `ofPerson`: it is the colour of the session group's team of who is on it. */
+    setTeam(vest: number, team: TeamKey | null, ofPerson?: boolean): void;
     /** The team from the keyboard or a random split: everybody linked with the row. */
     assignTeam(vest: number, team: TeamKey | null): void;
     /** ↑ and ↓ in a name: the stars of everybody linked with the row, wrapping at the maximum. */
@@ -98,10 +98,13 @@ export interface GameForm {
      * where the row has none. The team, stars set by hand and the marks of the row stay.
      */
     takePerson(vest: number, person: Omit<FormPerson, 'skill'> & { skill: SkillLevel | null }, team: TeamKey | null): void;
-    /** Who the named player on the vest is (nobody without an id); the rest of the row stays. */
-    setPerson(vest: number, person: { id: number | undefined; name: string; code: string }): void;
-    /** A cleared row as it was. */
-    restorePlayer(vest: number, player: FormPlayer): void;
+    /**
+     * Who the named player on the vest is (nobody without an id); the rest of the row stays. With `someoneElse` (as
+     * without an id) the stars and colour that came with the person before go.
+     */
+    setPerson(vest: number, person: { id: number | undefined; name: string; code: string }, someoneElse?: boolean): void;
+    /** A row as it was, back on its vest. */
+    restorePlayer(vest: number, row: Readonly<FormPlayer>): void;
     /** By colour: the session group's team whose people are the whole side; it goes with the load. */
     setSideTeams(teams: Readonly<Record<number, number>>): void;
     /** The session group's game put into the form: what of it the load says, and what is saved with the form. */
@@ -221,6 +224,12 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         if (allowed.length === 1) player.team = isActive(player) ? allowed[0]! : null;
     }
 
+    /** What the row took from its person leaves with them. */
+    function release(player: FormPlayer): void {
+        if (player.personSkill) Object.assign(player, { skill: 1, realSkill: 1, handSkill: false, personSkill: false });
+        if (player.personTeam) Object.assign(player, { team: null, personTeam: false });
+    }
+
     function setName(vest: number, name: string): void {
         const player = players[vest]!;
         if (name === player.name) return;
@@ -228,6 +237,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         player.name = name;
         player.code = '';
         player.personId = undefined;
+        release(player);
         // A mark set by hand stays while the same name is typed on.
         if (player.birthdayOfRecord || another) {
             player.birthday = false;
@@ -238,9 +248,10 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         changed();
     }
 
-    function putTeam(vests: readonly number[], team: TeamKey | null): void {
+    /** `ofPerson`: the colour is the one of the team the people on these vests are in. */
+    function putTeam(vests: readonly number[], team: TeamKey | null, ofPerson = false): void {
         if (team !== null && !allowedTeams.value.includes(team)) return;
-        for (const vest of vests) players[vest]!.team = team;
+        for (const vest of vests) Object.assign(players[vest]!, { team, personTeam: ofPerson && team !== null });
         for (const vest of vests) normalize(vest);
         changed();
     }
@@ -250,6 +261,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             const player = players[vest]!;
             player.skill = player.realSkill = skill;
             player.handSkill = true;
+            player.personSkill = false;
         }
         changed();
     }
@@ -265,29 +277,43 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             skill: person.skill,
             realSkill: person.skill,
             handSkill: true,
+            personSkill: true,
         });
         // Stars over three need the longer scale.
         if (person.skill > 3) state.maxSkill = 6;
-        if (team !== null && allowedTeams.value.includes(team)) players[vest]!.team = team;
+        if (team !== null && allowedTeams.value.includes(team)) Object.assign(players[vest]!, { team, personTeam: true });
         normalize(vest);
         changed();
     }
 
     function takePerson(vest: number, person: Parameters<GameForm['takePerson']>[1], team: TeamKey | null): void {
         const player = players[vest]!;
+        if (player.personId !== person.id) release(player);
         Object.assign(player, { personId: person.id, name: person.name, code: person.code ?? player.code });
         if (person.skill !== null && !player.handSkill) {
-            Object.assign(player, { skill: person.skill, realSkill: person.skill, handSkill: true });
+            Object.assign(player, { skill: person.skill, realSkill: person.skill, handSkill: true, personSkill: true });
             // Stars over three need the longer scale.
             if (person.skill > 3) state.maxSkill = 6;
         }
-        if (team !== null && player.team === null && allowedTeams.value.includes(team)) player.team = team;
+        if (team !== null && player.team === null && allowedTeams.value.includes(team)) Object.assign(player, { team, personTeam: true });
         normalize(vest);
         changed();
     }
 
-    function setPerson(vest: number, { id, name, code }: { id: number | undefined; name: string; code: string }): void {
-        Object.assign(players[vest]!, { personId: id, name, code });
+    function setPerson(
+        vest: number,
+        { id, name, code }: { id: number | undefined; name: string; code: string },
+        someoneElse = id === undefined,
+    ): void {
+        const player = players[vest]!;
+        if (someoneElse) release(player);
+        Object.assign(player, { personId: id, name, code });
+        normalize(vest);
+        changed();
+    }
+
+    function restorePlayer(vest: number, row: Readonly<FormPlayer>): void {
+        Object.assign(players[vest]!, row);
         changed();
     }
 
@@ -333,6 +359,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         player.name = record.nickname;
         player.code = record.code;
         player.personId = undefined;
+        release(player);
         player.realSkill = record.rank;
         player.handSkill = false;
         if (record.birthday) {
@@ -350,11 +377,6 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
 
     function clearPlayer(vest: number): void {
         Object.assign(players[vest]!, blankPlayer());
-        changed();
-    }
-
-    function restorePlayer(vest: number, player: FormPlayer): void {
-        Object.assign(players[vest]!, player);
         changed();
     }
 
@@ -429,6 +451,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             if (!player) continue;
             player.name = entry.name;
             player.personId = entry.personId;
+            player.personSkill = entry.personSkill ?? false;
+            player.personTeam = entry.personTeam ?? false;
             if (typeof entry.color === 'number' && allowedTeams.value.includes(entry.color as TeamKey)) player.team = entry.color as TeamKey;
             normalize(vest);
             if (skills === 'rating') {
@@ -625,7 +649,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         problems,
         update,
         setName,
-        setTeam: (vest, team) => putTeam([vest], team),
+        setTeam: (vest, team, ofPerson) => putTeam([vest], team, ofPerson),
         assignTeam: (vest, team) => putTeam(groupOf(vest), team),
         stepSkill(vest, step) {
             const { skill } = players[vest]!;

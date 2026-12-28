@@ -1263,6 +1263,11 @@ msgid "Obojí"
 msgstr "Both"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.done"
+msgid "Rozděleno lidí: %{count}."
+msgstr "People divided: %{count}."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.divide.fair"
 msgid "Náhodně fér"
 msgstr "Fair random"
@@ -1283,6 +1288,41 @@ msgid "Nové týmy"
 msgstr "New teams"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.allIn"
+msgid "Všichni už v týmu jsou."
+msgstr "Everybody is in a team already."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.filled"
+msgid "Do stávajících týmů: %{count}"
+msgstr "Into existing teams: %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.fresh"
+msgid "Nové týmy: %{teams}, lidí v nich: %{count}"
+msgstr "New teams: %{teams}, people in them: %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.gone"
+msgid "Zaniknou dosavadní týmy: %{teams}. Odehrané hry si nechají."
+msgstr "The current teams will end: %{teams}. They keep the games they played."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.left"
+msgid "Bez týmu zůstane (není místo): %{count}"
+msgstr "Left without a team (no room): %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.nobody"
+msgid "Není koho rozdělit."
+msgstr "Nobody to divide."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.played"
+msgid "Změní se týmy, které už hrály: %{teams}. Vzniknou z nich nové, staré si nechají své hry."
+msgstr "Teams that have played will change: %{teams}. New ones take their place, the old ones keep their games."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.divide.random"
 msgid "Náhodně"
 msgstr "At random"
@@ -1296,6 +1336,16 @@ msgstr "People in a team at most"
 msgctxt "sessionGroups.divide.title"
 msgid "Rozdělit do týmů"
 msgstr "Divide into teams"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.undo"
+msgid "Vrátit rozdělení"
+msgstr "Undo the division"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.undone"
+msgid "Rozdělení vráceno."
+msgstr "The division was undone."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.divide.where"

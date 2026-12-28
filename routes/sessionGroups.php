@@ -45,6 +45,7 @@ $person->post('distinct', [PeopleController::class, 'distinct']);
 $teams = $group->group('teams');
 $teams->post('', [TeamsController::class, 'add']);
 $teams->post('divide', [TeamsController::class, 'divide']);
+$teams->post('divide/undo', [TeamsController::class, 'undoDivide']);
 $team = $teams->group('{teamId}');
 $team->patch('', [TeamsController::class, 'update']);
 $team->delete('', [TeamsController::class, 'delete']);

@@ -46,6 +46,13 @@ export interface Divide {
     fair: boolean;
 }
 
+/** Who a division would put where; a new team has no id yet. */
+export interface DividePlan {
+    teams: { teamId: number | null; people: number[] }[];
+    /** People for whom there is no free place. */
+    left: number[];
+}
+
 export type PaymentRequest =
     { cells: { personId: number; code: string; paid: boolean }[] } | { person: number } | { game: string } | { everybody: number };
 
@@ -87,8 +94,9 @@ export class GroupsApi {
         return this.send<GroupsPage>(`/groups?${new URLSearchParams({ state, search, page: String(page) })}`);
     }
 
-    get(id: number) {
-        return this.send<SessionGroup>(`/groups/${id}`);
+    /** Reading takes the group over, unless `peek`: LAC then answers without content where there is no session group. */
+    get(id: number, peek = false) {
+        return this.send<SessionGroup>(`/groups/${id}${peek ? '?peek=1' : ''}`);
     }
 
     create(data: NewGroup) {
@@ -139,8 +147,22 @@ export class GroupsApi {
         return this.remove(`/groups/${id}/teams/${team}`);
     }
 
+    private division<T>(id: number, body: object) {
+        return this.send<T>(`/groups/${id}/teams/divide`, { method: 'POST', body: body as Record<string, unknown> });
+    }
+
+    /** What the division would do; nothing changes. */
+    async dividePlan(id: number, data: Divide) {
+        return (await this.division<{ plan: DividePlan }>(id, { ...data, dryRun: true })).plan;
+    }
+
     async divide(id: number, data: Divide) {
-        return (await this.send<{ group?: SessionGroup }>(`/groups/${id}/teams/divide`, { method: 'POST', body: { ...data } })).group;
+        const { group, undo } = await this.division<{ group: SessionGroup; undo: string }>(id, data);
+        return { ...group, undo };
+    }
+
+    undoDivide(id: number, undo: string) {
+        return this.post(`/groups/${id}/teams/divide/undo`, { undo });
     }
 
     queue(id: number, data: { origin: QueueOrigin; solo: boolean; sides: QueuedSide[] }) {

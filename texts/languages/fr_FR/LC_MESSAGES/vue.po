@@ -1272,6 +1272,11 @@ msgid "Obojí"
 msgstr "Les deux"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.done"
+msgid "Rozděleno lidí: %{count}."
+msgstr "Personnes réparties : %{count}."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.divide.fair"
 msgid "Náhodně fér"
 msgstr "Hasard équilibré"
@@ -1292,6 +1297,41 @@ msgid "Nové týmy"
 msgstr "Nouvelles équipes"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.allIn"
+msgid "Všichni už v týmu jsou."
+msgstr "Tout le monde est déjà dans une équipe."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.filled"
+msgid "Do stávajících týmů: %{count}"
+msgstr "Dans les équipes existantes : %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.fresh"
+msgid "Nové týmy: %{teams}, lidí v nich: %{count}"
+msgstr "Nouvelles équipes : %{teams}, personnes dedans : %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.gone"
+msgid "Zaniknou dosavadní týmy: %{teams}. Odehrané hry si nechají."
+msgstr "Les équipes actuelles vont disparaître : %{teams}. Elles gardent les parties jouées."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.left"
+msgid "Bez týmu zůstane (není místo): %{count}"
+msgstr "Restent sans équipe (pas de place) : %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.nobody"
+msgid "Není koho rozdělit."
+msgstr "Personne à répartir."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.plan.played"
+msgid "Změní se týmy, které už hrály: %{teams}. Vzniknou z nich nové, staré si nechají své hry."
+msgstr "Des équipes qui ont déjà joué vont changer : %{teams}. De nouvelles les remplacent, les anciennes gardent leurs parties."
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.divide.random"
 msgid "Náhodně"
 msgstr "Au hasard"
@@ -1305,6 +1345,16 @@ msgstr "Personnes par équipe au plus"
 msgctxt "sessionGroups.divide.title"
 msgid "Rozdělit do týmů"
 msgstr "Répartir en équipes"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.undo"
+msgid "Vrátit rozdělení"
+msgstr "Annuler la répartition"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.divide.undone"
+msgid "Rozdělení vráceno."
+msgstr "La répartition a été annulée."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.divide.where"

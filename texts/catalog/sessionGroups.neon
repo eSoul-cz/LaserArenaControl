@@ -93,6 +93,17 @@ sessionGroups:
 		both: 'Obojí'
 		random: 'Náhodně'
 		fair: 'Náhodně fér'
+		plan:
+			nobody: 'Není koho rozdělit.'
+			allIn: 'Všichni už v týmu jsou.'
+			filled: 'Do stávajících týmů: %{count}'
+			fresh: 'Nové týmy: %{teams}, lidí v nich: %{count}'
+			left: 'Bez týmu zůstane (není místo): %{count}'
+			played: 'Změní se týmy, které už hrály: %{teams}. Vzniknou z nich nové, staré si nechají své hry.'
+			gone: 'Zaniknou dosavadní týmy: %{teams}. Odehrané hry si nechají.'
+		done: 'Rozděleno lidí: %{count}.'
+		undo: 'Vrátit rozdělení'
+		undone: 'Rozdělení vráceno.'
 	dialog:
 		label: 'Rozlišení'
 		labelHint: 'Když jsou dva stejného jména, třeba „2“ nebo „velký“.'

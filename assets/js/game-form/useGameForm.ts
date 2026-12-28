@@ -93,8 +93,8 @@ export interface GameForm {
     clearPlayer(vest: number): void;
     /** A person of a session group takes the vest, in their team's colour when the mode has it. */
     putPerson(vest: number, person: FormPerson, team: TeamKey | null): void;
-    /** The named player on the vest is this person; the rest of the row stays. */
-    setPerson(vest: number, id: number, name: string): void;
+    /** Who the named player on the vest is; the rest of the row stays. */
+    setPerson(vest: number, person: { id: number; name: string; code: string }): void;
     /** By colour: the session group's team whose people are the whole side; it goes with the load. */
     setSideTeams(teams: Readonly<Record<number, number>>): void;
     /** A row dragged onto another: the players trade their vests. */
@@ -103,6 +103,8 @@ export interface GameForm {
     shuffleMode(): void;
     setVariation(variationId: number, suffix: string): void;
     setTeamName(team: TeamKey, name: string): void;
+    /** The colour's own name again. */
+    resetTeamName(team: TeamKey): void;
     report(problems: Partial<FormProblems> | null): void;
     /** The server made the group of a `new-custom` load: it is the chosen group from now on. */
     groupCreated(id: number, name: string): void;
@@ -244,6 +246,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
     function putPerson(vest: number, person: FormPerson, team: TeamKey | null): void {
         Object.assign(players[vest]!, {
             ...blankPlayer(),
+            // Somebody without a team keeps the colour the row had.
+            team: players[vest]!.team,
             personId: person.id,
             name: person.name,
             code: person.code ?? '',
@@ -258,8 +262,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         changed();
     }
 
-    function setPerson(vest: number, id: number, name: string): void {
-        Object.assign(players[vest]!, { personId: id, name });
+    function setPerson(vest: number, { id, name, code }: { id: number; name: string; code: string }): void {
+        Object.assign(players[vest]!, { personId: id, name, code });
         changed();
     }
 
@@ -613,6 +617,10 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         },
         setTeamName(team, name) {
             state.teamNames[team] = name;
+            changed();
+        },
+        resetTeamName(team) {
+            state.teamNames[team] = offer().teams.find((item) => item.key === team)?.defaultName ?? '';
             changed();
         },
         report(reported) {

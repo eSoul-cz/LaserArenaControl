@@ -202,6 +202,64 @@ describe('people of a group on the vests', () => {
         expect(server.log.at(-1)).toMatchObject({ method: 'POST', body: { sameName: 'new' } });
     });
 
+    it('a merge moves the vest to the one who stays; a second vest of theirs is cleared', async () => {
+        const { form, people, store, a, person, rows } = await setup();
+        people.put(a, person(11));
+        people.put(a, person(15));
+        await people.merge(1, 15, 11);
+
+        expect(rows()).toEqual({ 1: 'Anna' });
+        people.put(store.get(1)!, person(13));
+        await people.merge(1, 13, 12);
+        expect(rows()).toEqual({ 1: 'Anna', 2: 'Bob' });
+        expect(form.players[2]).toMatchObject({ personId: 12 });
+    });
+
+    it('a rename and another colour of a team reach the vests, whichever window made them', async () => {
+        const { server, store, form, people, a, person, rows } = await setup();
+        people.put(a, person(11));
+        people.put(a, person(15));
+        server.change(1, (group) => {
+            group.persons.find((item) => item.id === 11)!.name = 'Anička';
+            group.persons.find((item) => item.id === 15)!.code = '1-ABC12';
+            group.teams.find((item) => item.id === 21)!.color = 2;
+        });
+        await store.load(1);
+        await nextTick();
+
+        expect(rows()).toEqual({ 1: 'Anička', 2: 'Emil' });
+        expect(form.players[1]!.team).toBe(2);
+        expect(form.players[2]!.code).toBe('1-ABC12');
+    });
+
+    it('a "new group" choice is no group of another game', async () => {
+        const { form, people, a, person, rows } = await setup();
+        form.group.value = 'new';
+        people.put(a, person(11));
+
+        expect(people.question.value).toBeNull();
+        expect(form.group.value).toBe(1);
+        expect(rows()).toEqual({ 1: 'Anna' });
+    });
+
+    it('with hidden teams the load names no team of a side', async () => {
+        const { form, people, a, person } = await setup();
+        form.modeId.value = catalog().modes.find((mode) => mode.script === 'barvicky')!.id;
+        people.put(a, person(11));
+        people.put(a, person(12));
+        form.hiddenTeams.value = true;
+
+        expect(Object.values(form.toLoadBody('load').team ?? {}).filter((team) => team.team !== undefined)).toEqual([]);
+    });
+
+    it('reads the group the form names without taking it over', async () => {
+        const { server, form } = await setup();
+        server.groups.set(7, fakeGroup(7, 'Old', {}));
+        form.group.value = 7;
+
+        await vi.waitFor(() => expect(server.log.map((request) => request.url)).toContain('/groups/7?peek=1'));
+    });
+
     it('offers who is not on a vest and not on a pause, whose turn it is first', async () => {
         const { server, store, form, people } = await setup();
         server.change(1, (group) => (group.persons[4]!.onTurn = true));

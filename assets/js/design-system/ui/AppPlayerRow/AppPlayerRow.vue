@@ -103,6 +103,14 @@ function teamAt(position: number) {
     if (!props.solo && picked && (props.allowed?.includes(picked.key) ?? true)) emit('assignTeam', picked.key);
 }
 
+/** The note and its button go once it has acted: the keyboard stays at the name, so that Enter loads no game. */
+function runNote(event: MouseEvent) {
+    // A click of the keyboard carries no count.
+    if (!event.detail)
+        (event.currentTarget as HTMLElement).closest('.app-player-row')!.querySelector<HTMLInputElement>('.app-player-name__input')!.focus();
+    props.note!.action!.run();
+}
+
 installTooltips();
 </script>
 
@@ -227,7 +235,7 @@ installTooltips();
         <AppBubble v-else :id="errorId" class="app-player-row__bubble" :message="error" :tone="errorTone" />
         <p v-if="note" class="app-player-row__note" role="status">
             {{ note.text }}
-            <button v-if="note.action" type="button" class="app-player-row__note-action" @click="note.action.run()">{{ note.action.label }}</button>
+            <button v-if="note.action" type="button" class="app-player-row__note-action" @click="runNote">{{ note.action.label }}</button>
         </p>
     </div>
 </template>

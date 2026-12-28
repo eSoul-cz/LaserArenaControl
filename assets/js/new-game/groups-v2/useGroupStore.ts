@@ -18,7 +18,8 @@ export interface GroupStore {
     get(id: number): SessionGroup | undefined;
     /** Keeps an answer unless a newer revision is known. */
     apply(group: SessionGroup): void;
-    load(id: number): Promise<SessionGroup | undefined>;
+    /** With `peek` a group that is no session group yet is not taken over, and nothing is read. */
+    load(id: number, peek?: boolean): Promise<SessionGroup | undefined>;
     /**
      * A write of one group: one after another, in the order they were asked for. A group in the answer is kept; a failure
      * says why, reads the group again and gives undefined.
@@ -40,9 +41,10 @@ export function useGroupStore(api: GroupsApi, eventsUrl: string): GroupStore {
         if ((groups.get(group.id)?.revision ?? -1) <= group.revision) groups.set(group.id, group);
     }
 
-    async function load(id: number): Promise<SessionGroup | undefined> {
+    async function load(id: number, peek = false): Promise<SessionGroup | undefined> {
         try {
-            apply(await api.get(id));
+            const group = await api.get(id, peek);
+            if (isGroup(group)) apply(group);
         } catch (error) {
             if (error instanceof HttpError && error.status === 404) groups.delete(id);
             useNotifications().notifyError(error);

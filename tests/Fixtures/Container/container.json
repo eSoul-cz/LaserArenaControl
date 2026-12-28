@@ -1489,6 +1489,10 @@
             "type": "App\\Groups\\Application\\GroupDetails",
             "tags": []
         },
+        "groups.divisions": {
+            "type": "App\\Groups\\Infrastructure\\DivisionJournal",
+            "tags": []
+        },
         "groups.gameLinks": {
             "type": "App\\Groups\\Application\\GameLinks",
             "tags": []
@@ -3761,6 +3765,11 @@
         "App\\Groups\\Infrastructure\\CurrentGames": [
             [
                 "groups.current"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\DivisionJournal": [
+            [
+                "groups.divisions"
             ]
         ],
         "App\\Groups\\Infrastructure\\GroupMirror": [

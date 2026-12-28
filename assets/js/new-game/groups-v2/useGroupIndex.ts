@@ -44,7 +44,8 @@ export function useGroupIndex(store: GroupStore) {
     function refresh(): void {
         if (!shown) return;
         void read('active');
-        if (archive.value) void read('archived');
+        // A search looks into the closed archive too: what it finds there opens it.
+        if (archive.value || search.value.trim()) void read('archived');
     }
 
     function show(visible: boolean): void {

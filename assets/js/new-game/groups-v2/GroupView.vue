@@ -31,11 +31,14 @@ async function rename() {
     await nextTick();
     nameField.value?.select();
 }
-async function endRename(save: boolean) {
+/** Leaving the field for the save button: it goes with the field, so the focus is the pencil's. */
+const toSave = (event: FocusEvent) => !!(event.relatedTarget as Element | null)?.closest('.app-session-group__rename');
+/** The focus goes back to the pencil after a key or the save button; a click elsewhere keeps it where it went. */
+async function endRename(save: boolean, refocus = false) {
     const name = renaming.value?.trim();
     renaming.value = null;
     await nextTick();
-    pencil.value?.focus();
+    if (refocus) pencil.value?.focus();
     if (save && name && name !== props.group.name) {
         await props.store.write(props.group.id, (api) => api.rename(props.group.id, name));
         emit('changed');
@@ -80,7 +83,7 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                 <i class="fa-solid fa-angle-left" aria-hidden="true"></i> {{ langText('sessionGroups.back') }}
             </AppButton>
             <div class="app-session-group__title">
-                <form v-if="renaming !== null" class="app-session-group__rename" @submit.prevent="endRename(true)">
+                <form v-if="renaming !== null" class="app-session-group__rename" @submit.prevent="endRename(true, true)">
                     <input
                         ref="nameField"
                         v-model="renaming"
@@ -89,8 +92,8 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                         maxlength="50"
                         autocomplete="off"
                         :aria-label="langText('sessionGroups.index.name')"
-                        @keydown.esc.prevent.stop="endRename(false)"
-                        @blur="endRename(true)"
+                        @keydown.esc.prevent.stop="endRename(false, true)"
+                        @blur="endRename(true, toSave($event))"
                     />
                     <AppColorButton type="submit" color="success" icon="check" :label="langText('sessionGroups.dialog.save')" />
                 </form>

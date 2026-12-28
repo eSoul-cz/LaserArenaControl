@@ -44,6 +44,8 @@ export interface VestPeople {
     toggle(group: SessionGroup, person: Person): void;
     toggleTeam(group: SessionGroup, team: SessionTeam): void;
     teamOnVests(group: SessionGroup, team: SessionTeam): boolean;
+    /** Two people of the group are one; the vests follow. */
+    merge(groupId: number, person: number, into: number): Promise<void>;
     /** The vest a person is being dragged over. */
     dropTarget: Readonly<ShallowRef<number | null>>;
     aim(vest: number | null): void;
@@ -77,7 +79,8 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     watch(
         form.group,
         (id) => {
-            if (typeof id === 'number' && !store.get(id)) void store.load(id);
+            // Only read: a group is taken over when somebody opens it.
+            if (typeof id === 'number' && !store.get(id)) void store.load(id, true);
         },
         { immediate: true },
     );
@@ -99,7 +102,7 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     function adopt(group: SessionGroup, add: () => void): void {
         const chosen = form.group.value;
         if (chosen === group.id || guests.has(group.id)) return add();
-        if (chosen === null) {
+        if (chosen === null || chosen === 'new') {
             form.groupCreated(group.id, group.name);
             return add();
         }
@@ -249,8 +252,50 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
         const answer = await store.write(group.id, (api) => api.addPeople(group.id, [{ name }], 'new'));
         const added = answer?.persons.find((person) => !before.has(person.id));
         // The row may hold somebody else by now.
-        if (added && form.players[vest]!.name.trim() === name) form.setPerson(vest, added.id, added.displayName);
+        if (added && form.players[vest]!.name.trim() === name) {
+            form.setPerson(vest, { id: added.id, name: added.displayName, code: added.code ?? '' });
+        }
     }
+
+    /** Two people of the group are one: the vest goes to who stays, else the next load would make the merged one again. */
+    async function merge(groupId: number, person: number, into: number): Promise<void> {
+        const answer = await store.write(groupId, (api) => api.merge(groupId, person, into));
+        const stayed = answer?.persons.find((item) => item.id === into);
+        const vest = onVests.value.get(person);
+        if (!stayed || vest === undefined) return;
+        // Who stays is on one vest only.
+        if (onVests.value.has(into)) form.clearPlayer(vest);
+        else form.setPerson(vest, { id: into, name: stayed.displayName, code: stayed.code ?? '' });
+    }
+
+    /** A rename, an account and a team's new colour or name are on the vests too, whichever window made them. */
+    function follow(before: SessionGroup, group: SessionGroup): void {
+        const persons = new Map(group.persons.map((person) => [person.id, person]));
+        for (const was of before.persons) {
+            const is = persons.get(was.id);
+            const vest = onVests.value.get(was.id);
+            if (!is || vest === undefined || (is.displayName === was.displayName && is.code === was.code)) continue;
+            const { name, code } = form.players[vest]!;
+            // What was typed over them on the vest stays.
+            if (name !== was.displayName) continue;
+            form.setPerson(vest, { id: is.id, name: is.displayName, code: code === (was.code ?? '') ? (is.code ?? '') : code });
+        }
+        for (const team of group.teams) {
+            const was = before.teams.find((item) => item.id === team.id);
+            if (!was || (was.color === team.color && was.name === team.name) || !form.showTeams.value) continue;
+            if (!form.allowedTeams.value.includes(team.color)) continue;
+            const vests = team.people.flatMap((id) => onVests.value.get(id) ?? []).filter((vest) => form.players[vest]!.team === was.color);
+            if (!vests.length) continue;
+            const named = form.teams.value.find((item) => item.key === was.color)?.name === was.name;
+            if (was.color !== team.color) for (const vest of vests) form.setTeam(vest, team.color);
+            if (!named) continue;
+            if (was.color !== team.color) form.resetTeamName(was.color);
+            form.setTeamName(team.color, team.name);
+        }
+    }
+    watch(formGroup, (group, before) => {
+        if (group && before?.id === group.id) follow(before, group);
+    });
 
     const notes = computed(() => {
         const result: Record<number, VestNote> = {};
@@ -299,7 +344,8 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     const sideTeams = computed(() => {
         const group = formGroup.value;
         const result: Record<number, number> = {};
-        if (!group) return result;
+        // Hidden teams are no sides: the colours of the rows stay with nobody's team.
+        if (!group || !form.showTeams.value) return result;
         const sides = new Map<TeamKey, (number | null)[]>();
         for (const vest of form.activeVests.value) {
             const player = form.players[vest]!;
@@ -322,5 +368,5 @@ export function useVestPeople({ form, store, vests, storage = localStorage }: Ve
     const dropTarget = shallowRef<number | null>(null);
     const aim = (vest: number | null) => (dropTarget.value = vest);
 
-    return { respect, question, dismiss, onVests, formGroup, offer, notes, put, toggle, toggleTeam, teamOnVests, dropTarget, aim };
+    return { respect, question, dismiss, onVests, formGroup, offer, notes, put, toggle, toggleTeam, teamOnVests, merge, dropTarget, aim };
 }

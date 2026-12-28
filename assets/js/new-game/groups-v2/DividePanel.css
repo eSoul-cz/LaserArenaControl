@@ -8,8 +8,29 @@
         justify-items: start;
     }
 
+    /* The panel's own colour leaves the accent short of 4.5:1: a choice not taken stands on the field's surface. */
+    .app-divide .app-toggle-chips__chip:not(:hover, :has(input:checked)) {
+        background: var(--surface);
+    }
+
     .app-divide__size {
         max-inline-size: 12rem;
+    }
+
+    .app-divide__plan {
+        display: grid;
+        gap: var(--space-3xs);
+    }
+
+    .app-divide__plan p {
+        margin: 0;
+    }
+
+    .app-divide__done {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-xs);
     }
 
     .app-divide__go {

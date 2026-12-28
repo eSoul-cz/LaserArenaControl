@@ -244,6 +244,25 @@ tables:
 				refColumn: id
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# The last division of each group into teams, to take it back once (App\Groups\Infrastructure\DivisionJournal)
+	session_divide_undo:
+		order: 79
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`token` char(32) NOT NULL,
+			`teams` longtext NOT NULL,
+			`created_at` datetime NOT NULL,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
 	# What the last payment clicks of a group changed, to take each back once; `change` is empty once it was
 	session_undo:
 		order: 79

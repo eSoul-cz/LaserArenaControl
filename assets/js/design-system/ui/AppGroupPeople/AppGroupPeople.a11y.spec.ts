@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { openStory } from '../a11y-harness';
+import { expectNoAxeViolations, openStory } from '../a11y-harness';
 
 const story = (name: string) => `lac-nová-hra-appgrouppeople--${name}`;
 
@@ -24,4 +24,19 @@ test('the team select filters, chooses by keyboard and offers a new team of a ty
     await field.fill('draci');
     await field.blur();
     await expect(page.locator('[data-value]')).toHaveText('1');
+});
+
+test('the arrows walk the open list of the team select, which passes axe', async ({ page }) => {
+    await openStory(page, story('vyber-tymu'));
+    const field = page.getByRole('combobox', { name: 'Tým' });
+    await field.press('ArrowDown');
+    await expect(field).toHaveAttribute('aria-expanded', 'true');
+    await expectNoAxeViolations(page, 'open list');
+    await field.press('ArrowDown');
+    const marked = await field.getAttribute('aria-activedescendant');
+    await expect(page.locator(`[id="${marked}"]`)).toHaveAttribute('aria-selected', 'true');
+    await field.press('ArrowUp');
+    expect(await field.getAttribute('aria-activedescendant')).not.toBe(marked);
+    await field.press('Enter');
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
 });

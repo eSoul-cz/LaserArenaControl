@@ -141,3 +141,73 @@ test.describe('touch', () => {
         await expect(row.locator('.app-person-row__name')).toHaveAttribute('aria-pressed', 'true');
     });
 });
+
+test('“from the group onto vests” keeps the keyboard in the offer, so that the next Enter is not the page’s', async ({ page }) => {
+    await openStory(page, story('vesty'));
+    const offer = page.locator('.app-group-offer');
+    const first = offer.locator('.app-group-offer__person').first();
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await expect(vestName(page, 1)).not.toHaveValue('');
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(vestName(page, 2)).not.toHaveValue('');
+    await expect(first).toBeFocused();
+
+    // A note's button goes with its note: the keyboard stays at the row's name.
+    await offer.getByRole('checkbox').uncheck();
+    await offer.getByRole('button', { name: /^Bořek/ }).press('Enter');
+    await offer.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Přesunout na 5' }).press('Enter');
+    await expect(page.locator('.app-player-row__note-action')).toHaveCount(0);
+    await expect(vestName(page, 3)).toBeFocused();
+});
+
+test('a new team of somebody from a team that has played: the cursor is in the new team’s name', async ({ page }) => {
+    await openStory(page, story('skupina'));
+    await person(page, 'Anna')
+        .getByRole('button', { name: /přesunout nebo upravit/ })
+        .press('Enter');
+    await page.getByRole('menuitem', { name: 'Nový tým' }).press('Enter');
+    const focused = page.locator('.app-team-card__name:focus');
+    await expect(focused).toBeVisible();
+    await focused.fill('Vlci');
+    await page.keyboard.press('Enter');
+    await expect(team(page, 'Vlci').locator('.app-person-row', { hasText: 'Anna' })).toBeVisible();
+    await expect(team(page, 'Draci')).toBeVisible();
+
+    // Moved by the handle's menu, the handle keeps the keyboard where the row went.
+    const handle = person(page, 'Emil')
+        .first()
+        .getByRole('button', { name: /přesunout nebo upravit/ });
+    await handle.press('Enter');
+    await page.getByRole('menuitem', { name: 'Vlci' }).press('Enter');
+    await expect(team(page, 'Vlci').locator('.app-person-row__handle:focus')).toBeVisible();
+});
+
+test('a division says who goes where before it is made, and can be taken back', async ({ page }) => {
+    await openStory(page, story('skupina'));
+    await drawer(page).getByRole('button', { name: 'Rozdělit do týmů' }).click();
+    const plan = drawer(page).locator('.app-divide__plan');
+    await drawer(page).getByRole('radio', { name: 'Všechny znovu' }).check({ force: true });
+    await expect(plan).toContainText('Změní se týmy, které už hrály: Draci, Sovy.');
+    // The panel unfolds with an animation: axe reads the colours once it stands.
+    await page.waitForTimeout(500);
+    await expectNoAxeViolations(page, 'division preview');
+    await drawer(page).getByRole('radio', { name: 'Nové týmy' }).check({ force: true });
+    await expect(plan).toContainText('Zaniknou dosavadní týmy: Draci.');
+    await drawer(page).getByRole('button', { name: 'Náhodně', exact: true }).click();
+    await expect(drawer(page).locator('.app-divide__done')).toContainText('Rozděleno lidí:');
+    await expect(drawer(page).locator('.app-team-card')).not.toHaveCount(2);
+    await drawer(page).getByRole('button', { name: 'Vrátit rozdělení' }).click();
+    await expect(drawer(page).locator('.app-team-card')).toHaveCount(2);
+    await expect(team(page, 'Sovy').locator('.app-person-row', { hasText: 'Cyril' })).toBeVisible();
+    await expect(drawer(page).locator('.app-divide__done')).toHaveCount(0);
+});
+
+test('a search finds an archived group: the archive opens', async ({ page }) => {
+    await openStory(page, story('seznam'));
+    await drawer(page).getByRole('searchbox').fill('Firma');
+    await expect(drawer(page).getByRole('button', { name: /^Firma/ })).toBeVisible();
+    await expect(drawer(page).getByText('Nic nenalezeno.')).toBeHidden();
+});

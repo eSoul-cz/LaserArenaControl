@@ -186,14 +186,22 @@ export class FakeGroups {
             });
         }
         if (resource === 'teams') {
-            if (item === 'divide') return { plan: { teams: [], left: [] }, group: this.divide(group, body) };
+            if (item === 'divide') {
+                if (action === 'undo') return this.undoDivide(group, body.undo as string);
+                const plan = this.dividePlan(group, body);
+                return body.dryRun ? { plan } : { plan, ...this.divide(group, plan) };
+            }
             if (!item) {
                 return this.change(id, (g) => {
                     const used = new Set(g.teams.filter((team) => !team.retired).map((team) => team.color));
                     const color = (body.color ?? [0, 1, 2, 3, 4, 5].find((key) => !used.has(key as TeamKey)) ?? 0) as TeamKey;
+                    const taken = (body.people as number[] | undefined) ?? [];
+                    // Teams that have played and lose somebody are replaced, as LAC does it.
+                    const from = g.teams.filter((t) => !t.retired && g.persons.some((p) => p.teamId === t.id && taken.includes(p.id)));
+                    for (const old of from) this.successor(g, old.id);
                     const team = fakeTeam(this.next++, (body.name as string) ?? `Tým ${g.teams.length + 1}`, color);
                     g.teams.push(team);
-                    for (const person of g.persons) if ((body.people as number[] | undefined)?.includes(person.id)) person.teamId = team.id;
+                    for (const person of g.persons) if (taken.includes(person.id)) person.teamId = team.id;
                 });
             }
             const team = Number(item);
@@ -258,25 +266,58 @@ export class FakeGroups {
         });
     }
 
-    private divide(group: SessionGroup, body: Record<string, unknown>): SessionGroup {
+    /** As LAC plans it, without the draw: people go in the order of the group. */
+    private dividePlan(group: SessionGroup, body: Record<string, unknown>) {
+        const size = Number(body.size);
+        const active = group.teams.filter((team) => !team.retired && !team.paused);
+        const pool = group.persons.filter((person) => !person.paused && (body.who === 'all' || person.teamId === null)).map((person) => person.id);
+        const places = active.map((team) => ({ teamId: team.id as number | null, people: body.who === 'all' ? [] : [...team.people] }));
+        if (body.fill) {
+            while (pool.length) {
+                const free = places.filter((place) => place.people.length < size).sort((a, b) => a.people.length - b.people.length);
+                if (!free.length) break;
+                free[0]!.people.push(pool.shift()!);
+            }
+        }
+        while (body.create && pool.length) places.push({ teamId: null, people: pool.splice(0, size) });
+        return { teams: places, left: pool };
+    }
+
+    private divided = new Map<number, { undo: string; teams: SessionTeam[]; of: Map<number, number | null> }>();
+
+    private divide(group: SessionGroup, plan: { teams: { teamId: number | null; people: number[] }[] }) {
+        const teams = structuredClone(group.teams);
+        const of = new Map(group.persons.map((person) => [person.id, person.teamId]));
+        const undo = String(this.next++);
+        this.divided.set(group.id, { undo, teams, of });
+        const changed = this.change(group.id, (g) => {
+            for (const { teamId, people } of plan.teams) {
+                let to = teamId;
+                if (to === null) {
+                    const team = fakeTeam(this.next++, `Tým ${g.teams.length + 1}`, (g.teams.length % 6) as TeamKey);
+                    g.teams.push(team);
+                    to = team.id;
+                } else {
+                    const team = g.teams.find((item) => item.id === to)!;
+                    if (people.length === team.people.length && people.every((id) => team.people.includes(id))) continue;
+                    to = this.successor(g, to);
+                }
+                for (const person of g.persons) {
+                    if (people.includes(person.id)) person.teamId = to;
+                    else if (person.teamId === to) person.teamId = null;
+                }
+            }
+        });
+        return { group: changed, undo };
+    }
+
+    private undoDivide(group: SessionGroup, undo: string): SessionGroup {
+        const kept = this.divided.get(group.id);
+        if (kept?.undo !== undo) throw error(409, { values: { reason: 'nothing-to-undo' } });
+        this.divided.delete(group.id);
         return this.change(group.id, (g) => {
-            const pool = g.persons.filter((person) => body.who === 'all' || person.teamId === null);
-            for (const person of pool) person.teamId = null;
-            const size = Number(body.size);
-            const count = Math.ceil(g.persons.length / size);
-            const teams = g.teams.filter((team) => !team.retired);
-            while (body.create && teams.length < count) {
-                const team = fakeTeam(this.next++, `Tým ${g.teams.length + 1}`, (teams.length % 6) as TeamKey);
-                teams.push(team);
-                g.teams.push(team);
-            }
-            for (const person of pool) {
-                const free = teams
-                    .map((team) => ({ team, size: g.persons.filter((p) => p.teamId === team.id).length }))
-                    .filter((item) => item.size < size)
-                    .sort((a, b) => a.size - b.size);
-                if (free.length) person.teamId = free[0]!.team.id;
-            }
+            g.teams = kept.teams;
+            for (const person of g.persons) person.teamId = kept.of.get(person.id) ?? null;
         });
     }
 }

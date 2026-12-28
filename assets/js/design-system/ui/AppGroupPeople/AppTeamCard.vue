@@ -41,6 +41,8 @@ defineSlots<{ default?: () => unknown; add?: () => unknown }>();
 const id = useId();
 const colouring = ref(false);
 const draft = shallowRef<string | null>(null);
+/** The typed text on its way to LAC: the blur after Enter does not send it again. */
+let sent: string | null = null;
 const root = useTemplateRef<HTMLLIElement>('root');
 const input = useTemplateRef<HTMLInputElement>('input');
 const colourButton = useTemplateRef<HTMLButtonElement>('colourButton');
@@ -53,11 +55,12 @@ const balanceWord = () => {
 
 function commit() {
     const name = draft.value?.trim();
-    if (name === undefined) return;
+    if (name === undefined || draft.value === sent) return;
     if (!name || name === props.team.name) return void (draft.value = null);
-    const sent = draft.value;
+    const mine = (sent = draft.value);
     emit('rename', name, () => {
-        if (draft.value === sent) draft.value = null;
+        if (sent === mine) sent = null;
+        if (draft.value === mine) draft.value = null;
     });
 }
 

@@ -88,7 +88,8 @@ async function createFromForm(typed: string) {
             vest,
             name: player.name,
             ...(player.code && { code: player.code }),
-            ...(player.team !== null && { color: player.team }),
+            // A mode without teams has only the vests' colours: no teams of them.
+            ...(props.form.showTeams.value && player.team !== null && { color: player.team }),
         };
     });
     const made = await create({ ...(typed && { name: typed }), fromPlayers: rows });
@@ -102,7 +103,7 @@ async function createFromForm(typed: string) {
         const person = made.persons.find((item) => !used.has(item.id) && nameKey(item.name) === nameKey(row.name));
         if (!person) continue;
         used.add(person.id);
-        props.form.setPerson(row.vest, person.id, person.displayName);
+        props.form.setPerson(row.vest, { id: person.id, name: person.displayName, code: person.code ?? player.code });
     }
 }
 

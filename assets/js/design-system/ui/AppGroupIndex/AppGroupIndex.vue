@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { langText, langTextPlural } from '../../../copy';
 import AppBadge from '../AppBadge/AppBadge.vue';
 import AppColorButton from '../AppColorButton/AppColorButton.vue';
@@ -11,7 +11,7 @@ import './AppGroupIndex.css';
  * The groups of the arena: a new one (empty, from the form or from the running game), the search by group or person, the
  * active groups and the archive. Each says who has not paid and whether it plays now.
  */
-defineProps<{
+const props = defineProps<{
     /** Null before the first answer. */
     groups: readonly SessionGroupSummary[] | null;
     more: boolean;
@@ -39,6 +39,17 @@ const emit = defineEmits<{
 
 const id = useId();
 const missing = ref(false);
+
+// A search that finds an archived group shows the archive, until it is closed or something else is searched.
+const closed = ref(false);
+watch(search, () => (closed.value = false));
+const found = computed(() => !!search.value.trim() && !!props.archived?.length);
+const opened = computed(() => archive.value || (found.value && !closed.value));
+function toggleArchive() {
+    const open = !opened.value;
+    archive.value = open;
+    closed.value = !open;
+}
 
 function create() {
     missing.value = !name.value.trim();
@@ -92,7 +103,7 @@ const unpaid = (group: SessionGroupSummary) =>
                 </button>
             </li>
         </ul>
-        <p v-else-if="groups" class="app-group-index__empty" role="status">
+        <p v-else-if="groups && !found" class="app-group-index__empty" role="status">
             {{ search.trim() ? langText('sessionGroups.index.nothing') : langText('sessionGroups.index.empty') }}
         </p>
         <AppColorButton v-if="more" outline color="secondary" @click="emit('more', 'active')">{{
@@ -103,13 +114,13 @@ const unpaid = (group: SessionGroupSummary) =>
             <AppColorButton
                 outline
                 color="secondary"
-                :icon="archive ? 'angle-down' : 'angle-right'"
-                :aria-expanded="archive"
+                :icon="opened ? 'angle-down' : 'angle-right'"
+                :aria-expanded="opened"
                 :aria-controls="`${id}-archive`"
-                @click="archive = !archive"
+                @click="toggleArchive"
                 >{{ langText('sessionGroups.index.archive') }}</AppColorButton
             >
-            <div v-show="archive" :id="`${id}-archive`">
+            <div v-show="opened" :id="`${id}-archive`">
                 <ul v-if="archived?.length" class="app-group-index__list">
                     <li v-for="group in archived" :key="group.id" class="app-group-index__entry">
                         <button type="button" class="app-group-index__open" :data-group="group.id" @click="emit('open', group.id)">

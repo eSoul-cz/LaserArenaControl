@@ -111,15 +111,16 @@ export function usePersonDrag(drop: (person: number, target: DropTarget) => void
             // The button is still pressed: its release ends in a click too.
             window.addEventListener('pointerup', swallowClick, { capture: true, once: true });
         }
-        handle.addEventListener('pointermove', onMove);
-        handle.addEventListener('pointerup', onUp);
-        handle.addEventListener('pointercancel', onCancel);
+        // On the window: another window may move or remove the row, and the handle then hears no release.
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onCancel);
         window.addEventListener('keydown', onKey, true);
         stop = () => {
             cancelAnimationFrame(frame);
-            handle.removeEventListener('pointermove', onMove);
-            handle.removeEventListener('pointerup', onUp);
-            handle.removeEventListener('pointercancel', onCancel);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onCancel);
             window.removeEventListener('keydown', onKey, true);
             if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
         };

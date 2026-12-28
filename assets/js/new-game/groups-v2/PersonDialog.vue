@@ -12,18 +12,21 @@ const emit = defineEmits<{ close: []; save: [patch: PersonPatch]; remove: []; me
 const draft = reactive({ name: '', label: '', code: '', free: false });
 const into = ref<string | number | null>(null);
 // Filled when the dialog opens for somebody; a later read of the group must not take away what is typed.
+let opened: Person | null = null;
 watch(
     () => props.person?.id,
     () => {
         const person = props.person;
         if (!person) return;
+        opened = person;
         Object.assign(draft, { name: person.name, label: person.label ?? '', code: person.code ?? '', free: person.free });
         into.value = null;
     },
 );
 
 function save() {
-    const person = props.person!;
+    // Only what was changed here: what another window changed meanwhile stays.
+    const person = opened!;
     const patch: PersonPatch = {};
     const name = draft.name.trim();
     if (name && name !== person.name) patch.name = name;

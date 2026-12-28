@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
 import { langText } from '../../../copy';
 import type { PlayerRecord } from '../gameTypes';
+import type { NameOption } from '../sessionTypes';
 import './AppPlayerName.css';
 
 /**
@@ -10,6 +11,8 @@ import './AppPlayerName.css';
  * The suggestions come from the parent (`query` asks for them from three characters on, a moment after the typing). In the open list:
  * the arrows move, Enter takes the marked one, Esc and Tab close it. With the list closed the field has today's shortcuts, which only
  * emit: ↑ and ↓ change the stars, Ctrl+1 to 9 the team, Ctrl+S toggles VIP, Ctrl+Backspace or Delete clears the row.
+ *
+ * With `people`, the chosen group's, they stand first in the list, which then opens from the first character on.
  */
 const props = withDefaults(
     defineProps<{
@@ -25,13 +28,27 @@ const props = withDefaults(
         maxlength?: number;
         /** Enter keeps what was typed: a suggestion is taken only once the arrows or a click marked it. */
         keepTyped?: boolean;
+        /** The people of the chosen group who fit what is typed; not set without a group. */
+        people?: readonly NameOption[];
     }>(),
-    { suggestions: () => [], registered: false, invalid: false, describedBy: undefined, tabindex: undefined, maxlength: 12, keepTyped: false },
+    {
+        suggestions: () => [],
+        registered: false,
+        invalid: false,
+        describedBy: undefined,
+        tabindex: undefined,
+        maxlength: 12,
+        keepTyped: false,
+        people: undefined,
+    },
 );
 const emit = defineEmits<{
     'update:modelValue': [value: string];
     query: [text: string];
     pick: [suggestion: PlayerRecord];
+    pickPerson: [id: number];
+    /** What was typed stays the name: Enter, or the field is left. */
+    commit: [];
     skill: [step: 1 | -1];
     team: [position: number];
     toggleVip: [];
@@ -47,11 +64,28 @@ const focused = ref(false);
 /** Esc, a pick or leaving the field close the list until the next typing. */
 const dismissed = ref(true);
 const active = shallowRef(-1);
-const open = computed(() => focused.value && !dismissed.value && props.suggestions.length > 0);
-// The first is marked as the list arrives, so that Enter takes it, as on today's page.
+const offered = computed(() => props.people ?? []);
+// A list with people is open below three characters: the registered players of an earlier query must not be in it then.
+const registeredOffered = computed(() => (props.people === undefined || props.modelValue.trim().length >= MIN_CHARS ? props.suggestions : []));
+const count = computed(() => offered.value.length + registeredOffered.value.length);
+const open = computed(() => focused.value && !dismissed.value && count.value > 0);
+// The first is marked as the list arrives, so that Enter takes it, as on today's page. With `keepTyped` an answer marks
+// nothing, and what the arrows marked stays marked.
 watch(
     () => props.suggestions,
-    () => (active.value = props.suggestions.length && !props.keepTyped ? 0 : -1),
+    (suggestions, before) => {
+        if (!props.keepTyped) active.value = suggestions.length ? 0 : -1;
+        else if (active.value >= offered.value.length) {
+            // A registered player: at their new place in the list
+            const code = before[active.value - offered.value.length]?.code;
+            const at = suggestions.findIndex((suggestion) => suggestion.code === code);
+            active.value = at < 0 ? -1 : offered.value.length + at;
+        }
+    },
+);
+watch(
+    () => offered.value.map((person) => person.id).join(),
+    () => (active.value = -1),
 );
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +98,7 @@ function onInput(event: Event) {
     active.value = -1;
     clearTimeout(timer);
     const text = value.trim();
-    if (text.length < MIN_CHARS) dismissed.value = true;
+    if (text.length < MIN_CHARS) dismissed.value = props.people === undefined || text === '';
     else timer = setTimeout(() => emit('query', text), DEBOUNCE_MS);
 }
 
@@ -74,14 +108,17 @@ function close() {
     active.value = -1;
 }
 
-function pick(suggestion: PlayerRecord) {
+/** The option at this place of the list: the group's people first. */
+function pick(index: number) {
     close();
-    emit('pick', suggestion);
+    const person = offered.value[index];
+    if (person) emit('pickPerson', person.id);
+    else emit('pick', registeredOffered.value[index - offered.value.length]!);
 }
 
 async function move(step: 1 | -1) {
-    const count = props.suggestions.length;
-    active.value = active.value < 0 && step < 0 ? count - 1 : (active.value + step + count) % count;
+    const length = count.value;
+    active.value = active.value < 0 && step < 0 ? length - 1 : (active.value + step + length) % length;
     await nextTick();
     document.getElementById(`${id}-${active.value}`)?.scrollIntoView({ block: 'nearest' });
 }
@@ -91,10 +128,11 @@ function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Enter') {
         // Never the page's: with a list it takes the marked suggestion, without one it does nothing.
         if (!(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)) {
-            if (open.value && active.value >= 0) pick(props.suggestions[active.value]!);
+            if (open.value && active.value >= 0) pick(active.value);
             else {
                 // The answer to what was typed must not open over the next name.
                 if (props.keepTyped) close();
+                emit('commit');
                 emit('enter');
             }
         }
@@ -122,6 +160,7 @@ function onKeydown(event: KeyboardEvent) {
 function onBlur() {
     focused.value = false;
     close();
+    emit('commit');
 }
 </script>
 
@@ -154,14 +193,26 @@ function onBlur() {
         <ul v-show="open" :id="`${id}-list`" class="app-player-name__list" role="listbox" :aria-label="langText('setup.suggestions')">
             <!-- A press on an option must not take the focus off the field: the list closes with it. -->
             <li
-                v-for="(suggestion, index) in suggestions"
+                v-for="(person, index) in offered"
                 :id="`${id}-${index}`"
-                :key="suggestion.code"
+                :key="person.id"
                 class="app-player-name__option"
                 role="option"
                 :aria-selected="index === active"
                 @mousedown.prevent
-                @click="pick(suggestion)"
+                @click="pick(index)"
+            >
+                {{ person.name }} <span class="app-player-name__note">{{ person.note }}</span>
+            </li>
+            <li
+                v-for="(suggestion, index) in registeredOffered"
+                :id="`${id}-${offered.length + index}`"
+                :key="suggestion.code"
+                class="app-player-name__option"
+                role="option"
+                :aria-selected="offered.length + index === active"
+                @mousedown.prevent
+                @click="pick(offered.length + index)"
             >
                 {{ suggestion.code }}: {{ suggestion.nickname }}
             </li>

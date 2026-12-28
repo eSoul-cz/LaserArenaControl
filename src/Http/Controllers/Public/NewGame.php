@@ -6,16 +6,24 @@ namespace App\Http\Controllers\Public;
 
 use App\Exceptions\GameModeNotFoundException;
 use App\Exceptions\NoActiveSystemsException;
+use App\Game\Application\LegacyFormat\LegacyGameData;
+use App\Game\Application\Query\GameReader;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Factory\GameModeFactory;
+use App\Groups\Application\SessionGroupsSwitch;
+use App\Groups\Domain\NameKey;
 use App\Http\Controllers\NewGameTrait;
 use App\Http\Templates\NewGame\NewGameParams;
 use App\Models\MusicMode;
+use App\Services\FeatureConfig;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Request;
 use Lsr\Exceptions\TemplateDoesNotExistException;
 use Lsr\Interfaces\RequestInterface;
+use Lsr\Interfaces\SessionInterface;
 use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\Serializer\SerializerInterface;
 use Throwable;
 
 /**
@@ -23,9 +31,23 @@ use Throwable;
  */
 class NewGame extends Controller
 {
-    use NewGameTrait;
+    use NewGameTrait {
+        __construct as private constructBase;
+    }
 
     protected string $title = 'Nová hra';
+
+    public function __construct(
+        FeatureConfig                          $featureConfig,
+        SessionInterface                       $session,
+        UnifiedGamesSwitch                     $unified,
+        GameReader                             $reader,
+        LegacyGameData                         $legacyData,
+        SerializerInterface                    $serializer,
+        private readonly SessionGroupsSwitch   $sessionGroups,
+    ) {
+        $this->constructBase($featureConfig, $session, $unified, $reader, $legacyData, $serializer);
+    }
 
     public function init(RequestInterface $request): void {
         parent::init($request);
@@ -53,6 +75,9 @@ class NewGame extends Controller
         $this->params->musicModes = MusicMode::query()->where('public = 1')->orderBy('order')->get();
         $this->initMusicGroups();
         $this->params->addCss = ['pages/newGamePublic.css'];
+        if ($this->sessionGroups->enabled) {
+            $this->params->nameLength = NameKey::MAX_LENGTH;
+        }
 
         /** @var string|null $game */
         $game = $request->getGet('game');

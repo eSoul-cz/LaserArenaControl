@@ -77,10 +77,24 @@ class PeopleController extends GroupController
         return $this->change($groupId, fn () => $this->people->delete($groupId, $personId));
     }
 
+    /** The answer is the group with `undo`, what takes the merge back */
     public function merge(int $groupId, int $personId, Request $request): ResponseInterface {
+        return $this->answer(function () use ($groupId, $personId, $request): array {
+            $into = $this->input($request)->requiredInt('into');
+            $undo = '';
+            $group = $this->changes->change($groupId, function () use ($groupId, $personId, $into, &$undo): void {
+                $undo = $this->people->merge($groupId, $personId, $into);
+            }, games: true);
+
+            return [...get_object_vars($group), 'undo' => $undo];
+        });
+    }
+
+    /** It writes the links of stored games, as the merge did */
+    public function unmerge(int $groupId, Request $request): ResponseInterface {
         return $this->answer(fn () => $this->changes->change(
             $groupId,
-            fn () => $this->people->merge($groupId, $personId, $this->input($request)->requiredInt('into')),
+            fn () => $this->people->unmerge($groupId, $this->input($request)->text('undo', 32) ?? ''),
             games: true,
         ));
     }

@@ -80,6 +80,21 @@ test('the handle’s menu moves a person by keyboard, and Esc leaves the drawer 
     await expect(team(page, 'Draci').locator('.app-person-row', { hasText: 'Emila' })).toBeVisible();
 });
 
+test('a merge asks nothing, the vest follows, and it can be taken back', async ({ page }) => {
+    await openStory(page, story('skupina'));
+    await person(page, 'Emila').locator('.app-person-row__who').click();
+    await expect(vestName(page, 1)).toHaveValue('Emila');
+    await drawer(page).getByRole('button', { name: 'Sloučit: Emila je Emil' }).click();
+    await expect(person(page, 'Emila')).toHaveCount(0);
+    await expect(vestName(page, 1)).toHaveValue('Emil');
+    const merged = drawer(page).getByRole('status').filter({ hasText: 'Sloučeno: Emila → Emil' });
+    await expectNoAxeViolations(page, 'merged');
+    await merged.getByRole('button', { name: 'Vrátit sloučení' }).click();
+    await expect(person(page, 'Emila')).toBeVisible();
+    await expect(vestName(page, 1)).toHaveValue('Emila');
+    await expect(merged).toHaveCount(0);
+});
+
 test('a click on a person puts them on a vest and takes them off', async ({ page }) => {
     await openStory(page, story('skupina'));
     const anna = person(page, 'Anna').locator('.app-person-row__name');

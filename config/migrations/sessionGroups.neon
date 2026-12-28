@@ -219,6 +219,25 @@ tables:
 				refColumn: id
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# The last merge of two people of each group, to take it back once (App\Groups\Infrastructure\MergeJournal)
+	session_merge_undo:
+		order: 79
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			`token` char(32) NOT NULL,
+			`changes` longtext NOT NULL,
+			`created_at` datetime NOT NULL,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: group_id
+				refTable: session_groups
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
 	# Who was put on which vest of a load, until its result file is imported; by the load id (hash and time of the load)
 	session_loads:
 		order: 79

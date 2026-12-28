@@ -1501,6 +1501,10 @@
             "type": "App\\Groups\\Application\\Groups",
             "tags": []
         },
+        "groups.merges": {
+            "type": "App\\Groups\\Infrastructure\\MergeJournal",
+            "tags": []
+        },
         "groups.mirror": {
             "type": "App\\Groups\\Infrastructure\\GroupMirror",
             "tags": []
@@ -3780,6 +3784,11 @@
         "App\\Groups\\Infrastructure\\GroupRepository": [
             [
                 "groups.repository"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\MergeJournal": [
+            [
+                "groups.merges"
             ]
         ],
         "App\\Http\\Controllers\\Api\\AgentEndpoint": [

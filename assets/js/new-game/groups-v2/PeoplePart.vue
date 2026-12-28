@@ -245,15 +245,13 @@ watchEffect(() => {
 
 const editing = shallowRef<number | null>(null);
 const edited = computed(() => (editing.value === null ? null : (persons.value.get(editing.value) ?? null)));
-const merging = shallowRef<{ person: number; into: number } | null>(null);
-const mergeNames = computed(() => ({
-    name: persons.value.get(merging.value?.person ?? -1)?.displayName ?? '',
-    into: persons.value.get(merging.value?.into ?? -1)?.displayName ?? '',
-}));
-function merge() {
-    const { person, into } = merging.value!;
-    merging.value = null;
-    void props.people.merge(props.group.id, person, into);
+/** A merge asks nothing: the line above takes the last one back. */
+const merge = (person: number, into: number) => void props.people.merge(props.group.id, person, into);
+const merged = computed(() => props.people.merged(props.group.id));
+function mergeInto(into: number) {
+    const person = editing.value!;
+    editing.value = null;
+    merge(person, into);
 }
 function save(data: PersonPatch) {
     const person = editing.value!;
@@ -287,7 +285,7 @@ const rowHandlers = (person: Person) => ({
     wish: (vest: number | null) => patch(person.id, { preferredVest: vest }),
     stars: (stars: number | null) => patch(person.id, { stars: storedStars(stars, props.maxSkill) }),
     pause: () => patch(person.id, { paused: !person.paused }),
-    merge: (into: number) => (merging.value = { person: person.id, into }),
+    merge: (into: number) => merge(person.id, into),
     distinct: (from: number) => write((api) => api.distinct(props.group.id, person.id, from)),
 });
 
@@ -296,6 +294,12 @@ defineExpose({ focus: () => mainLine.value?.focus() });
 
 <template>
     <div ref="root" class="app-group-people" :data-dragging="drag ? true : undefined">
+        <div v-if="merged" class="app-group-people__merged" role="status">
+            <span>{{ langText('sessionGroups.merge.done', { name: merged.from, into: merged.into }) }}</span>
+            <AppColorButton outline color="secondary" size="s" icon="rotate-left" @click="people.unmerge(group.id)">{{
+                langText('sessionGroups.merge.undo')
+            }}</AppColorButton>
+        </div>
         <AppPersonAdd
             ref="mainLine"
             :teams="choices"
@@ -405,21 +409,9 @@ defineExpose({ focus: () => mainLine.value?.focus() });
             @close="editing = null"
             @save="save"
             @remove="remove"
-            @merge="
-                (into) => {
-                    merging = { person: editing!, into };
-                    editing = null;
-                }
-            "
+            @merge="mergeInto"
         />
         <Teleport to="body">
-            <AppModal :open="merging !== null" :title="langText('sessionGroups.merge.title')" @update:open="!$event && (merging = null)">
-                <p>{{ langText('sessionGroups.merge.text', mergeNames) }}</p>
-                <template #footer>
-                    <AppColorButton color="secondary" autofocus @click="merging = null">{{ langText('sessionGroups.cancel') }}</AppColorButton>
-                    <AppColorButton color="warning" @click="merge">{{ langText('sessionGroups.dialog.merge') }}</AppColorButton>
-                </template>
-            </AppModal>
             <AppModal
                 :open="same.ask !== null"
                 :title="langText('sessionGroups.same.title', { name: same.ask?.name ?? '' })"

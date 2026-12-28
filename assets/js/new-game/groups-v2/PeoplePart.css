@@ -8,6 +8,18 @@
         container: app-group-people / inline-size;
     }
 
+    .app-group-people__merged {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2xs);
+        padding: var(--space-2xs) var(--space-s);
+        border: thin solid var(--border);
+        border-radius: var(--radius-control);
+        overflow-wrap: anywhere;
+    }
+
     .app-group-people[data-dragging] {
         cursor: grabbing;
         user-select: none;

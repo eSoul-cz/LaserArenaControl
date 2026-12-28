@@ -65,6 +65,9 @@ export function buildExport(
         if (link) data.players[vest].linkHash = link.hash;
         if (!player.handSkill && player.realSkill !== player.skill) data.players[vest].rating = player.realSkill;
         if (player.personId !== undefined) data.players[vest].personId = player.personId;
+        // Saved with the form: after a reload another name still takes away what came with the person.
+        if (player.personSkill) data.players[vest].personSkill = true;
+        if (player.personTeam) data.players[vest].personTeam = true;
     }
     if (mode.type === 'TEAM') {
         for (const key of form.teamKeys) {

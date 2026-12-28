@@ -133,14 +133,61 @@ export interface VestNote {
 /** The longest name LAC takes. */
 export const NAME_MAX = 20;
 
-/** Names that are the same person: without accents, case, signs and extra spaces. */
-export const nameKey = (name: string): string =>
-    name
-        .normalize('NFD')
-        .replace(/[\p{M}\p{S}\p{Cf}]/gu, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toLowerCase();
+/** Letters without a decomposition, as PHP's Latin-ASCII writes them. */
+const LATIN: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th', ħ: 'h', ŧ: 't', ı: 'i' };
+
+/**
+ * Names that are the same person: without accents, case, signs, emoji and extra spaces. The rule of LAC's server
+ * (`App\Groups\Domain\NameKey`); a name without a letter keeps its signs.
+ */
+export function nameKey(name: string): string {
+    const clean = name
+        .replace(/\p{Cf}+/gu, '')
+        .replace(/[\p{P}\p{S}]+/gu, ' ')
+        .normalize('NFKD')
+        // Only accents and Hebrew points go; the Japanese voicing marks make another name.
+        .replace(/(?![\u3099\u309A])(?=\p{M})[\p{sc=Inherited}\p{sc=Hebrew}]/gu, '')
+        .toLowerCase()
+        .replace(/[łøđðßæœþħŧı]/g, (letter) => LATIN[letter]!)
+        .replace(/[\p{P}\p{S}]+/gu, ' ')
+        .replace(/[\s\p{Z}]+/gu, ' ')
+        .trim();
+    return /\p{L}/u.test(clean) ? clean : name.replace(/[\p{M}\p{Cf}\p{Z}\s]+/gu, '');
+}
+
+/** One letter more, less or different, or two neighbours swapped. */
+function oneApart(short: string[], long: string[]): boolean {
+    if (long.length - short.length > 1) return false;
+    let i = 0;
+    while (i < short.length && short[i] === long[i]) i++;
+    const rest = (from: number, at: number) => short.slice(from).join('') === long.slice(at).join('');
+    if (long.length > short.length) return rest(i, i + 1);
+    return rest(i + 1, i + 1) || (short[i] === long[i + 1] && short[i + 1] === long[i] && rest(i + 2, i + 2));
+}
+
+/**
+ * Names that may be one person under two spellings, as LAC's server decides it (`App\Groups\Domain\SimilarNames`): one
+ * letter apart from four letters on, or one the beginning of the other from three. Never equal names, names with a number
+ * ("Honza 2") or names that differ only in an initial.
+ */
+export function similarNames(a: string, b: string): boolean {
+    const [x, y] = [nameKey(a), nameKey(b)];
+    if (x === y || /\p{N}$/u.test(x) || /\p{N}$/u.test(y)) return false;
+    const initial = /^(.+ )\p{L}$/u;
+    const before = initial.exec(x)?.[1];
+    if (before !== undefined && before === initial.exec(y)?.[1]) return false;
+    const [short, long] = [[...x], [...y]].sort((m, n) => m.length - n.length) as [string[], string[]];
+    if (short.length >= 3 && long.join('').startsWith(short.join(''))) return true;
+    return short.length >= 4 && oneApart(short, long);
+}
+
+/** A person of the chosen group offered in a vest row's name field. */
+export interface NameOption {
+    id: number;
+    name: string;
+    /** "na vestě 3", "ve skupině". */
+    note: string;
+}
 
 /** The teams that still play, in their order. */
 export const activeTeams = (group: Pick<SessionGroup, 'teams'>): SessionTeam[] =>

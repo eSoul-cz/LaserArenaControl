@@ -24,6 +24,7 @@ import {
     type DrawerId,
     type GroupSelection,
     type LazyPart,
+    type PlayerRecord,
     type SearchResult,
 } from '@/design-system';
 import type { FormCatalog, GameImport } from '@/game-form/types';
@@ -279,11 +280,16 @@ function charged(num: number): void {
 }
 
 const search = usePlayerSearch();
+/** A registered player on a vest; the chosen group takes them as its person where it has them. */
+function pickPlayer(vest: number, record: PlayerRecord): void {
+    form.pickPlayer(vest, record);
+    sessions?.people.commit(vest);
+}
 function searchFor(vest: number): void {
     search.start(vest, form.players[vest]?.name ?? '');
 }
 function pickFound(result: SearchResult): void {
-    if (search.vest.value !== null) form.pickPlayer(search.vest.value, result);
+    if (search.vest.value !== null) pickPlayer(search.vest.value, result);
 }
 
 const overview = ref(false);
@@ -393,7 +399,9 @@ function busyState(kind: BusyKind) {
             @overview="overview = true"
             @search="searchFor"
             @query="search.suggest"
-            @pick-player="form.pickPlayer"
+            @pick-player="pickPlayer"
+            @pick-person="(vest, id) => sessions?.people.pick(vest, id)"
+            @commit-name="(vest) => sessions?.people.commit(vest)"
             @vest-status="vestStatus.save"
             @charged="charged"
             :vest-extras="sessions?.vestExtras.value"

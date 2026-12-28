@@ -1427,14 +1427,39 @@ msgid "Hledat skupinu nebo člověka"
 msgstr "Шукати групу або людину"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.merge.text"
-msgid "%{name} a %{into} bude jeden člověk jménem %{into}: hry, platby i tým přejdou k němu. Vrátit to nejde."
-msgstr "%{name} і %{into} стануть однією людиною з іменем %{into}: ігри, оплати й команда перейдуть до неї. Скасувати це не можна."
+msgctxt "sessionGroups.merge.done"
+msgid "Sloučeno: %{name} → %{into}"
+msgstr "Об'єднано: %{name} → %{into}"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.merge.title"
-msgid "Sloučit dva lidi?"
-msgstr "Об’єднати двох людей?"
+msgctxt "sessionGroups.merge.undo"
+msgid "Vrátit sloučení"
+msgstr "Скасувати об'єднання"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.merge.undone"
+msgid "Sloučení vráceno: %{name} → %{into}"
+msgstr "Об'єднання скасовано: %{name} → %{into}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.member"
+msgid "ve skupině"
+msgstr "у групі"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.onVest"
+msgid "na vestě %{vest}"
+msgstr "на жилеті %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.paused"
+msgid "ve skupině, pauza"
+msgstr "у групі, пауза"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.name.playing"
+msgid "ve skupině, právě hraje"
+msgstr "у групі, зараз грає"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.offer.all"
@@ -2192,6 +2217,11 @@ msgid "Vesty nestačí, bez vesty zůstalo: %{count}"
 msgstr "Жилетів замало; без жилета: %{count}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.similar"
+msgid "Podobné jméno: %{name}"
+msgstr "Схоже ім'я: %{name}"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.taken"
 msgid "%{name}: sundáno z vesty %{vest}"
 msgstr "%{name}: знято з жилета %{vest}"
@@ -2205,6 +2235,11 @@ msgstr "%{team}: на жилетах %{vests}"
 msgctxt "sessionGroups.vests.twice"
 msgid "Stejné jméno je už na vestě %{vest}"
 msgstr "Це ім’я вже є на жилеті %{vest}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.vests.useSimilar"
+msgid "To je %{name}"
+msgstr "Це %{name}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.wishes"

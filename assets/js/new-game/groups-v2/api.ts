@@ -67,6 +67,13 @@ export interface SameNameConflict {
     suggestion: string;
 }
 
+/** Why LAC refused (`values.reason` of its answer); null when it was not a refusal. */
+export function refusal(error: unknown): string | null {
+    if (!(error instanceof HttpError)) return null;
+    const body = (error.body ?? {}) as { values?: Record<string, unknown> } & Record<string, unknown>;
+    return ((body.values ?? body).reason as string | undefined) ?? null;
+}
+
 export function sameNameConflict(error: unknown): SameNameConflict | null {
     if (!(error instanceof HttpError) || error.status !== 409) return null;
     const body = (error.body ?? {}) as { values?: Record<string, unknown> } & Record<string, unknown>;
@@ -128,7 +135,11 @@ export class GroupsApi {
     }
 
     merge(id: number, person: number, into: number) {
-        return this.post(`/groups/${id}/people/${person}/merge`, { into });
+        return this.send<SessionGroup & { undo: string }>(`/groups/${id}/people/${person}/merge`, { method: 'POST', body: { into } });
+    }
+
+    unmerge(id: number, undo: string) {
+        return this.post(`/groups/${id}/merge/undo`, { undo });
     }
 
     distinct(id: number, person: number, from: number) {

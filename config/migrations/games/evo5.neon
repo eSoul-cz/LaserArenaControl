@@ -171,7 +171,7 @@ tables:
 			`id_game` int(11) unsigned NOT NULL,
 			`id_team` int(11) unsigned DEFAULT NULL,
 			`id_user` int(11) unsigned DEFAULT NULL,
-			`name` varchar(20) NOT NULL DEFAULT '',
+			`name` varchar(50) NOT NULL DEFAULT '',
 			`score` mediumint(7) NOT NULL DEFAULT 0,
 			`skill` smallint(5) NOT NULL DEFAULT 0,
 			`vest` tinyint(2) unsigned NOT NULL DEFAULT 0,
@@ -227,6 +227,9 @@ tables:
 				- 'ADD `score_vip` mediumint(7) NOT NULL DEFAULT 0'
 			0.5.2:
 				- 'ADD `lives_rest` smallint(5) unsigned NOT NULL DEFAULT 0'
+			# The nickname of a LaserLiga account takes up to 50 characters and reaches the results
+			0.6.0:
+				- 'CHANGE `name` `name` varchar(50) NOT NULL DEFAULT '''''
 		foreignKeys:
 			-
 				column: id_game

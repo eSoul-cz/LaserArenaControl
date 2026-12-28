@@ -6,7 +6,7 @@ import AppPlayerName from '../AppPlayerName/AppPlayerName.vue';
 import AppTeamPicker from '../AppTeamPicker/AppTeamPicker.vue';
 import AppVestNumber from '../AppVestNumber/AppVestNumber.vue';
 import type { PackSign, PlayerEntry, PlayerRecord, SkillLevel, TeamDef, TeamKey, Vest } from '../gameTypes';
-import type { VestNote } from '../sessionTypes';
+import type { NameOption, VestNote } from '../sessionTypes';
 import { installTooltips } from '../tooltips';
 import './AppPlayerRow.css';
 
@@ -46,6 +46,10 @@ const props = withDefaults(
         nameTabindex?: number;
         note?: VestNote;
         keepTyped?: boolean;
+        /** The longest name the field takes (see `AppPlayerName`). */
+        maxlength?: number;
+        /** The chosen group's people offered under the name (see `AppPlayerName`). */
+        people?: readonly NameOption[];
     }>(),
     {
         allowed: undefined,
@@ -60,6 +64,8 @@ const props = withDefaults(
         nameTabindex: undefined,
         note: undefined,
         keepTyped: false,
+        maxlength: undefined,
+        people: undefined,
     },
 );
 const emit = defineEmits<{
@@ -74,6 +80,8 @@ const emit = defineEmits<{
     openPack: [];
     query: [text: string];
     pickPlayer: [suggestion: PlayerRecord];
+    pickPerson: [id: number];
+    commit: [];
     movePointerdown: [event: PointerEvent];
     moveKeydown: [event: KeyboardEvent];
     moveBlur: [];
@@ -161,6 +169,10 @@ installTooltips();
                 :described-by="error ? errorId : undefined"
                 :tabindex="nameTabindex"
                 :keep-typed="keepTyped"
+                :maxlength="maxlength"
+                :people="people"
+                @pick-person="emit('pickPerson', $event)"
+                @commit="emit('commit')"
                 @update:model-value="emit('update', { name: $event })"
                 @query="emit('query', $event)"
                 @pick="emit('pickPlayer', $event)"

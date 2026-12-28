@@ -115,8 +115,14 @@ sessionGroups:
 		remove: 'Odebrat ze skupiny'
 		save: 'Uložit'
 	merge:
-		title: 'Sloučit dva lidi?'
-		text: '%{name} a %{into} bude jeden člověk jménem %{into}: hry, platby i tým přejdou k němu. Vrátit to nejde.'
+		done: 'Sloučeno: %{name} → %{into}'
+		undo: 'Vrátit sloučení'
+		undone: 'Sloučení vráceno: %{name} → %{into}'
+	name:
+		onVest: 'na vestě %{vest}'
+		member: 've skupině'
+		playing: 've skupině, právě hraje'
+		paused: 've skupině, pauza'
 	same:
 		title: '%{name} už ve skupině je'
 		text: 'Je to tentýž člověk, nebo druhý stejného jména?'
@@ -155,6 +161,8 @@ sessionGroups:
 		known: '%{name} ze skupiny (odehráno her: %{games})'
 		twice: 'Stejné jméno je už na vestě %{vest}'
 		other: 'Je to někdo jiný'
+		similar: 'Podobné jméno: %{name}'
+		useSimilar: 'To je %{name}'
 		short: 'Vesty nestačí, bez vesty zůstalo: %{count}'
 		overwritten: 'Rozepsaná hra byla přepsána'
 		without: 'Bez: %{names} (pauza)'

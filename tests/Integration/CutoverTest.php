@@ -6,10 +6,12 @@ namespace Tests\Integration;
 
 use App\Cli\Commands\Games\AssignGameModesCommand;
 use App\Cli\Commands\Games\ClearGroupsCommand;
+use App\Cli\Commands\Games\CutoverCommand;
 use App\Cli\Commands\Games\ImportGameCommand;
 use App\Cli\Commands\Games\RecalculateSkillsGameCommand;
 use App\Cli\Commands\Games\SyncGameCommand;
 use App\Cli\Commands\Games\WayBackCommand;
+use App\Cli\Commands\Groups\MigrateGroupsCommand;
 use App\Core\App;
 use App\Core\Info;
 use App\CQRS\Commands\ScanResultsDirectoryCommand;
@@ -19,7 +21,11 @@ use App\DataObjects\Import\ResultsScanResult;
 use App\Game\Application\Cutover\CutoverPreflight;
 use App\Game\Application\Cutover\CutoverState;
 use App\Game\Application\GameWriteLock;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\UnifiedImport;
+use App\Groups\Application\SessionGroupsSwitch;
+use App\Models\GameGroup;
+use App\Models\Group\PlayerPayInfoDto;
 use App\Services\GameSaver;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
 use App\Services\LaserLiga\Outbox\OutboxDelivery;
@@ -34,6 +40,7 @@ use Lsr\Db\DB;
 use Lsr\Scheduler\SchedulerJobContext;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -88,6 +95,94 @@ final class CutoverTest extends TestCase
 
         // Games went into the old tables: turning the switch on again would not show them
         self::assertFalse(new CutoverState(DB::getConnection())->verified());
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function the_old_groups_are_taken_over_only_with_their_switch(bool $sessionGroups): void {
+        DB::insert('game_groups', ['id_group' => 901, 'name' => 'Oslava']);
+        DB::update('evo5_games', ['id_group' => 901], ['1 = 1']);
+        // The new version looked at the copy before the games were moved
+        $this->restart(false);
+        $container = App::getContainer();
+        $before = $container->getService('groups.switch');
+        $replace = static function (object $switch) use ($container): void {
+            $container->removeService('groups.switch');
+            $container->addService('groups.switch', $switch);
+            foreach ($container->findByType(CutoverCommand::class) as $name) {
+                $container->removeService($name);
+            }
+        };
+        try {
+            // Its variable is on already, the one of the unified tables comes after the move
+            $replace(new SessionGroupsSwitch($sessionGroups, new UnifiedGamesSwitch(false)));
+            $cutover = $this->cutover();
+            self::assertSame(0, $cutover->getStatusCode(), $cutover->getDisplay());
+
+            self::assertSame($sessionGroups ? 1 : 0, $this->count_('session_groups'));
+            self::assertSame($sessionGroups, $this->count_('session_people') > 0);
+            // What was taken over is nothing the staff would have to enter again
+            $this->restart(true);
+            self::assertStringContainsString('Nobody has entered or changed anything', $this->wayBack()->getDisplay());
+        } finally {
+            $replace($before);
+            DB::delete('session_groups', ['1 = 1']);
+            DB::delete('game_groups', ['1 = 1']);
+        }
+    }
+
+    /** A takeover after the move: by the next run of an interrupted cutover, or by its own command later */
+    #[Test]
+    #[TestWith(['games:cutover'])]
+    #[TestWith(['groups:migrate'])]
+    public function what_is_taken_over_after_the_move_is_nothing_to_enter_again(string $command): void {
+        $group = new GameGroup();
+        $group->name = 'Oslava';
+        $group->setMeta(['payment' => ['Kuba' => new PlayerPayInfoDto('Kuba', 1, 2)]]);
+        self::assertTrue($group->save());
+        DB::update('evo5_games', ['id_group' => $group->id], ['1 = 1']);
+        $this->restart(false);
+        $container = App::getContainer();
+        $before = $container->getService('groups.switch');
+        $replace = static function (object $switch) use ($container): void {
+            $container->removeService('groups.switch');
+            $container->addService('groups.switch', $switch);
+            foreach ([...$container->findByType(CutoverCommand::class), ...$container->findByType(MigrateGroupsCommand::class)] as $name) {
+                $container->removeService($name);
+            }
+        };
+        try {
+            $replace(new SessionGroupsSwitch(false, new UnifiedGamesSwitch(false)));
+            $first = $this->cutover();
+            self::assertSame(0, $first->getStatusCode(), $first->getDisplay());
+            self::assertSame(0, $this->count_('session_groups'));
+
+            if ($command === 'games:cutover') {
+                $replace(new SessionGroupsSwitch(true, new UnifiedGamesSwitch(false)));
+                $again = $this->cutover();
+                self::assertSame(0, $again->getStatusCode(), $again->getDisplay());
+            } else {
+                $this->restart(true);
+                $replace(new SessionGroupsSwitch(true, new UnifiedGamesSwitch(true)));
+                $migrate = new CommandTester($container->getByType(MigrateGroupsCommand::class));
+                self::assertSame(0, $migrate->execute([]), $migrate->getDisplay());
+            }
+
+            self::assertSame(1, $this->count_('session_groups'));
+            self::assertGreaterThan(0, $this->count_('session_payments'));
+            $this->restart(true);
+            self::assertStringContainsString('Nobody has entered or changed anything', $this->wayBack()->getDisplay());
+
+            // Games played since without the groups, as after a way back, have nobody of the group: the next run says so
+            $replace(new SessionGroupsSwitch(true, new UnifiedGamesSwitch(false)));
+            DB::update('game_players', ['roster_member_id' => null], ['1 = 1']);
+            self::assertStringContainsString('Oslava', $this->cutover()->getDisplay());
+        } finally {
+            $replace($before);
+            DB::delete('session_groups', ['1 = 1']);
+            DB::delete('game_groups', ['1 = 1']);
+        }
     }
 
     #[Test]

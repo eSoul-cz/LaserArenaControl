@@ -11,6 +11,7 @@ services:
 	groups.details: App\Groups\Application\GroupDetails
 	groups.changes: App\Groups\Application\GroupChanges
 	groups.adoption: App\Groups\Application\GroupAdoption
+	groups.takeover: App\Groups\Application\GroupTakeover
 	groups.groups: App\Groups\Application\Groups
 	groups.people: App\Groups\Application\People
 	groups.teams: App\Groups\Application\Teams

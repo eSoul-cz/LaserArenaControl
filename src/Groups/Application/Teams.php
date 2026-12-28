@@ -103,18 +103,19 @@ final readonly class Teams
      * Put people into teams and out of others: a person is in one team only.
      *
      * @param array<int,list<int>> $wanted The people of the teams that are being set, by team id
-     * @param list<int>            $taken  People going into teams that don't exist yet
+     * @param list<int>            $taken    People going into teams that don't exist yet
+     * @param string|null          $reloaded System of a console whose loaded game is being replaced
      *
      * @return array<int,int|null> What became of each team that left: the team that continues it, or null
      */
-    public function move(int $groupId, array $wanted, array $taken = []): array {
+    public function move(int $groupId, array $wanted, array $taken = [], ?string $reloaded = null): array {
         $teams = [];
         foreach ($this->repository->teams($groupId) as $team) {
             $teams[(int) $team->id] = $team;
         }
         $replaced = [];
         $now = new DateTimeImmutable();
-        foreach (TeamChange::plan($this->states($teams, $this->repository->teamPeople($groupId)), $wanted, $taken) as $change) {
+        foreach (TeamChange::plan($this->states($teams, $this->repository->teamPeople($groupId), $reloaded), $wanted, $taken) as $change) {
             $team = $teams[$change->teamId];
             switch ($change->action) {
                 case TeamAction::Update:
@@ -248,9 +249,9 @@ final readonly class Teams
      *
      * @return list<TeamState> The teams that are not retired
      */
-    private function states(array $teams, array $people): array {
+    private function states(array $teams, array $people, ?string $reloaded = null): array {
         $states = [];
-        $running = $this->details->runningTeams();
+        $running = $this->details->runningTeams($reloaded);
         foreach ($teams as $id => $team) {
             if ($team->retired_at === null) {
                 $fixed = $team->fixed_at !== null || isset($running[$id]);
@@ -268,7 +269,7 @@ final readonly class Teams
      */
     private function requeue(int $groupId, array $replaced): void {
         $people = $this->repository->teamPeople($groupId);
-        foreach ($this->repository->queue([$groupId]) as $item) {
+        foreach ($this->repository->queue([$groupId], withLoaded: true) as $item) {
             /** @var list<array{color:int,teamId:int|null,people:list<int>}> $sides */
             $sides = json_decode((string) $item->sides, true, flags: JSON_THROW_ON_ERROR);
             $changed = false;

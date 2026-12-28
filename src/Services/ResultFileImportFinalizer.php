@@ -10,6 +10,7 @@ use App\Core\App;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
+use App\Groups\Application\GameLinks;
 use App\Services\LaserLiga\LigaApi;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
 use App\Services\LaserLiga\StoredGameSender;
@@ -29,6 +30,7 @@ readonly class ResultFileImportFinalizer
         private LaserLigaOutbox  $outbox,
         private ?UnifiedGamesSwitch $unified = null,
         private ?StoredGameSender   $sender = null,
+        private ?GameLinks          $groupLinks = null,
     ) {
     }
 
@@ -48,6 +50,7 @@ readonly class ResultFileImportFinalizer
      * @param G $game
      */
     public function triggerEmpty(Game $game): void {
+        $this->groupLinks?->notPlayed($game->getMeta());
         $this->eventService->trigger('game-imported', ['count' => 0, 'empty' => true, 'game' => $game->resultsFile]);
     }
 
@@ -67,6 +70,10 @@ readonly class ResultFileImportFinalizer
         if ($event !== 'game-started' && $event !== 'game-loaded') {
             $logger->warning('Skipping unknown unfinished game event.', ['event' => $event]);
             return;
+        }
+
+        if ($event === 'game-started') {
+            $this->groupLinks?->started($game->getMeta());
         }
 
         $key = $game::SYSTEM . '-' . $event;

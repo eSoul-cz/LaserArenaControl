@@ -13,8 +13,11 @@ use App\Game\Application\UnifiedGamesSwitch;
 final readonly class SessionGroupsSwitch
 {
     public bool $enabled;
+    /** The variable itself, also while the unified tables are off: what the move to them (`games:cutover`) asks */
+    public bool $wanted;
 
     public function __construct(bool $sessionGroups, UnifiedGamesSwitch $unified) {
+        $this->wanted = $sessionGroups;
         $this->enabled = $sessionGroups && $unified->enabled;
     }
 }

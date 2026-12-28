@@ -91,12 +91,14 @@ final readonly class Queue
      * @param list<int> $order The items in their new order; the ones not named keep theirs after them
      */
     public function reorder(int $groupId, array $order): void {
-        $ids = array_map(static fn ($item) => (int) $item->id, $this->repository->queue([$groupId]));
+        $items = $this->repository->queue([$groupId]);
+        $ids = array_map(static fn ($item) => (int) $item->id, $items);
         if (array_diff($order, $ids) !== []) {
             throw GroupError::notFound();
         }
-        foreach ([...$order, ...array_diff($ids, $order)] as $sort => $id) {
-            $this->repository->updateQueue($id, ['sort' => $sort]);
+        // The items change places among themselves: a loaded game that may come back keeps its own
+        foreach (array_values(array_unique([...$order, ...$ids])) as $place => $id) {
+            $this->repository->updateQueue($id, ['sort' => (int) $items[$place]->sort]);
         }
     }
 
@@ -187,9 +189,12 @@ final readonly class Queue
         return $sides;
     }
 
-    /** @return list<int> */
+    /** @return list<int> Also of the games out of the line, so that no two share a place */
     private function sorts(int $groupId): array {
-        return array_map(static fn ($item) => (int) $item->sort, $this->repository->queue([$groupId]));
+        return array_map(
+            static fn ($item) => (int) $item->sort,
+            $this->repository->queue([$groupId], withLoaded: true),
+        );
     }
 
     private function requireItem(int $groupId, int $itemId): void {

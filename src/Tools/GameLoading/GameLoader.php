@@ -44,7 +44,7 @@ class GameLoader
             is_numeric($data['game-mode'] ?? null) ? (int) $data['game-mode'] : null,
         );
         $this->hiding->gameLoaded($loader->system->type, $meta);
-        $this->groupLinks->loaded($meta, $data);
+        $this->groupLinks->loaded($loader->system, $meta, $data);
 
         return $meta;
     }

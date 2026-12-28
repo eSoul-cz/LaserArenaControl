@@ -70,6 +70,27 @@ final readonly class CutoverBaseline
         'roster_members'                    => ['roster_members', ['id'], '`s`.`name`', []],
         'session_groups'                    => ['session_groups', ['id'], '`s`.`name`', []],
         'session_group_reservations'        => ['session_group_reservations', ['reservation_id'], '`s`.`reservation_id`', []],
+        // What the application changes by itself: a team is fixed by its first game, a loaded game leaves the line
+        'session_teams'                     => [
+            'session_teams',
+            ['id'],
+            "CONCAT(`s`.`name`, ' (', (SELECT `g`.`name` FROM `session_groups` `g` WHERE `g`.`id` = `s`.`group_id`), ')')",
+            ['fixed_at'],
+        ],
+        'session_payments'                  => [
+            'session_payments',
+            ['id'],
+            "(SELECT CONCAT(`m`.`name`, ' (', `g`.`name`, ')') FROM `roster_members` `m`
+              LEFT JOIN `session_groups` `g` ON `g`.`id` = `m`.`session_group_id` WHERE `m`.`id` = `s`.`member_id`)",
+            [],
+        ],
+        'session_queue'                     => [
+            'session_queue',
+            ['id'],
+            "CONCAT_WS(' ', (SELECT `g`.`name` FROM `session_groups` `g` WHERE `g`.`id` = `s`.`group_id`),
+                       LEFT(`s`.`created_at`, 16))",
+            ['sort', 'loaded_code', 'loaded_system'],
+        ],
         'leagues'                           => ['leagues', ['id_league'], '`s`.`name`', []],
         'tournaments'                       => ['tournaments', ['id_tournament'], '`s`.`name`', []],
         'tournament_groups'                 => ['tournament_groups', ['id_group'], '`s`.`name`', []],
@@ -158,12 +179,10 @@ final readonly class CutoverBaseline
         'session_group_state'        => 'own',
         'session_people'             => 'own',
         'session_distinct'           => 'own',
-        'session_teams'              => 'own',
         'session_team_people'        => 'own',
         'session_team_games'         => 'own',
-        'session_payments'           => 'payments',
-        'session_queue'              => 'own',
         'session_loads'              => 'own',
+        'session_undo'               => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
         'print_templates'            => 'own',
@@ -222,9 +241,12 @@ final readonly class CutoverBaseline
             'players'                            => static fn (): string => lang('Registrovaní hráči', context: 'cutover'),
             'player_connections'                 => static fn (): string => lang('Propojené účty hráčů', context: 'cutover'),
             'rosters'                            => static fn (): string => lang('Soupisky', context: 'cutover'),
-            'roster_members'                     => static fn (): string => lang('Hráči soupisek', context: 'cutover'),
+            'roster_members'                     => static fn (): string => lang('Lidé ve skupinách', context: 'cutover'),
             'session_groups'                     => static fn (): string => lang('Skupiny sezení', context: 'cutover'),
             'session_group_reservations'         => static fn (): string => lang('Rezervace skupin', context: 'cutover'),
+            'session_teams'                      => static fn (): string => lang('Týmy ve skupinách', context: 'cutover'),
+            'session_payments'                   => static fn (): string => lang('Zaplacené hry ve skupinách', context: 'cutover'),
+            'session_queue'                      => static fn (): string => lang('Připravené hry skupin', context: 'cutover'),
             'leagues'                            => static fn (): string => lang('Ligy', context: 'cutover'),
             'tournaments'                        => static fn (): string => lang('Turnaje', context: 'cutover'),
             'tournament_groups'                  => static fn (): string => lang('Turnajové skupiny', context: 'cutover'),
@@ -256,8 +278,6 @@ final readonly class CutoverBaseline
             'highlights' => static fn (): string => lang('zajímavosti z her', context: 'cutover'),
             'prepared'   => static fn (): string => lang('připravené hry', context: 'cutover'),
             'outbox'     => static fn (): string => lang('neodeslané změny pro LaserLigu', context: 'cutover'),
-            // The old version counts paid games in its own groups, which the session groups no longer write
-            'payments'   => static fn (): string => lang('platby zapsané ve skupinách', context: 'cutover'),
         ];
         $lost = [];
         foreach (self::NOT_COMPARED as $table => $kind) {
@@ -375,6 +395,29 @@ final readonly class CutoverBaseline
             array_map(strval(...), $matches),
         );
         $this->fillSource(self::TABLE, 'tournament_games', $this->columns(), $matches);
+    }
+
+    /**
+     * Takes what was made of an old group that became a session group as known: the old version has it, so going back
+     * loses nothing staff would have to enter again. Once for a group, right when it is taken over.
+     *
+     * @throws Exception
+     */
+    public function adoptGroup(int $groupId): void {
+        $columns = $this->columns();
+        $this->fillSource(self::TABLE, 'session_groups', $columns, [$groupId]);
+        foreach (
+            [
+                'roster_members'   => 'SELECT [id] FROM [roster_members] WHERE [session_group_id] = %i',
+                'session_payments' => 'SELECT [p.id] AS [id] FROM [session_payments] [p]
+                                       JOIN [roster_members] [m] ON [m.id] = [p.member_id] WHERE [m.session_group_id] = %i',
+            ] as $source => $query
+        ) {
+            $ids = array_map(static fn (LegacyRow $row): int => $row->int('id'), QueryRows::fetch($this->db, $query, $groupId));
+            if ($ids !== []) {
+                $this->fillSource(self::TABLE, $source, $columns, $ids);
+            }
+        }
     }
 
     /**

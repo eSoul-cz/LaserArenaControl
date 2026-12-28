@@ -28,6 +28,9 @@ final readonly class GroupRepository
         FROM [game_groups] [g]
         LEFT JOIN [session_group_state] [s] ON [s.group_id] = [g.id_group]';
 
+    /** How many payment clicks of a group can be taken back */
+    private const int UNDO_KEPT = 20;
+
     public function __construct(private Connection $db) {
     }
 
@@ -84,6 +87,23 @@ final readonly class GroupRepository
         return array_map(
             static fn (Row $row): int => (int) $row->id_group,
             $this->db->query('SELECT [id_group] FROM [game_groups] ORDER BY [id_group]')->fetchAll(),
+        );
+    }
+
+    /**
+     * @return list<array{string, int}> Name of each session group with games none of whose players is one of its people,
+     *                                  and the number of those games
+     */
+    public function unlinkedGames(): array {
+        return array_map(
+            static fn (Row $row) => [(string) $row->name, (int) $row->games],
+            $this->db->query(
+                'SELECT [s.name], COUNT(*) AS [games] FROM [session_groups] [s] JOIN [games] [g] ON [g.group_id] = [s.id]
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM [game_players] [p] WHERE [p.game_id] = [g.id] AND [p.roster_member_id] IS NOT NULL
+                 )
+                 GROUP BY [s.id], [s.name] ORDER BY [s.id]',
+            )->fetchAll(),
         );
     }
 
@@ -524,16 +544,17 @@ final readonly class GroupRepository
     /**
      * @param list<int> $groupIds
      *
-     * @return list<Row> Prepared games not loaded yet, in their order
+     * @return list<Row> Prepared games in their order, without the loaded and played ones
      */
-    public function queue(array $groupIds): array {
+    public function queue(array $groupIds, bool $withLoaded = false): array {
         if ($groupIds === []) {
             return [];
         }
 
         return $this->db->query(
-            'SELECT * FROM [session_queue] WHERE [group_id] IN %in AND [loaded_code] IS NULL ORDER BY [sort], [id]',
+            'SELECT * FROM [session_queue] WHERE [group_id] IN %in AND (%b OR [loaded_code] IS NULL) ORDER BY [sort], [id]',
             $groupIds,
+            $withLoaded,
         )->fetchAll();
     }
 
@@ -618,6 +639,94 @@ final readonly class GroupRepository
         $this->db->query('UPDATE IGNORE [session_team_people] SET [member_id] = %i WHERE [member_id] = %i', $to, $from);
     }
 
+    /** Whether a prepared game loaded on the console waits to be started */
+    public function awaitsStart(int $system): bool {
+        return $this->db->query('SELECT 1 FROM [session_queue] WHERE [loaded_system] = %i LIMIT 1', $system)->fetch() !== null;
+    }
+
+    /**
+     * Put back into the line the games loaded on the console that were never started.
+     *
+     * @return list<int> Their groups
+     */
+    public function backInLine(int $system): array {
+        $groups = array_values(array_unique(array_map(
+            static fn (Row $row) => (int) $row->group_id,
+            $this->db->query('SELECT [group_id] FROM [session_queue] WHERE [loaded_system] = %i', $system)->fetchAll(),
+        )));
+        if ($groups !== []) {
+            $this->db->query('UPDATE [session_queue] SET [loaded_code] = NULL, [loaded_system] = NULL WHERE [loaded_system] = %i', $system);
+        }
+
+        return $groups;
+    }
+
+    /**
+     * The game of the load was started: out of the line for good, also when it was back in it already.
+     *
+     * @return bool Whether anything changed
+     */
+    public function markStarted(int $itemId, string $loadId): bool {
+        $this->db->query(
+            'UPDATE [session_queue] SET [loaded_code] = %s, [loaded_system] = NULL WHERE [id] = %i',
+            $loadId,
+            $itemId,
+        );
+
+        return $this->db->getAffectedRows() > 0;
+    }
+
+    /** The game of the load ended with nothing played: back into the line, unless it was loaded again since */
+    public function markNotPlayed(int $itemId, string $loadId): bool {
+        $this->db->query(
+            'UPDATE [session_queue] SET [loaded_code] = NULL, [loaded_system] = NULL WHERE [id] = %i AND [loaded_code] = %s',
+            $itemId,
+            $loadId,
+        );
+
+        return $this->db->getAffectedRows() > 0;
+    }
+
+    /** @return int The id of the click */
+    public function addUndo(int $groupId, string $change): int {
+        $this->db->query('INSERT INTO [session_undo] %v', ['group_id' => $groupId, 'change' => $change]);
+        $id = $this->db->getInsertId();
+        // Only the last clicks are kept
+        $oldest = $this->db->query(
+            'SELECT [id] FROM [session_undo] WHERE [group_id] = %i ORDER BY [id] DESC LIMIT 1 OFFSET %i',
+            $groupId,
+            self::UNDO_KEPT,
+        )->fetchSingle();
+        if ($oldest !== null) {
+            $this->db->query('DELETE FROM [session_undo] WHERE [group_id] = %i AND [id] <= %i', $groupId, $oldest);
+        }
+
+        return $id;
+    }
+
+    /**
+     * Use up a click of the group.
+     *
+     * @return string|false|null What it changed; null when it was taken back already, false when the group has no such click
+     */
+    public function takeUndo(int $groupId, int $id): string|false|null {
+        // Locked and read as it is now, so that the same click twice at once is taken back once
+        $row = $this->db->query(
+            'SELECT [change] FROM [session_undo] WHERE [id] = %i AND [group_id] = %i FOR UPDATE',
+            $id,
+            $groupId,
+        )->fetch();
+        if ($row === null) {
+            return false;
+        }
+        if ($row->change === null) {
+            return null;
+        }
+        $this->db->query('UPDATE [session_undo] SET [change] = NULL WHERE [id] = %i', $id);
+
+        return (string) $row->change;
+    }
+
     /**
      * @param list<int> $memberIds
      *
@@ -635,14 +744,25 @@ final readonly class GroupRepository
         return $groups;
     }
 
-    /** A prepared game put on the vests leaves the line */
-    public function loadQueued(int $groupId, int $itemId, string $loadId): void {
+    /**
+     * A prepared game put on the vests of a console leaves the line.
+     *
+     * @return bool False when the group has no such prepared game
+     */
+    public function loadQueued(int $groupId, int $itemId, string $loadId, int $system): bool {
+        $item = $this->db->query('SELECT 1 FROM [session_queue] WHERE [id] = %i AND [group_id] = %i', $itemId, $groupId);
+        if ($item->fetch() === null) {
+            return false;
+        }
         $this->db->query(
-            'UPDATE [session_queue] SET [loaded_code] = %s WHERE [id] = %i AND [group_id] = %i',
+            'UPDATE [session_queue] SET [loaded_code] = %s, [loaded_system] = %i WHERE [id] = %i AND [group_id] = %i',
             $loadId,
+            $system,
             $itemId,
             $groupId,
         );
+
+        return true;
     }
 
     /**

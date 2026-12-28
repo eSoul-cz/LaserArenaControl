@@ -194,7 +194,10 @@ back. The remembered game is then the one of the new file, with the players the 
 ## Moving a database, and the way back
 
 `games:cutover` moves a copy of the old database and records the verified move (`CutoverState`); the switch serves only
-such a database, or one without legacy games. With the switch off the old code writes the legacy tables, so the
+such a database, or one without legacy games. With `LAC_SESSION_GROUPS` set it also takes the old groups with games
+over into session groups, as `groups:migrate` does later; a group that fails is reported and stays an old one. A run on
+a database that is verified already does only this, so a run that was stopped is finished by running it again. With the
+switch off the old code writes the legacy tables, so the
 installer of a start with it off takes their checksum and the next one with it on compares: a changed database is not
 verified until the cutover ran again. A repeated cutover moves what differs, and refuses when games were edited in the
 new tables since the verification. Games played with the switch on that `games:way-back --switch-off` wrote into the old

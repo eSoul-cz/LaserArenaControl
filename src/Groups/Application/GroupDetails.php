@@ -522,10 +522,19 @@ final readonly class GroupDetails
     /**
      * The teams of the games on the consoles: a team is fixed with its first game (G-21), also before its result is in.
      *
+     * @param string|null $reloaded System of a console whose loaded game is being replaced: it will not be played
+     *
      * @return array<int,true> By team id
      */
-    public function runningTeams(): array {
-        return self::teamsOf($this->currentGames());
+    public function runningTeams(?string $reloaded = null): array {
+        return self::teamsOf(
+            array_values(
+                array_filter(
+                    $this->currentGames(),
+                    static fn (array $current) => $current['game']->state !== 'loaded' || $current['game']->system !== $reloaded,
+                ),
+            ),
+        );
     }
 
     /**

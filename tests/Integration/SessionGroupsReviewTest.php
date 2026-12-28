@@ -419,12 +419,9 @@ final class SessionGroupsReviewTest extends TestCase
         [$ela] = SessionGroupWorld::add($group, ['Ela']);
         DB::insert('session_payments', ['member_id' => $ela, 'game_code' => null, 'paid_at' => new DateTimeImmutable()]);
 
-        $lost = array_map(
-            static fn (Closure $name): string => $name(),
-            new CutoverBaseline(DB::getConnection())->lost(),
-        );
+        $changes = new CutoverBaseline(DB::getConnection())->changes();
 
-        self::assertContains(lang('platby zapsané ve skupinách', context: 'cutover'), $lost);
+        self::assertContains('Ela (Placená)', $changes['session_payments']['new'] ?? []);
     }
 
     #[Test]

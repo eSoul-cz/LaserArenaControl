@@ -9,13 +9,20 @@ use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\Game\Application\Query\GameReader;
+use App\GameModels\Game\Game;
+use App\Http\Controllers\GameControl;
 use App\Services\LaserLiga\StoredGameSender;
+use App\Services\ResultFileImporter;
+use App\Services\ResultFileImportFinalizer;
 use App\Services\ResultFileImportStateRepository;
 use App\Services\ResultFileVersionFactory;
+use App\Tools\Console\ConsoleGateway;
+use App\Tools\Console\ConsoleGatewayFactory;
 use DateTimeImmutable;
 use Lsr\Core\App;
 use Lsr\Db\DB;
 use Lsr\LgDomain\Game\Player;
+use Lsr\Logging\Logger;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
@@ -346,6 +353,19 @@ final class SessionGroupGamesTest extends TestCase
         self::assertSame($now['payments'], $this->ok('GET', '/groups/' . $group)['payments']);
     }
 
+    #[Test]
+    public function a_click_that_could_not_be_taken_back_can_be_taken_back_later(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group . '/payments';
+        $first = $this->ok('POST', $path, ['everybody' => 1])['undo'];
+        $second = $this->ok('POST', $path, ['everybody' => 2])['undo'];
+
+        self::assertSame(409, $this->api('POST', $path . '/undo', ['undo' => $first])[0]);
+        $this->ok('POST', $path . '/undo', ['undo' => $second]);
+
+        self::assertSame([], $this->ok('POST', $path . '/undo', ['undo' => $first])['payments']);
+    }
+
     /**
      * @return array<int,int> Person by vest of the recorded load
      */
@@ -426,6 +446,242 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function a_prepared_game_loaded_and_not_played_goes_back_to_its_place(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        [$first, $second, $third] = $this->prepare($group, $people, 3);
+
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1']], [], $second);
+        self::assertSame([$first, $third], $this->line($group));
+        // A game prepared meanwhile as the next one, and the line put in another order
+        $next = $this->prepare($group, $people, 1, first: true)[0];
+        $this->ok('PATCH', '/groups/' . $group . '/queue', ['order' => [$third, $first, $next]]);
+        // Another game, of no group, is loaded before this one was started
+        $this->load(null, [3 => ['name' => 'Cizí', 'team' => '2']], []);
+        self::assertSame([$third, $first, $second, $next], $this->line($group), 'back in its old place, the third');
+
+        // Cancelled on the console before it started
+        $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1']], [], $first);
+        self::assertNotContains($first, $this->line($group));
+        $this->stop('ARMED');
+        self::assertContains($first, $this->line($group));
+
+        // Stopping a running game is no cancel
+        $this->load($group, [2 => ['name' => 'Terka', 'person' => $people['Terka'], 'team' => '1']], [], $first);
+        $this->stop('PLAYING');
+        self::assertNotContains($first, $this->line($group));
+    }
+
+    #[Test]
+    public function a_played_prepared_game_never_comes_back_even_when_its_files_arrive_late(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        [$started, $imported, $empty] = $this->prepare($group, $people, 3);
+
+        $first = $this->load($group, [2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1']], [], $started);
+        $second = $this->load($group, [3 => ['name' => 'Terka', 'person' => $people['Terka'], 'team' => '1']], [], $imported);
+        $this->load($group, [4 => ['name' => 'Míša', 'person' => $people['Míša'], 'team' => '1']], [], $empty);
+        self::assertSame([$started, $imported], $this->line($group), 'nothing was heard of the replaced loads');
+
+        // The console's files come only now: one says the first game started, one is the second game's result
+        $finalizer = App::getContainer()->getByType(ResultFileImportFinalizer::class);
+        $finalizer->triggerUnfinished($this->parse($this->resultFile($group, $first)), 'game-started', new Logger(LOG_DIR, 'results'));
+        $this->import($this->resultFile($group, $second));
+        self::assertSame([], $this->line($group));
+        // Another load does not bring a started game back
+        $this->load(null, [5 => ['name' => 'Cizí', 'team' => '2']], []);
+        self::assertSame([$empty], $this->line($group));
+
+        // A game that was started and ended with nothing to save was not played
+        $fourth = $this->load($group, [6 => ['name' => 'Míša', 'person' => $people['Míša'], 'team' => '1']], [], $empty);
+        $file = $this->parse($this->resultFile($group, $fourth));
+        $finalizer->triggerUnfinished($file, 'game-started', new Logger(LOG_DIR, 'results'));
+        self::assertSame([], $this->line($group));
+        $finalizer->triggerEmpty($file);
+        self::assertSame([$empty], $this->line($group));
+    }
+
+    #[Test]
+    public function a_side_with_a_player_swapped_is_a_new_team_and_one_of_mostly_others_no_team(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $people = $this->people($group);
+        [$red, $green] = $this->ok('GET', '/groups/' . $group)['teams'];
+        $item = $this->ok('POST', '/groups/' . $group . '/queue', ['origin' => 'teams', 'sides' => [['color' => 1, 'teamId' => $red['id']]]])['queue'][0];
+
+        $load = $this->load(
+            $group,
+            [
+                2 => ['name' => 'Kuba', 'person' => $people['Kuba'], 'team' => '1'],
+                3 => ['name' => 'Terka', 'person' => $people['Terka'], 'team' => '1'],
+                5 => ['name' => 'Posila', 'team' => '1'],
+                4 => ['name' => 'Cizí', 'team' => '2'],
+                6 => ['name' => 'Ještě cizí', 'team' => '2'],
+            ],
+            [1 => ['name' => 'Red team', 'team' => $red['id']], 2 => ['name' => 'Green team', 'team' => $green['id']]],
+            $item['id'],
+        );
+
+        $teams = array_column($this->ok('GET', '/groups/' . $group)['teams'], null, 'id');
+        $new = array_find($teams, static fn (array $team) => $team['continues'] === $red['id']) ?? self::fail('No new team');
+        $people = $this->people($group);
+        self::assertEqualsCanonicalizing([$people['Kuba'], $people['Terka'], $people['Posila']], $new['people']);
+        self::assertTrue($teams[$red['id']]['retired']);
+        self::assertSame($green['people'], $teams[$green['id']]['people']);
+        $this->import($this->resultFile($group, $load));
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $game = array_find($detail['gamesPlayed'], static fn (array $game) => count($game['players']) === 5)
+            ?? self::fail('No imported game');
+        self::assertEquals([1 => $new['id'], 2 => null], array_column($game['sides'], 'teamId', 'color'));
+    }
+
+    #[Test]
+    public function a_load_again_with_the_team_the_form_had_corrects_the_team_that_took_its_place(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $people = $this->people($group);
+        $red = $this->ok('GET', '/groups/' . $group)['teams'][0];
+        $vests = [2, 3, 5, 7];
+        $side = static function (array $names) use ($vests, &$people): array {
+            $rows = [];
+            foreach ($names as $i => $name) {
+                $rows[$vests[$i]] = ['name' => $name, 'team' => '1', ...(isset($people[$name]) ? ['person' => $people[$name]] : [])];
+            }
+            return $rows;
+        };
+        $form = [1 => ['name' => 'Red team', 'team' => $red['id']]];
+
+        // Loaded with a wrong person, and on the console when the form, still with the team it had, is loaded again
+        $wrong = $this->load($group, $side(['Kuba', 'Terka', 'Míša', 'Posila']), $form);
+        $this->onConsole('loaded', $wrong, [1 => [2 => 'Kuba', 3 => 'Terka', 5 => 'Míša', 7 => 'Posila']]);
+        $new = array_find(
+            $this->ok('GET', '/groups/' . $group)['teams'],
+            static fn (array $team) => $team['continues'] === $red['id'],
+        ) ?? self::fail('No new team');
+        $people = $this->people($group);
+        $right = $this->load($group, $side(['Kuba', 'Terka', 'Míša', 'Šimon']), $form);
+
+        $teams = array_column($this->ok('GET', '/groups/' . $group)['teams'], null, 'id');
+        self::assertEqualsCanonicalizing($red['people'], $teams[$new['id']]['people']);
+        self::assertFalse($teams[$new['id']]['retired']);
+        self::assertSame(
+            [$new['id']],
+            array_keys((array) json_decode((string) DB::select('session_loads', '[teams]')->where('[load_id] = %s', $right)->fetchSingle(false), true)),
+        );
+    }
+
+    #[Test]
+    public function a_paused_person_who_plays_for_the_other_side_is_in_one_team_only(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        [$red, $green] = $this->ok('GET', '/groups/' . $group)['teams'];
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Míša'], ['paused' => true]);
+        $row = static fn (string $name, string $team) => ['name' => $name, 'team' => $team, ...(isset($people[$name]) ? ['person' => $people[$name]] : [])];
+
+        $this->load(
+            $group,
+            [
+                2 => $row('Kuba', '1'), 3 => $row('Posila', '1'),
+                4 => $row('Klára', '2'), 6 => $row('Vojta', '2'), 8 => $row('Míša', '2'),
+            ],
+            [1 => ['name' => 'Red team', 'team' => $red['id']], 2 => ['name' => 'Green team', 'team' => $green['id']]],
+        );
+
+        $of = [];
+        foreach ($this->ok('GET', '/groups/' . $group)['teams'] as $team) {
+            if ( ! $team['retired'] && in_array($people['Míša'], $team['people'], true)) {
+                $of[] = $team['id'];
+            }
+        }
+        self::assertSame([$green['id']], $of);
+    }
+
+    #[Test]
+    public function a_prepared_game_that_cannot_return_does_not_stop_the_load(): void {
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        [$item] = $this->prepare($other, $this->people($other), 1);
+        $this->load($other, [2 => ['name' => 'Kuba', 'team' => '1']], [], $item);
+        $group = SessionGroupWorld::birthday(games: 0);
+        // Telling the other group's windows that its game is back fails: its revision cannot grow
+        DB::getConnection()->query('UPDATE [session_group_state] SET [revision] = ~0 >> 32 WHERE [group_id] = %i', $other);
+
+        $load = $this->load($group, [3 => ['name' => 'Terka', 'team' => '1']], []);
+
+        self::assertNotSame('', $load);
+    }
+
+    #[Test]
+    public function a_prepared_game_of_another_group_is_not_taken_by_the_load(): void {
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        [$item] = $this->prepare($other, $this->people($other), 1);
+        $group = SessionGroupWorld::birthday(games: 0);
+
+        // The form came from the prepared game, then the group was changed
+        $load = $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1']], [], $item);
+        App::getContainer()->getByType(ResultFileImportFinalizer::class)->triggerUnfinished(
+            $this->parse($this->resultFile($group, $load)),
+            'game-started',
+            new Logger(LOG_DIR, 'results'),
+        );
+
+        self::assertSame([$item], $this->line($other));
+    }
+
+    /**
+     * @param array<string,int> $people
+     *
+     * @return list<int> The prepared games, in their order
+     */
+    private function prepare(int $group, array $people, int $games, bool $first = false): array {
+        $ids = [];
+        for ($i = 0; $i < $games; $i++) {
+            $before = $this->line($group);
+            $this->ok(
+                'POST',
+                '/groups/' . $group . '/queue',
+                ['origin' => 'people', 'first' => $first, 'sides' => [['color' => 0, 'people' => [$people['Kuba']]]]],
+            );
+            $ids[] = array_values(array_diff($this->line($group), $before))[0];
+        }
+
+        return $ids;
+    }
+
+    /** @return list<int> The prepared games of the group, in their order */
+    private function line(int $group): array {
+        return array_column($this->ok('GET', '/groups/' . $group)['queue'], 'id');
+    }
+
+    /** Stop on the console's control, with the console in the given status */
+    private function stop(string $status): void {
+        $console = $this->createStub(ConsoleGateway::class);
+        $console->method('status')->willReturn($status);
+        $console->method('end')->willReturn('ok');
+        $gateways = $this->createStub(ConsoleGatewayFactory::class);
+        $gateways->method('forSystem')->willReturn($console);
+        $container = App::getContainer();
+        $name = $container->findByType(ConsoleGatewayFactory::class)[0];
+        $this->replacedServices[$name] ??= $container->getService($name);
+        $container->removeService($name);
+        $container->addService($name, $gateways);
+        foreach ($container->findByType(GameControl::class) as $control) {
+            $container->removeService($control);
+        }
+        $this->ok('POST', '/control/stop/' . DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false));
+    }
+
+    #[Test]
+    public function the_same_undo_twice_changes_nothing(): void {
+        $group = SessionGroupWorld::birthday(games: 2);
+        $path = '/groups/' . $group . '/payments';
+        $this->ok('POST', $path, ['everybody' => 3]);
+        $click = $this->ok('POST', $path, ['everybody' => 3])['undo'];
+        $once = $this->ok('POST', $path . '/undo', ['undo' => $click])['payments'];
+
+        self::assertSame($once, $this->ok('POST', $path . '/undo', ['undo' => $click])['payments']);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        self::assertSame(422, $this->api('POST', '/groups/' . $other . '/payments/undo', ['undo' => $click])[0]);
+    }
+
+    #[Test]
     public function the_teams_that_waited_and_have_not_met_are_suggested(): void {
         $group = SessionGroupWorld::school(games: 1);
 
@@ -439,10 +695,13 @@ final class SessionGroupGamesTest extends TestCase
     /**
      * @param array<int,array<string,int|string>> $players By vest
      * @param array<int,array<string,int|string>> $teams   By colour
+     *
+     * @return string The id of the load the group recorded, empty without a group
      */
-    private function load(int $groupId, array $players, array $teams, ?int $queueItem = null, bool $solo = false): void {
+    private function load(?int $groupId, array $players, array $teams, ?int $queueItem = null, bool $solo = false): string {
         $mode = (int) DB::select('game_modes', '[id_mode]')->where('[type] = %s AND [active] = 1', $solo ? 'SOLO' : 'TEAM')->orderBy('[id_mode]')->fetchSingle(false);
         $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+        $before = $this->loads();
         $this->ok(
             'POST',
             '/api/game/load/' . $system,
@@ -455,17 +714,37 @@ final class SessionGroupGamesTest extends TestCase
                 'groupQueue'  => $queueItem,
             ],
         );
+
+        return array_values(array_diff($this->loads(), $before))[0] ?? '';
+    }
+
+    /** @return list<string> */
+    private function loads(): array {
+        return array_map(
+            static fn ($row) => (string) $row->load_id,
+            array_values(DB::select('session_loads', '[load_id]')->fetchAll(cache: false)),
+        );
+    }
+
+    /** @phpstan-ignore missingType.generics */
+    private function parse(string $file): Game {
+        clearstatcache();
+        ModelRepository::clearInstances();
+        $parser = App::getContainer()->getService('result.parser.evo5');
+
+        return App::getContainer()->getByType(ResultFileImporter::class)->parse($parser, 'evo5', $file, new Logger(LOG_DIR, 'results'));
     }
 
     /**
      * The result file of the game LAC loaded, as the console writes the load's data back into it. The golden game was
      * played years ago, so the recorded load moves to a minute before it.
      */
-    private function resultFile(int $groupId): string {
-        [$hash] = explode('-', (string) DB::select('session_loads', '[load_id]')->fetchSingle(false));
+    private function resultFile(int $groupId, ?string $loadId = null): string {
+        $loadId ??= $this->loads()[0];
+        [$hash] = explode('-', $loadId);
         preg_match('/^TIMING\{[^,]+,[^,]+,[^,]+,\s*(\d+)/m', (string) file_get_contents(self::RESULT), $match);
         $loadTime = (DateTimeImmutable::createFromFormat('YmdHis', $match[1] ?? '') ?: self::fail('No start'))->getTimestamp() - 60;
-        DB::update('session_loads', ['load_id' => $hash . '-' . $loadTime], ['1 = 1']);
+        DB::update('session_loads', ['load_id' => $hash . '-' . $loadTime], ['[load_id] = %s', $loadId]);
         $meta = json_encode(
             ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA', 'group' => $groupId],
             JSON_THROW_ON_ERROR,

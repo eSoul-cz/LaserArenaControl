@@ -20,6 +20,8 @@ use App\Game\Infrastructure\LegacyGamesWithoutSecondCopies;
 use App\Game\Infrastructure\MigrationLock;
 use App\Game\Infrastructure\MigrationStopped;
 use App\Game\Infrastructure\ReadOnlyRun;
+use App\Groups\Application\GroupTakeover;
+use App\Groups\Application\SessionGroupsSwitch;
 use App\Install\DbInstall;
 use App\Install\Install;
 use App\Services\GameSaver;
@@ -81,6 +83,8 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         private readonly ReadOnlyRun      $readOnly,
         private readonly LockFactory      $locks,
         private readonly Connection       $db,
+        private readonly GroupTakeover    $takeover,
+        private readonly SessionGroupsSwitch $groups,
     ) {
         parent::__construct();
     }
@@ -160,8 +164,18 @@ class CutoverCommand extends Command implements SignalableCommandInterface
                 throw new LockConflictedException('The lock of the results scan is taken.');
             }
         };
+        // The groups a run that was stopped, or one before the variable was set, did not take over
+        $takeover = $this->groups->wanted && ! $check;
+        $stop = function (): void {
+            if ($this->stopRequested) {
+                throw new MigrationStopped('Stopped by a signal.');
+            }
+        };
         try {
-            if ($this->alreadyVerified()) {
+            if ($this->alreadyVerified($takeover)) {
+                if ($takeover) {
+                    $this->takeOverGroups($stop);
+                }
                 return self::SUCCESS;
             }
 
@@ -201,7 +215,10 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             }
 
             // Another run may have finished between the first look and the locks
-            if ($this->alreadyVerified()) {
+            if ($this->alreadyVerified($takeover)) {
+                if ($takeover) {
+                    $this->takeOverGroups($stop);
+                }
                 return self::SUCCESS;
             }
             if ($this->state->record() !== null) {
@@ -231,7 +248,7 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         }
     }
 
-    private function alreadyVerified(): bool {
+    private function alreadyVerified(bool $takeover): bool {
         $record = $this->state->record();
         if ($record === null || ! $this->state->matches($record)) {
             return false;
@@ -239,7 +256,9 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $at = $record['verifiedAt']->format('j. n. Y H:i');
         $this->report->ok(
             static fn (): string => sprintf(
-                lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
+                $takeover
+                    ? lang('Tato databáze už byla převedena a zkontrolována %s. Hry neměním.', context: 'cutover')
+                    : lang('Tato databáze už byla převedena a zkontrolována %s. Nic neměním.', context: 'cutover'),
                 $at,
             ),
         );
@@ -425,6 +444,10 @@ class CutoverCommand extends Command implements SignalableCommandInterface
             $this->baseline->capture();
             $this->state->markVerified($summary, $fingerprint);
         });
+        // Only now: what writes a game asks for the recorded move
+        if ($this->groups->wanted) {
+            $this->takeOverGroups($heartbeat);
+        }
         $this->section(
             static fn (): string => sprintf(
                 lang('Převod je hotový a zkontrolovaný (%s).', context: 'cutover'),
@@ -444,6 +467,49 @@ class CutoverCommand extends Command implements SignalableCommandInterface
         $this->finish();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The old groups with games become session groups, as `groups:migrate` makes them. A group that fails stays an old
+     * one and does not fail the move: that command takes it over later.
+     *
+     * @param Closure(): void $heartbeat
+     */
+    private function takeOverGroups(Closure $heartbeat): void {
+        $this->section(static fn (): string => lang('Převzetí skupin', context: 'cutover'));
+        [$taken, $failed] = $this->takeover->all(function (int $id, string $name, ?Throwable $e) use ($heartbeat): void {
+            $heartbeat();
+            if ($e !== null) {
+                $this->report->warn(
+                    static fn (): string => sprintf(
+                        lang('Skupina %d (%s) se nepřevzala: %s', context: 'cutover'),
+                        $id,
+                        $name,
+                        $e->getMessage(),
+                    ),
+                );
+            }
+        });
+        $count = count($taken);
+        $this->report->info(static fn (): string => sprintf(lang('Převzaté skupiny: %d', context: 'cutover'), $count));
+        if ($failed > 0) {
+            $this->report->warn(
+                static fn (): string => lang(
+                    'Nepřevzaté skupiny převezme po zapnutí příkaz groups:migrate.',
+                    context: 'cutover',
+                ),
+            );
+        }
+        foreach ($this->takeover->unlinked() as [$name, $games]) {
+            $this->report->warn(
+                static fn (): string => sprintf(
+                    lang('Skupina %s: her bez hráčů ze skupiny je %d, jejich hráče a platby doplňte ve skupině.', context: 'cutover'),
+                    $name,
+                    $games,
+                ),
+            );
+        }
+        $this->flush();
     }
 
     /**

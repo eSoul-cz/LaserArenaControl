@@ -61,7 +61,15 @@ class GroupsController extends GroupController
         });
     }
 
-    public function detail(int $groupId): ResponseInterface {
+    /**
+     * The group, taken over when it was not a session group yet. With `peek` (a group only named in the form, not opened)
+     * nothing is taken over: an answer without content when it is none.
+     */
+    public function detail(int $groupId, Request $request): ResponseInterface {
+        if (($request->getQueryParams()['peek'] ?? null) === '1' && ! $this->details->taken($groupId)) {
+            return $this->respond('', 204);
+        }
+
         return $this->answer(function () use ($groupId) {
             $this->changes->open($groupId);
             return $this->details->detail($groupId);

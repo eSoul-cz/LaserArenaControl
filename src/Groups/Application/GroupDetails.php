@@ -107,6 +107,11 @@ final readonly class GroupDetails
     /**
      * @throws GroupError When there is no such session group
      */
+    /** Whether the group is a session group already */
+    public function taken(int $groupId): bool {
+        return $this->repository->find($groupId)?->adopted === true;
+    }
+
     public function detail(int $groupId): GroupDetail {
         $row = $this->repository->find($groupId);
         if ($row === null || ! $row->adopted) {

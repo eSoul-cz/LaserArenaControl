@@ -1,0 +1,93 @@
+/* AppTeamCard: a team's card with its colour along the head. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-team-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+        padding: var(--space-xs);
+        border: thin solid var(--border);
+        border-radius: var(--radius-surface);
+        min-inline-size: 0;
+    }
+
+    .app-team-card[data-over] {
+        outline: 0.125rem solid var(--accent);
+    }
+
+    .app-team-card__head {
+        display: flex;
+    }
+
+    .app-team-card__colour,
+    .app-team-card__pause {
+        flex: none;
+        inline-size: var(--control-min-block-size);
+        min-block-size: var(--control-min-block-size);
+        border: thin solid var(--border);
+        cursor: pointer;
+    }
+
+    .app-team-card__colour {
+        border-color: var(--team-color, var(--border));
+        border-radius: var(--radius-control) 0 0 var(--radius-control);
+        background: var(--team-color, var(--surface-raised));
+        color: var(--team-text, var(--text));
+        font-weight: 700;
+    }
+
+    .app-team-card__name {
+        flex: 1;
+        min-inline-size: 0;
+        padding-inline: var(--field-padding-inline);
+        border: thin solid var(--border);
+        border-inline: 0;
+        background: var(--surface);
+        color: var(--text);
+        font-weight: 700;
+    }
+
+    .app-team-card__pause {
+        border-radius: 0 var(--radius-control) var(--radius-control) 0;
+        background: var(--surface);
+        color: var(--text);
+    }
+
+    .app-team-card__meta,
+    .app-team-card__empty {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2xs);
+        margin: 0;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-team-card__balance {
+        font-weight: 700;
+    }
+
+    .app-team-card__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs);
+    }
+
+    .app-team-card__people {
+        display: grid;
+        gap: var(--space-3xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-team-card[data-paused] {
+        border-style: dashed;
+    }
+
+    .app-team-card[data-paused] .app-team-card__name {
+        color: var(--text-muted);
+    }
+}

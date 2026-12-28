@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { langText } from '@/copy';
-import type { ConsoleStatus, HidingMode, HidingStatus, LastGame, PackSign, PlayerRecord, TableOption, TeamKey, Vest } from '@/design-system';
+import type {
+    ConsoleStatus,
+    HidingMode,
+    HidingStatus,
+    LastGame,
+    PackSign,
+    PlayerRecord,
+    TableOption,
+    TeamKey,
+    Vest,
+    VestNote,
+} from '@/design-system';
 import {
     AppClearAll,
     AppCollapse,
@@ -50,6 +61,8 @@ const props = defineProps<{
     /** The gate's switch to hide results; null until LAC answered. */
     hiding: HidingStatus | null;
     hidingBusy?: boolean;
+    /** With session groups: what their people add to the vest list. */
+    vestExtras?: { dropTarget: number | null; notes: Record<number, VestNote> };
 }>();
 const variationsOpen = defineModel<boolean>('variationsOpen', { required: true });
 const emit = defineEmits<{
@@ -75,6 +88,8 @@ const emit = defineEmits<{
     showResults: [];
     announceResults: [];
 }>();
+/** `groupAfter`: a button joined to the group select; `vestsTop`: what stands above the vests. */
+defineSlots<{ groupAfter?: () => unknown; vestsTop?: () => unknown }>();
 
 // A form and a random split live as long as the page: the template reads their refs.
 const { form, random } = props;
@@ -156,16 +171,14 @@ const system = useSystemChoice(props.page.system);
         </template>
         <template #vestsBar>
             <AppTableSelect v-if="tables" :tables="tables" :model-value="form.tableId.value" @update:model-value="emit('chooseTable', $event)" />
-            <AppGroupSelect
-                v-if="page.groups"
-                v-model="form.group.value"
-                :groups="form.groupOptions.value"
-                :custom-name="form.customGroupName.value"
-            />
+            <AppGroupSelect v-if="page.groups" v-model="form.group.value" :groups="form.groupOptions.value" :custom-name="form.customGroupName.value">
+                <template v-if="$slots.groupAfter" #after><slot name="groupAfter" /></template>
+            </AppGroupSelect>
             <AppMaxSkill v-model="form.maxSkill.value" />
             <AppClearAll @clear="emit('clearAll')" />
         </template>
         <template #vests>
+            <slot name="vestsTop" />
             <AppVestList
                 :vests="vests"
                 :players="form.entries.value"
@@ -179,6 +192,9 @@ const system = useSystemChoice(props.page.system);
                 :packs="packs"
                 :suggestions="suggestions"
                 :packs-url="`/settings/packs?system=${page.system}`"
+                :drop-target="vestExtras?.dropTarget"
+                :notes="vestExtras?.notes"
+                :keep-typed="!!vestExtras"
                 @update="form.update"
                 @step-skill="form.stepSkill"
                 @assign-team="form.assignTeam"

@@ -1,0 +1,37 @@
+/* AppTeamSelect: the combobox with the team's colour before the field. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-team-select__swatch {
+        flex: none;
+        display: inline-block;
+        inline-size: 1rem;
+        block-size: 1rem;
+        border: thin solid var(--border);
+        border-radius: var(--radius-small);
+        background: var(--team-color, transparent);
+    }
+
+    .app-team-select > .app-team-select__swatch {
+        inline-size: 0.75rem;
+        block-size: auto;
+        border-radius: 0;
+        border-inline-end: 0;
+    }
+
+    .app-team-select > .app-team-select__swatch[data-none] {
+        display: none;
+    }
+
+    .app-team-select__option {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2xs);
+    }
+
+    @media (forced-colors: active) {
+        .app-team-select__swatch {
+            forced-color-adjust: none;
+        }
+    }
+}

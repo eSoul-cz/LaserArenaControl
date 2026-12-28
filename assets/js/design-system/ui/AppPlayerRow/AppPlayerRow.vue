@@ -6,6 +6,7 @@ import AppPlayerName from '../AppPlayerName/AppPlayerName.vue';
 import AppTeamPicker from '../AppTeamPicker/AppTeamPicker.vue';
 import AppVestNumber from '../AppVestNumber/AppVestNumber.vue';
 import type { PackSign, PlayerEntry, PlayerRecord, SkillLevel, TeamDef, TeamKey, Vest } from '../gameTypes';
+import type { VestNote } from '../sessionTypes';
 import { installTooltips } from '../tooltips';
 import './AppPlayerRow.css';
 
@@ -43,6 +44,8 @@ const props = withDefaults(
         suggestions?: PlayerRecord[];
         /** The name's place in the Tab order (today: the vest number). */
         nameTabindex?: number;
+        note?: VestNote;
+        keepTyped?: boolean;
     }>(),
     {
         allowed: undefined,
@@ -55,6 +58,8 @@ const props = withDefaults(
         linkGroup: undefined,
         suggestions: () => [],
         nameTabindex: undefined,
+        note: undefined,
+        keepTyped: false,
     },
 );
 const emit = defineEmits<{
@@ -96,6 +101,14 @@ const nextSkill = () => emit('update', { skill: ((props.player.skill % props.max
 function teamAt(position: number) {
     const picked = props.teams[position - 1];
     if (!props.solo && picked && (props.allowed?.includes(picked.key) ?? true)) emit('assignTeam', picked.key);
+}
+
+/** The note and its button go once it has acted: the keyboard stays at the name, so that Enter loads no game. */
+function runNote(event: MouseEvent) {
+    // A click of the keyboard carries no count.
+    if (!event.detail)
+        (event.currentTarget as HTMLElement).closest('.app-player-row')!.querySelector<HTMLInputElement>('.app-player-name__input')!.focus();
+    props.note!.action!.run();
 }
 
 installTooltips();
@@ -147,6 +160,7 @@ installTooltips();
                 :invalid="!!error && errorTone === 'danger'"
                 :described-by="error ? errorId : undefined"
                 :tabindex="nameTabindex"
+                :keep-typed="keepTyped"
                 @update:model-value="emit('update', { name: $event })"
                 @query="emit('query', $event)"
                 @pick="emit('pickPlayer', $event)"
@@ -219,5 +233,9 @@ installTooltips();
             <p v-if="error">{{ error }}</p>
         </div>
         <AppBubble v-else :id="errorId" class="app-player-row__bubble" :message="error" :tone="errorTone" />
+        <p v-if="note" class="app-player-row__note" role="status">
+            {{ note.text }}
+            <button v-if="note.action" type="button" class="app-player-row__note-action" @click="runNote">{{ note.action.label }}</button>
+        </p>
     </div>
 </template>

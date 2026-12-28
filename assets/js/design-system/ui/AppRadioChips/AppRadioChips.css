@@ -1,0 +1,9 @@
+/* AppRadioChips: the toggle chips with a seen legend. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-radio-chips__legend {
+        font-size: var(--step--1);
+        font-weight: 600;
+    }
+}

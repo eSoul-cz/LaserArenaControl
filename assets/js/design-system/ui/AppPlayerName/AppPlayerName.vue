@@ -22,8 +22,11 @@ const props = withDefaults(
         describedBy?: string;
         /** Today's Tab order: the names by vest number before the other controls. */
         tabindex?: number;
+        maxlength?: number;
+        /** Enter keeps what was typed: a suggestion is taken only once the arrows or a click marked it. */
+        keepTyped?: boolean;
     }>(),
-    { suggestions: () => [], registered: false, invalid: false, describedBy: undefined, tabindex: undefined },
+    { suggestions: () => [], registered: false, invalid: false, describedBy: undefined, tabindex: undefined, maxlength: 12, keepTyped: false },
 );
 const emit = defineEmits<{
     'update:modelValue': [value: string];
@@ -33,6 +36,8 @@ const emit = defineEmits<{
     team: [position: number];
     toggleVip: [];
     clear: [];
+    /** Enter with no suggestion marked. */
+    enter: [];
 }>();
 
 const MIN_CHARS = 3;
@@ -46,7 +51,7 @@ const open = computed(() => focused.value && !dismissed.value && props.suggestio
 // The first is marked as the list arrives, so that Enter takes it, as on today's page.
 watch(
     () => props.suggestions,
-    () => (active.value = props.suggestions.length ? 0 : -1),
+    () => (active.value = props.suggestions.length && !props.keepTyped ? 0 : -1),
 );
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -85,8 +90,14 @@ function onKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
     if (event.key === 'Enter') {
         // Never the page's: with a list it takes the marked suggestion, without one it does nothing.
-        if (open.value && active.value >= 0 && !(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey))
-            pick(props.suggestions[active.value]!);
+        if (!(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)) {
+            if (open.value && active.value >= 0) pick(props.suggestions[active.value]!);
+            else {
+                // The answer to what was typed must not open over the next name.
+                if (props.keepTyped) close();
+                emit('enter');
+            }
+        }
     } else if (event.ctrlKey) {
         const digit = /^Digit([1-9])$/.exec(event.code);
         if (digit) emit('team', Number(digit[1]));
@@ -125,7 +136,7 @@ function onBlur() {
             autocorrect="off"
             autocapitalize="none"
             spellcheck="false"
-            maxlength="12"
+            :maxlength="maxlength"
             :aria-expanded="open"
             :aria-controls="`${id}-list`"
             :aria-activedescendant="open && active >= 0 ? `${id}-${active}` : undefined"

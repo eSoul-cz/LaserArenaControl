@@ -70,6 +70,8 @@ export interface FormPlayer {
     handSkill: boolean;
     /** The birthday mark came with the player in the row, so another name takes it away. */
     birthdayOfRecord: boolean;
+    /** The person of a session group on this vest; another name is nobody yet. */
+    personId?: number;
 }
 
 export type MaxSkill = 3 | 6;
@@ -101,6 +103,7 @@ export interface ImportedPlayer {
     code?: string | null;
     /** What the stars are scaled from, where the export saved it. */
     rating?: number | null;
+    personId?: number;
 }
 
 export interface GameImport {
@@ -143,6 +146,7 @@ export interface ExportedPlayer {
     linkHash?: number;
     /** What the stars are scaled from, when that is not the stars themselves. */
     rating?: number;
+    personId?: number;
 }
 
 /**
@@ -151,8 +155,9 @@ export interface ExportedPlayer {
  */
 export type LoadBody = {
     action: 'load' | 'start';
-    player: Record<number, { name: string; code: string; birthday: '0' | '1'; vip: '0' | '1'; skill: string; team?: string }>;
-    team: Record<number, { name: string }>;
+    player: Record<number, { name: string; code: string; birthday: '0' | '1'; vip: '0' | '1'; skill: string; team?: string; person?: string }>;
+    /** `team`: the session group's team that plays this side. */
+    team: Record<number, { name: string; team?: string }>;
     'game-mode': string;
     variation?: Record<string, string>;
     hiddenTeams?: '0' | '1';
@@ -162,5 +167,7 @@ export type LoadBody = {
     groupSelect?: string;
     groupName?: string;
     tableSelect?: string;
+    /** The prepared game of the session group this load plays. */
+    groupQueue?: number;
     maxSkill: string;
 };

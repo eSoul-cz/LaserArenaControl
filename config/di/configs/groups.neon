@@ -15,6 +15,7 @@ services:
 	groups.groups: App\Groups\Application\Groups
 	groups.people: App\Groups\Application\People
 	groups.teams: App\Groups\Application\Teams
+	groups.divisions: App\Groups\Infrastructure\DivisionJournal
 	groups.clearing: App\Groups\Application\ClearSessionGroups
 	groups.gameLinks: App\Groups\Application\GameLinks
 	groups.results: App\Groups\Application\Results

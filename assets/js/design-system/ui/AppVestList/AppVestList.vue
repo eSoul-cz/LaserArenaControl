@@ -7,6 +7,7 @@ import AppPlayerRow from '../AppPlayerRow/AppPlayerRow.vue';
 import AppPopover from '../AppPopover/AppPopover.vue';
 import AppVestStatus from '../AppVestStatus/AppVestStatus.vue';
 import type { PackSign, PlayerEntry, PlayerRecord, TeamDef, TeamKey, Vest } from '../gameTypes';
+import type { VestNote } from '../sessionTypes';
 import './AppVestList.css';
 import { useSwapDrag } from './useSwapDrag';
 
@@ -39,6 +40,12 @@ const props = withDefaults(
         suggestions?: { vest: number; players: PlayerRecord[] } | null;
         /** The page of all battery packs. */
         packsUrl?: string;
+        /** The vest a person of a group is being dragged over. */
+        dropTarget?: number | null;
+        /** A quiet line under a vest's row. */
+        notes?: Record<number, VestNote | undefined>;
+        /** Enter keeps the typed name (see `AppPlayerName`). */
+        keepTyped?: boolean;
     }>(),
     {
         allowed: undefined,
@@ -49,6 +56,9 @@ const props = withDefaults(
         warningPlace: 'line',
         suggestions: null,
         packsUrl: '',
+        dropTarget: null,
+        notes: undefined,
+        keepTyped: false,
     },
 );
 const emit = defineEmits<{
@@ -198,7 +208,9 @@ function charged(vest: number) {
                     :link-color="links[vest.num]?.color"
                     :link-group="linkGroup(vest.num)"
                     :grabbed="drag?.from === vest.num"
-                    :target="!!drag && drag.to === vest.num && drag.from !== vest.num"
+                    :target="dropTarget === vest.num || (!!drag && drag.to === vest.num && drag.from !== vest.num)"
+                    :note="notes?.[vest.num]"
+                    :keep-typed="keepTyped"
                     :suggestions="suggestions?.vest === vest.num ? suggestions.players : undefined"
                     :name-tabindex="vest.num"
                     @update="emit('update', vest.num, $event)"

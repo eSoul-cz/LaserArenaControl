@@ -10,6 +10,7 @@ use App\Groups\Domain\DivideWho;
 use App\Groups\Domain\TeamAction;
 use App\Groups\Domain\TeamChange;
 use App\Groups\Domain\TeamState;
+use App\Groups\Infrastructure\DivisionJournal;
 use App\Groups\Infrastructure\GroupRepository;
 use DateTimeImmutable;
 use Dibi\Row;
@@ -32,6 +33,7 @@ final readonly class Teams
     public function __construct(
         private GroupRepository $repository,
         private GroupDetails    $details,
+        private DivisionJournal $divisions,
         ?Randomizer             $randomizer = null,
     ) {
         $this->randomizer = $randomizer ?? new Randomizer();
@@ -241,6 +243,18 @@ final readonly class Teams
         $described['teams'] = array_values($described['teams']);
 
         return $described;
+    }
+
+    /**
+     * Take the last division of the group back, once, while its teams are as the division left them.
+     *
+     * @throws GroupError When there is nothing to take back by this
+     */
+    public function undoDivision(int $groupId, string $undo): void {
+        $playing = array_keys($this->details->runningTeams());
+        if ( ! $this->divisions->revert($groupId, $undo, $playing)) {
+            throw GroupError::conflict('nothing-to-undo', lang('Toto rozdělení už vrátit nejde.', context: 'groups'));
+        }
     }
 
     /**

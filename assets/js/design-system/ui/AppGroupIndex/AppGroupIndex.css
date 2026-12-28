@@ -1,0 +1,105 @@
+/* AppGroupIndex: the new group, the search, the groups and the archive. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-group-index {
+        display: grid;
+        gap: var(--space-s);
+        justify-items: start;
+    }
+
+    .app-group-index > * {
+        min-inline-size: 0;
+    }
+
+    .app-group-index__new {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: var(--space-xs);
+        justify-self: stretch;
+    }
+
+    .app-group-index__new > .app-text-field {
+        flex: 1;
+        min-inline-size: 10rem;
+    }
+
+    .app-group-index__from {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+    }
+
+    .app-group-index > .app-text-field,
+    .app-group-index__list,
+    .app-group-index__archive {
+        justify-self: stretch;
+    }
+
+    .app-group-index__list {
+        display: grid;
+        gap: var(--space-2xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .app-group-index__entry {
+        display: flex;
+        align-items: stretch;
+        gap: var(--space-2xs);
+    }
+
+    .app-group-index__open {
+        flex: 1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2xs) var(--space-s);
+        min-inline-size: 0;
+        min-block-size: var(--control-large-block-size);
+        padding: var(--space-xs) var(--space-s);
+        border: thin solid var(--border);
+        border-radius: var(--radius-surface);
+        background: var(--surface);
+        color: var(--text);
+        text-align: start;
+        cursor: pointer;
+    }
+
+    @media (hover: hover) {
+        .app-group-index__open:hover {
+            background: var(--surface-raised);
+        }
+    }
+
+    .app-group-index__name {
+        flex-basis: 100%;
+        font-size: var(--step-1);
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+
+    .app-group-index__meta,
+    .app-group-index__empty {
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+
+    .app-group-index__signs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs);
+    }
+
+    .app-group-index__archive {
+        display: grid;
+        gap: var(--space-xs);
+        justify-items: start;
+    }
+
+    .app-group-index__archive > div {
+        justify-self: stretch;
+    }
+}

@@ -1,0 +1,22 @@
+/* The dialog that edits a person. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-person-dialog {
+        display: grid;
+        gap: var(--space-s);
+    }
+
+    .app-person-dialog__merge {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: var(--space-xs);
+    }
+
+    .app-person-dialog__note {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: var(--step--1);
+    }
+}

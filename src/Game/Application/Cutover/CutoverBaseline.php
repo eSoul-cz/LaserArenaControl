@@ -183,6 +183,7 @@ final readonly class CutoverBaseline
         'session_team_games'         => 'own',
         'session_loads'              => 'own',
         'session_undo'               => 'own',
+        'session_divide_undo'        => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
         'print_templates'            => 'own',

@@ -18,8 +18,22 @@ export async function openStory(page: Page, id: string, args?: Record<string, st
     await page.locator('html[data-polyfills="ready"]').waitFor({ state: 'attached' });
 }
 
+/**
+ * Waits until no colour is on its way. A story that switches the theme changes inherited colours one level a frame, even
+ * where motion is reduced (the reset keeps transitions of 0.01 ms), and a scan in between reads the new background under
+ * the old text.
+ */
+async function themeSettled(page: Page) {
+    for (const frame of page.frames()) {
+        await frame.waitForFunction(() =>
+            document.getAnimations().every((animation) => !(animation instanceof CSSTransition) || animation.playState !== 'running'),
+        );
+    }
+}
+
 /** The WCAG 2.2 A and AA rules of axe-core; no rule is disabled. */
 export async function expectNoAxeViolations(page: Page, label: string) {
+    await themeSettled(page);
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     const summary = results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`);
     expect(summary, `axe violations in ${label}`).toEqual([]);

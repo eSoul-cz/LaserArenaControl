@@ -16,7 +16,7 @@ class GuzzleFactoryMock extends GuzzleFactory
         parent::__construct();
     }
 
-    public function makeClient(string $url, #[SensitiveParameter] string $apiKey): Client {
+    public function makeClient(string $url, #[SensitiveParameter] string $apiKey, bool $log = true): Client {
         return $this->client;
     }
 }

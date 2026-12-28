@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Core\Telemetry\Telemetry;
 use App\Groups\Domain\Distinction;
 use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\JoinRepository;
 use App\Groups\Infrastructure\MemberRow;
 use Dibi\Row;
+use Throwable;
 
 /**
  * What phones entered, made into people and teams of a group with the same services as the tablet's, and what LAC has of
@@ -28,6 +30,7 @@ final readonly class PhoneEntries
         private JoinRepository  $links,
         private People          $people,
         private Teams           $teams,
+        private GroupChanges    $changes,
     ) {
     }
 
@@ -66,31 +69,67 @@ final readonly class PhoneEntries
             $entries,
             static fn (array $entry): bool => (int) $entry['revision'] > (int) ($rows[(int) $entry['id']]->revision ?? 0),
         ));
-        // Teams first: a person may name the team that came with it
-        usort($new, static fn (array $a, array $b): int => [$a['type'] !== 'team', $a['id']] <=> [$b['type'] !== 'team', $b['id']]);
+        // Teams first: a person may name the team that came with it. What is taken back goes last, people before teams:
+        // a team goes only empty
+        $turn = static fn (array $entry): int => $entry['removed']
+            ? ($entry['type'] === 'team' ? 3 : 2)
+            : ($entry['type'] === 'team' ? 0 : 1);
+        usort($new, static fn (array $a, array $b): int => [$turn($a), $a['id']] <=> [$turn($b), $b['id']]);
 
         return $new;
     }
 
     /**
-     * Inside {@see GroupChanges::change()}.
+     * Inside {@see GroupChanges::change()}. An entry that is refused takes nothing of the others with it: the cursor goes
+     * on, and the phone is told what holds.
      *
      * @param list<Entry> $entries
      *
-     * @throws GroupError
+     * @throws Throwable
      */
     public function apply(int $groupId, array $entries): void {
         foreach ($entries as $entry) {
-            $row = $this->links->entries($groupId)[$entry['id']] ?? null;
-            if ($row === null) {
-                // Taken back before LAC saw it: nothing to do
-                if ( ! $entry['removed']) {
-                    $entry['type'] === 'team' ? $this->addTeam($groupId, $entry) : $this->addPerson($groupId, $entry);
-                }
-                continue;
+            try {
+                // Its own savepoint: what a refused entry wrote of itself is taken back
+                $this->changes->transaction(fn () => $this->take($groupId, $entry));
+            } catch (GroupError $e) {
+                Telemetry::logger(LOG_DIR, 'groups')->warning(
+                    'Joining by phone: an entry was refused (' . $e->status . ' ' . $e->reason . ').',
+                );
+                $this->refused($groupId, $entry);
             }
-            $this->change($groupId, $row, $entry);
         }
+    }
+
+    /**
+     * @param Entry $entry
+     *
+     * @throws GroupError
+     */
+    private function take(int $groupId, array $entry): void {
+        $row = $this->links->entries($groupId)[$entry['id']] ?? null;
+        if ($row !== null) {
+            $this->change($groupId, $row, $entry);
+            return;
+        }
+        // Taken back before LAC saw it: nothing to do
+        if ( ! $entry['removed']) {
+            $entry['type'] === 'team' ? $this->addTeam($groupId, $entry) : $this->addPerson($groupId, $entry);
+        }
+    }
+
+    /** @param Entry $entry */
+    private function refused(int $groupId, array $entry): void {
+        if ( ! isset($this->links->entries($groupId)[$entry['id']])) {
+            // Nothing of it is in the group: the phone is told so
+            $this->taken($groupId, $entry, $entry['type'] === 'team' ? 'team' : 'person', null, false);
+            return;
+        }
+        $this->links->updateEntry(
+            $groupId,
+            $entry['id'],
+            ['revision' => $entry['revision'], 'sent' => json_encode($entry, JSON_THROW_ON_ERROR), 'report' => 1],
+        );
     }
 
     /** @param Entry $entry */
@@ -235,9 +274,10 @@ final readonly class PhoneEntries
         if ( ! in_array(NameKey::of($name), array_map(NameKey::of(...), $others), true)) {
             return ['name' => $name, 'label' => null];
         }
-        $suggestion = Distinction::suggest($name, $others);
+        // The number goes into the label as for a new person: of the name without the number it may have typed
+        [$name, $label] = Distinction::split(Distinction::suggest($name, $others));
 
-        return ['name' => $name, 'label' => trim(mb_substr($suggestion, mb_strlen($name))) ?: null];
+        return ['name' => $name, 'label' => $label];
     }
 
     /**

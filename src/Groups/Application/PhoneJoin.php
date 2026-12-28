@@ -16,6 +16,7 @@ use Dibi\Row;
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
+use Throwable;
 
 /**
  * Joining a group by QR code through LaserLiga (G-35). LAC is reachable only inside the arena, so it opens a link there,
@@ -37,6 +38,7 @@ final readonly class PhoneJoin
         private PhoneEntries    $entries,
         private GroupChanges    $changes,
         private LigaApi         $api,
+        private TabletAccounts  $accounts,
     ) {
     }
 
@@ -94,17 +96,13 @@ final readonly class PhoneJoin
                     continue;
                 }
                 $this->exchange($group, $link);
-            } catch (BadResponseException $e) {
-                // Ended there (not heard of for a day): the next code is a new one
-                if (in_array($e->getResponse()->getStatusCode(), [404, 410], true)) {
+            } catch (GuzzleException | JsonException $e) {
+                // Ended there (not heard of for a day): the next code is a new one. Only this says so: a 404 is an older
+                // LaserLiga or a wrong address, and a link forgotten while it is open would double what it brought
+                if ($e instanceof BadResponseException && $e->getResponse()->getStatusCode() === 410) {
                     $this->links->deleteLink($groupId);
                     continue;
                 }
-                $this->log($e);
-                $this->links->unreachable();
-
-                return;
-            } catch (GuzzleException | JsonException $e) {
                 $this->log($e);
                 $this->links->unreachable();
 
@@ -129,6 +127,12 @@ final readonly class PhoneJoin
             [...$this->group($group), 'cursor' => $cursor, 'states' => array_values($states)],
         );
         $new = $this->entries->unseen($group->id, $answer['entries'] ?? []);
+        // Before the write: LaserLiga may be asked for an account the arena does not know, and the group is not to wait
+        foreach ($new as $entry) {
+            if ( ! $entry['removed'] && ($entry['code'] ?? null) !== null) {
+                $this->keep((string) $entry['code']);
+            }
+        }
         $next = (int) ($answer['cursor'] ?? $cursor);
         // One transaction: what was taken and the cursor that says so are saved together
         $write = function () use ($group, $new, $states, $next): void {
@@ -141,6 +145,16 @@ final readonly class PhoneJoin
             $this->changes->transaction($write);
         } else {
             $this->changes->change($group->id, $write);
+        }
+    }
+
+    /** The account's player is stored, so that a game given to the person has their account */
+    private function keep(string $code): void {
+        try {
+            $this->accounts->keep($code);
+        } catch (Throwable $e) {
+            // The person keeps the code all the same
+            Telemetry::logger(LOG_DIR, 'groups')->exception($e);
         }
     }
 
@@ -171,7 +185,8 @@ final readonly class PhoneJoin
      * @throws JsonException
      */
     private function send(string $method, string $path, ?array $body = null): array {
-        $response = $this->api->getClient()->request(
+        // Names, account codes and the address of the code go to and fro every few seconds: none of it into a log
+        $response = $this->api->unloggedClient()->request(
             $method,
             $path,
             self::TIMEOUTS + ($body === null ? [] : ['json' => $body]),

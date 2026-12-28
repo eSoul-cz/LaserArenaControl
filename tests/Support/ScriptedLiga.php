@@ -6,7 +6,9 @@ namespace Tests\Support;
 
 use App\Core\App;
 use App\Groups\Application\PhoneJoin;
+use App\Groups\Application\TabletAccounts;
 use App\Services\LaserLiga\LigaApi;
+use App\Services\LaserLiga\PlayerProvider;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\HandlerStack;
@@ -84,8 +86,10 @@ final class ScriptedLiga
         $container->removeService('liga');
         $container->addService('liga', $api);
         LigaApi::$instance = $api;
-        foreach ($container->findByType(PhoneJoin::class) as $name) {
-            $container->removeService($name);
+        foreach ([PlayerProvider::class, TabletAccounts::class, PhoneJoin::class] as $class) {
+            foreach ($container->findByType($class) as $name) {
+                $container->removeService($name);
+            }
         }
     }
 }

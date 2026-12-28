@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Spiral\RoadRunner\Metrics\Metrics;
+use Tests\Support\LigaStub;
 use Tests\Support\ScriptedLiga;
 use Tests\Support\SessionGroupApi;
 use Tests\Support\SessionGroupsOn;
@@ -185,6 +187,155 @@ final class SessionGroupPhoneTest extends TestCase
 
         self::assertSame([], $this->liga->take());
         self::assertSame(404, $this->api('POST', '/groups/' . $group . '/join')[0]);
+    }
+
+    #[Test]
+    public function a_phones_rename_to_a_taken_name_gets_a_number_also_a_long_one(): void {
+        [$group, $values] = $this->taken();
+        $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Abcdefghij Klmnopqrs']]]);
+
+        // "Honza 2" is there already, and the other name fills all twenty letters
+        $this->exchange(6, [
+            $this->person(2, 4, 'Honza 2', teamEntry: 1, vest: 2, stars: 5),
+            $this->person(3, 5, 'Abcdefghij Klmnopqrs', teamId: $values['{team:Draci}']),
+        ]);
+
+        $persons = array_column($this->ok('GET', '/groups/' . $group)['persons'], null, 'displayName');
+        self::assertArrayHasKey('Honza 3', $persons);
+        self::assertSame(5, $persons['Honza 3']['stars']);
+        self::assertArrayHasKey('Abcdefghij Klmnopq 2', $persons);
+        self::assertSame(6, $this->exchange(6, [])['cursor'], 'Taken: not asked for again');
+    }
+
+    #[Test]
+    public function an_entry_that_cannot_be_taken_holds_nothing_else_back(): void {
+        [$group, $values] = $this->taken();
+        $this->liga->answer(200, ['cursor' => 4, 'entries' => [$this->person(4, 4, 'A nickname of more than twenty', code: '1-PHONE')]]);
+        $this->liga->answer(404, null);
+        $this->service()->sync();
+        $phoned = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'id', 'displayName')['A nickname of more than twenty'];
+        // Without the account a name of that length is refused
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $phoned, ['code' => null]);
+        $this->exchange(4, []);
+
+        $this->exchange(6, [
+            $this->person(4, 5, 'Another nickname of more than twenty', code: '1-PHONE'),
+            $this->person(2, 6, 'Terka', teamEntry: 1, vest: 2, stars: 6),
+        ]);
+        $sent = $this->exchange(6, []);
+
+        $persons = array_column($this->ok('GET', '/groups/' . $group)['persons'], null, 'displayName');
+        self::assertSame(6, $persons['Terka']['stars']);
+        self::assertArrayHasKey('A nickname of more than twenty', $persons);
+        self::assertSame(6, $sent['cursor']);
+        self::assertContains('A nickname of more than twenty', array_column($sent['states'], 'name'), 'The phone is told what holds');
+    }
+
+    #[Test]
+    public function a_404_forgets_nothing_so_the_group_is_not_doubled(): void {
+        [$group] = $this->taken();
+        $this->liga->answer(404, null);
+        $this->service()->sync();
+
+        self::assertSame('http://liga.test/join/abc', $this->ok('POST', '/groups/' . $group . '/join')['url']);
+        $this->liga->take();
+        self::assertSame(3, $this->exchange(3, [])['cursor']);
+    }
+
+    #[Test]
+    public function an_account_the_arena_did_not_know_is_stored_when_a_phone_adds_it(): void {
+        [$group, $values] = $this->birthday();
+        $this->open($group);
+        $this->liga->answer(200, ['cursor' => 1, 'entries' => [$this->person(1, 1, 'Jirka', code: '1-PHONE')]]);
+        $this->liga->answer(200, ['id' => 7, 'nickname' => 'Jirka', 'code' => '1-PHONE', 'email' => 'jirka@example.com', 'birthday' => null, 'arena' => null, 'stats' => ['rank' => 100]]);
+        $this->service()->sync();
+
+        self::assertSame('Jirka', DB::select('players', '[nickname]')->where('[code] = %s', '1-PHONE')->fetchSingle(false));
+    }
+
+    #[Test]
+    public function a_person_and_their_team_taken_back_at_once_both_go(): void {
+        [$group] = $this->taken();
+
+        $this->exchange(5, [
+            ['id' => 1, 'type' => 'team', 'revision' => 4, 'removed' => true, 'name' => 'Tygři'],
+            $this->person(2, 5, 'Terka', teamEntry: 1, vest: 2, stars: 3, removed: true),
+        ]);
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        self::assertNotContains('Terka', array_column($detail['persons'], 'displayName'));
+        self::assertNotContains('Tygři', array_column($detail['teams'], 'name'));
+    }
+
+    #[Test]
+    public function a_phones_person_merged_into_another_is_still_there_for_the_phone(): void {
+        [$group] = $this->taken();
+        $people = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'id', 'displayName');
+        $merged = $this->ok('POST', '/groups/' . $group . '/people/' . $people['Terka'] . '/merge', ['into' => $people['Honza']]);
+
+        $told = array_column($this->exchange(3, [])['states'], null, 'entry')[2];
+        self::assertSame([false, 'Honza'], [$told['removed'], $told['name']]);
+
+        // It is the staff's person now: what the phone does to its entry leaves them alone
+        $this->exchange(4, [$this->person(2, 4, 'Terka', teamEntry: 1, vest: 2, stars: 3, removed: true)]);
+        self::assertContains('Honza', array_column($this->ok('GET', '/groups/' . $group)['persons'], 'displayName'));
+        $this->ok('POST', '/groups/' . $group . '/merge/undo', ['undo' => $merged['undo']]);
+        self::assertContains('Terka', array_column($this->ok('GET', '/groups/' . $group)['persons'], 'displayName'));
+    }
+
+    #[Test]
+    public function what_a_phone_entered_and_the_address_of_the_code_stay_out_of_the_log_of_requests(): void {
+        [$group] = $this->birthday();
+        $this->liga->stop();
+        // The application's own client, which logs its requests, against a LaserLiga on a local port
+        $stub = LigaStub::start($this->createStub(Metrics::class));
+        Info::set('liga_api_url', $stub->api->url);
+        Info::set('liga_api_key', $stub->api->apiKey);
+        try {
+            $this->ok('PATCH', '/groups/' . $group, ['name' => 'Zzz tajná oslava']);
+            $this->ok('POST', '/groups/' . $group . '/join');
+            self::assertNotSame([], $stub->requests(), 'LaserLiga was asked');
+            foreach (glob(LOG_DIR . '*guzzle*') ?: [] as $log) {
+                self::assertStringNotContainsString('tajn', (string) file_get_contents($log));
+            }
+        } finally {
+            $stub->stop();
+            $this->liga = ScriptedLiga::start();
+        }
+    }
+
+    /** @return array{int,array<string,mixed>} The birthday with the recorded entries of two phones taken and reported */
+    private function taken(): array {
+        [$group, $values] = $this->birthday();
+        $this->open($group);
+        $this->liga->answer(200, self::filled(self::step('take')['response'], $values));
+        $this->service()->sync();
+        $this->exchange(3, []);
+        $this->liga->take();
+        $teams = array_column($this->ok('GET', '/groups/' . $group)['teams'], null, 'name');
+        $values['{team:Draci}'] = $teams['Draci']['id'];
+
+        return [$group, $values];
+    }
+
+    /**
+     * One exchange LaserLiga answers with these entries.
+     *
+     * @param list<array<string,mixed>> $entries
+     *
+     * @return array<string,mixed> What LAC sent
+     */
+    private function exchange(int $cursor, array $entries): array {
+        $this->liga->take();
+        $this->liga->answer(200, ['cursor' => $cursor, 'entries' => $entries]);
+        $this->service()->sync();
+
+        return (array) $this->liga->take()[0]['body'];
+    }
+
+    /** @return array<string,mixed> */
+    private function person(int $id, int $revision, string $name, ?string $code = null, ?int $teamId = null, ?int $teamEntry = null, ?int $vest = null, ?int $stars = null, bool $removed = false): array {
+        return ['id' => $id, 'type' => 'person', 'revision' => $revision, 'removed' => $removed, 'name' => $name, 'code' => $code, 'teamId' => $teamId, 'teamEntry' => $teamEntry, 'vest' => $vest, 'stars' => $stars];
     }
 
     /** @return array{int,array<string,mixed>} A group with a Honza of the staff and a team "Draci", and the placeholders */

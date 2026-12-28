@@ -895,6 +895,14 @@ final readonly class GroupRepository
         $this->db->query('UPDATE [game_players] SET %a WHERE [roster_member_id] = %i', ['roster_member_id' => $to], $from);
     }
 
+    /**
+     * The entry of a phone whose person was merged away goes on with who stays, who is not the phone's to change: without
+     * this the phone would say the staff removed them.
+     */
+    public function moveJoinEntries(int $from, int $to): void {
+        $this->db->query('UPDATE [session_join_entries] SET %a WHERE [member_id] = %i', ['member_id' => $to, 'owned' => 0], $from);
+    }
+
     public function linkPlayer(int $playerId, ?int $memberId): void {
         $this->db->query('UPDATE [game_players] SET %a WHERE [id] = %i', ['roster_member_id' => $memberId], $playerId);
     }

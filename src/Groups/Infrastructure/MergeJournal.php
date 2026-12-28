@@ -29,15 +29,16 @@ final readonly class MergeJournal
 {
     /** The tables a merge writes and their primary keys; a row is put back before the rows that point to it */
     private const array KEYS = [
-        'roster_members'      => ['id'],
-        'session_people'      => ['member_id'],
-        'session_distinct'    => ['member_id', 'other_id'],
-        'session_payments'    => ['id'],
-        'session_teams'       => ['id'],
-        'session_team_people' => ['team_id', 'member_id'],
-        'session_queue'       => ['id'],
-        'session_loads'       => ['load_id'],
-        'game_players'        => ['id'],
+        'roster_members'       => ['id'],
+        'session_people'       => ['member_id'],
+        'session_distinct'     => ['member_id', 'other_id'],
+        'session_payments'     => ['id'],
+        'session_teams'        => ['id'],
+        'session_team_people'  => ['team_id', 'member_id'],
+        'session_queue'        => ['id'],
+        'session_loads'        => ['load_id'],
+        'game_players'         => ['id'],
+        'session_join_entries' => ['group_id', 'entry_id'],
     ];
 
     public function __construct(private Connection $db) {
@@ -63,6 +64,7 @@ final readonly class MergeJournal
             'session_queue'       => ['SELECT * FROM [session_queue] WHERE [group_id] = %i', $groupId],
             'session_loads'       => ['SELECT * FROM [session_loads]'],
             'game_players'        => ['SELECT [id], [roster_member_id] FROM [game_players] WHERE [roster_member_id] IN %in', $two],
+            'session_join_entries' => ['SELECT [group_id], [entry_id], [member_id], [owned] FROM [session_join_entries] WHERE [group_id] = %i', $groupId],
         ];
         $rows = [];
         foreach ($queries as $table => $query) {
@@ -202,8 +204,9 @@ final readonly class MergeJournal
             }
             $current = $now[$table][self::id($table, $is)] ?? null;
             if ($current === null) {
-                // A prepared game was played or removed, an old load forgotten: nothing of theirs to take back
-                if ($was !== null && ($table === 'session_queue' || $table === 'session_loads')) {
+                // A prepared game was played or removed, an old load or a phone's link forgotten: nothing of theirs to take
+                // back
+                if ($was !== null && in_array($table, ['session_queue', 'session_loads', 'session_join_entries'], true)) {
                     continue;
                 }
                 return false;

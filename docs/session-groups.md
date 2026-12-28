@@ -10,8 +10,8 @@ or screen; the installer creates the new tables empty.
 2. Set `LAC_SESSION_GROUPS=true` in `.env` and restart the application (the routes are cached).
 3. `bin/console groups:migrate` takes the old groups with games over, with the same ids: their people are the names in
    their games, the games counted as paid are their oldest ones. A group without a name is named `Skupina <date made>`.
-   Groups of tables and tournaments are taken over only when
-   somebody opens them. It can be run again. It refuses to run before step 2: the old drawer goes on counting paid
+   Groups of tables and tournaments are taken over only when somebody opens them. The name is written to the group
+   itself, also when it is taken over by being opened or by a game stored into it, so LaserLiga and the prints show it. It can be run again. It refuses to run before step 2: the old drawer goes on counting paid
    games until then, and a group is taken over once.
 
 A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints and old links work as before.
@@ -27,13 +27,15 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
   results by the vests; a name typed without a person joins the group. Another import of the file and hand edits keep the
   links. A game with people of two groups shows in both, each counts its own people. A guest of another group on a side
   does not change which team the side is.
+- A new game whose file names a group but that no load recorded (loaded before the switch, say) links its players by the
+  account, else by the name; who is new joins the group. They owe the game like anybody else.
 - A game given to a group from the game list links its players as taking a group over does: by the account, else by the
   name, else as a new person. Moved to another group or taken out, the old group's people no longer play it; what they
   paid for it goes to who plays it now, or stays with them as paid ahead.
 - Which games are paid is worked out from the payments: a game paid ahead pays the person's oldest unpaid game.
   A game that runs or is loaded is paid under its load, and the import makes that the payment of the result.
 - A result the staff gave to another person, or to nobody, stays: another import of the file does not bring the old name
-  back, and LaserLiga's account of that vest is not put on it again.
+  back, saving the game's group again does not link a result of nobody by its name, and LaserLiga's account of that vest is not put on it again.
 - The session group keeps the payments. A payment saved through the old group endpoint (`POST /gameGroups/{id}`) is
   copied to it: what it adds to the paid games of a name, or takes off.
 

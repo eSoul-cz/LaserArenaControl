@@ -224,11 +224,20 @@ const matches = computed(() => {
     };
     const order = listed();
     const late = new Set(layout.value.added);
-    return order
-        .filter((id) => byId.value.has(id))
-        .map(rowAt)
-        .filter((row) => rank(row) < 9)
-        .sort((a, b) => Number(late.has(a.id)) - Number(late.has(b.id)) || rank(a) - rank(b) || order.indexOf(a.id) - order.indexOf(b.id));
+    return (
+        order
+            .filter((id) => byId.value.has(id))
+            .map(rowAt)
+            .filter((row) => rank(row) < 9)
+            // The better match, then who still owes, then who was here when the part was opened
+            .sort(
+                (a, b) =>
+                    rank(a) - rank(b) ||
+                    Number(sectionOf(b) === 'unpaid') - Number(sectionOf(a) === 'unpaid') ||
+                    Number(late.has(a.id)) - Number(late.has(b.id)) ||
+                    order.indexOf(a.id) - order.indexOf(b.id),
+            )
+    );
 });
 const match = computed(() => matches.value.find((row) => row.id === picked.value) ?? matches.value[0] ?? null);
 function type(value: string) {

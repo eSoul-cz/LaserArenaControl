@@ -27,7 +27,15 @@ final readonly class SetStoredGameGroupCommandHandler implements CommandHandlerI
         $group = null;
         $revisions = [];
         try {
-            $written = $this->edits->edit($command->code, function (StoredGame $stored) use ($command, &$group, &$revisions): EditedGame {
+            // The group the game joins is locked before the game is read
+            $locked = function () use ($command): string {
+                if (is_numeric($command->group) && (int) $command->group > 0) {
+                    $this->groups->hold((int) $command->group);
+                }
+
+                return $command->code;
+            };
+            $written = $this->edits->edit($locked, function (StoredGame $stored) use ($command, &$group, &$revisions): EditedGame {
                 $group = self::group($command->group);
                 $from = $stored->game->groupId;
                 $stored->game->groupId = $group;

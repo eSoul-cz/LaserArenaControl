@@ -967,6 +967,53 @@ final class SessionGroupGamesTest extends TestCase
         self::assertSame(0, $suggestion['reason']['met']);
     }
 
+    #[Test]
+    public function a_result_given_to_nobody_stays_nobodys_when_the_games_group_is_saved_again(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1'], 3 => ['name' => 'Terka', 'team' => '1']], []);
+        $this->import($this->resultFile($group));
+        $code = $this->ok('GET', '/groups/' . $group)['gamesPlayed'][0]['code'];
+        $this->ok('POST', '/groups/' . $group . '/games/' . $code . '/persons', ['assignments' => [['vest' => 3, 'personId' => null]]]);
+        $of = fn (int $of): array => array_column(
+            array_column($this->ok('GET', '/groups/' . $of)['gamesPlayed'], 'players', 'code')[$code],
+            'personId',
+            'vest',
+        );
+
+        // Closing the dialog of the game's group saves the group it is in already
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
+        self::assertSame([$people['Kuba'], null], [$of($group)[2], $of($group)[3]]);
+
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $other]);
+        self::assertNotNull($of($other)[2]);
+        self::assertNull($of($other)[3]);
+
+        // A person given by hand is not "nobody": taken out and put back, the game is theirs by the name again
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
+        $this->ok('POST', '/groups/' . $group . '/games/' . $code . '/persons', ['assignments' => [['vest' => 3, 'personId' => $people['Terka']]]]);
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => 0]);
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
+        self::assertSame($people['Terka'], $of($group)[3]);
+    }
+
+    #[Test]
+    public function a_game_of_a_group_no_load_recorded_joins_its_players_by_name_and_they_owe_it(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $known = $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Player 01']]]);
+        $known = array_column($known['persons'], 'id', 'displayName')['Player 01'];
+
+        // The file names the group, no load says who was put on which vest
+        $this->import($this->resultFile($group, 'x-1'));
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $persons = array_column($detail['persons'], null, 'displayName');
+        self::assertSame([$known, 1], [$persons['Player 01']['id'], $persons['Player 01']['owed']]);
+        self::assertSame(1, $persons['Player 02']['owed']);
+        self::assertSame($persons['Player 02']['id'], array_column($detail['gamesPlayed'][0]['players'], 'personId', 'vest')[3]);
+    }
+
     /**
      * @param array<int,array<string,int|string>> $players By vest
      * @param array<int,array<string,int|string>> $teams   By colour

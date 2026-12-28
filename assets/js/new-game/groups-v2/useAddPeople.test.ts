@@ -2,10 +2,11 @@
 import { loadTexts } from '@/copy';
 import { memoryStorage, newForm } from '@/game-form/testing/catalog';
 import { expect, it, vi } from 'vitest';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, effectScope, h, nextTick } from 'vue';
 import { GroupsApi } from './api';
 import { fakeGroup, FakeGroups, fakePerson } from './fake';
 import PeoplePart from './PeoplePart.vue';
+import { useAddPeople } from './useAddPeople';
 import { useGroupStore } from './useGroupStore';
 import { useVestPeople } from './useVestPeople';
 
@@ -47,4 +48,18 @@ it('takes the suggested second name when the next one is typed, loses nothing an
     await vi.waitFor(() => expect(button('Přidat jako Jakub 2')).toBeDefined());
     app.unmount();
     await vi.waitFor(() => expect(names()).toEqual(['Honza', 'Jakub', 'Jakub 2']));
+});
+
+it('keeps a name that is taken when the part is left before LAC answers', async () => {
+    const fake = new FakeGroups([fakeGroup(1, 'Testers', { persons: [fakePerson(11, 'Anna')] })]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    await store.load(1);
+    const scope = effectScope();
+    const adding = scope.run(() => useAddPeople({ group: () => store.get(1)!, store, keyOf: (team) => team.id, maxSkill: () => 3 }))!;
+
+    void adding.add({ name: 'Anna', code: null, stars: null, preferredVest: null, team: null }, null);
+    scope.stop();
+
+    // The suggested second "Anna" is taken: nobody is left to ask
+    await vi.waitFor(() => expect(fake.group(1).persons.map((person) => person.displayName)).toEqual(['Anna', 'Anna 2']));
 });

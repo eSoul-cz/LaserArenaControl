@@ -6,6 +6,7 @@ namespace App\Groups\Application;
 
 use App\Core\Telemetry\Telemetry;
 use App\Exceptions\GameModeNotFoundException;
+use App\Game\Application\Edit\HandResults;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\GameModels\Factory\GameModeFactory;
 use App\Groups\Domain\NameKey;
@@ -139,6 +140,21 @@ final readonly class GameLinks
         } catch (Throwable $e) {
             $this->failed($e);
             return null;
+        }
+    }
+
+    /**
+     * Before a game that may join the group is read: who is added to the group meanwhile (a tablet) is committed first
+     * and seen by this transaction. A locking read takes no snapshot, so no other read may come before it.
+     */
+    public function hold(int $groupId): void {
+        if ( ! $this->switch->enabled) {
+            return;
+        }
+        try {
+            $this->repository->lock($groupId);
+        } catch (Throwable $e) {
+            $this->failed($e);
         }
     }
 
@@ -433,9 +449,16 @@ final readonly class GameLinks
         }
     }
 
-    /** Who is nobody's yet becomes a person of the group, by the account, else by the name */
+    /**
+     * Who is nobody's yet becomes a person of the group, by the account, else by the name. A result the staff gave to
+     * nobody keeps the name, and stays nobody's.
+     */
     private function byName(int $groupId, Game $game): void {
-        $players = array_values(array_filter($game->players(), static fn (Player $player) => trim($player->name) !== ''));
+        $players = array_values(array_filter(
+            $game->players(),
+            static fn (Player $player) => trim($player->name) !== ''
+                && ($player->rosterMemberId !== null || ! HandResults::nobody($game, $player->vest)),
+        ));
         $codes = $this->repository->codes(array_values(array_filter(array_map(static fn (Player $player) => $player->userId, $players))));
         $vests = $this->people($groupId, array_map(
             static fn (Player $player) => [

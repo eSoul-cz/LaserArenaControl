@@ -100,6 +100,7 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
             // Two such names typed before the first answer: the earlier one takes its suggestion
             decide();
             same.ask = { group: id, draft, conflict: answer.same, at };
+            if (left) decide();
         }
     }
 
@@ -185,8 +186,14 @@ export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions
         });
     }
 
-    // Leaving the part answers it too: the name stays typed nowhere else.
-    if (getCurrentScope()) onScopeDispose(decide);
+    // Leaving the part answers it too, also a question that comes after: the name stays typed nowhere else.
+    let left = false;
+    if (getCurrentScope()) {
+        onScopeDispose(() => {
+            left = true;
+            decide();
+        });
+    }
 
     return {
         suggestions,

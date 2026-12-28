@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Game\Application\Edit\HandResults;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\GameSort;
@@ -78,7 +79,7 @@ final readonly class GroupAdoption
         $played = [];
         foreach ($games as $game) {
             foreach ($game->players() as $player) {
-                if ($player->rosterMemberId !== null && $player->id !== null) {
+                if ($player->rosterMemberId !== null && $player->id !== null && ! HandResults::nobody($game, $player->vest)) {
                     $this->repository->linkPlayer($player->id, $player->rosterMemberId);
                     $played[$player->rosterMemberId][] = $game->code;
                 }

@@ -239,3 +239,32 @@ it('keeps rows and columns in their places until it is sorted again', async () =
     expect(rows()).toEqual(['Bob', 'Cyril', 'Anna', 'Aaron']);
     app.unmount();
 });
+
+it('pays by Enter the name typed, else who still owes, else who was there already', async () => {
+    const { fake, store, host, paid, settle, unmount } = await part(['Evan', 'Jan A', 'Jan B']);
+    const field = host.querySelector<HTMLInputElement>('.app-group-pay__bar input')!;
+    const pay = async (text: string) => {
+        field.value = text;
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await settle();
+    };
+
+    // The second "jan" is the one who still owes, not the one paid by the first
+    await pay('jan');
+    await pay('jan');
+    expect(paid()).toEqual(['Jan A', 'Jan B']);
+
+    // Eva came after the part was opened: her whole name still beats the start of Evan's
+    store.apply(
+        fake.change(1, (group) => {
+            group.persons.push(fakePerson(20, 'Eva', { owed: 1, played: 1 }));
+            group.gamesPlayed[0]!.players.push({ vest: 4, personId: 20, name: '', color: 0, score: 0, skill: null, position: null });
+        }),
+    );
+    await settle();
+    await pay('eva');
+    expect(paid()).toEqual(['Jan A', 'Jan B', 'Eva']);
+    unmount();
+});

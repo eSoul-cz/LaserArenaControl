@@ -7,6 +7,7 @@ namespace App\Groups\Infrastructure;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\Groups\Application\GroupChanges;
 use App\Groups\Domain\MergeRevert;
+use App\Groups\Domain\NameKey;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Lsr\Db\Connection;
@@ -145,6 +146,11 @@ final readonly class MergeJournal
             return MergeRevert::Changed;
         }
 
+        // Two people of one name in a group are one to everything that goes by names
+        if ($this->nameTaken($groupId, $merge['rows'])) {
+            return MergeRevert::Changed;
+        }
+
         $order = array_flip(array_keys(self::KEYS));
         $deleted = $updated = $inserted = [];
         foreach ($merge['rows'] as $change) {
@@ -219,6 +225,10 @@ final readonly class MergeJournal
                 }
             }
             foreach ($is as $column => $value) {
+                // A team the merge made has played since: its game goes back to the team it continued
+                if ($was === null && $table === 'session_teams' && $column === 'fixed_at' && $value === null) {
+                    continue;
+                }
                 if (($was === null || $was[$column] !== $value) && $current[$column] !== $value) {
                     return false;
                 }
@@ -226,6 +236,38 @@ final readonly class MergeJournal
         }
 
         return array_all($merge['teams'], static fn (?array $team, int $id) => self::team($now, $id) === $team);
+    }
+
+    /**
+     * Whether somebody in the group goes by the name of who is to come back: renamed or added since the merge.
+     *
+     * @param list<Change> $changes
+     */
+    private function nameTaken(int $groupId, array $changes): bool {
+        $names = $labels = [];
+        foreach ($changes as ['table' => $table, 'before' => $row, 'after' => $is]) {
+            if ($is !== null || $row === null) {
+                continue;
+            }
+            if ($table === 'roster_members') {
+                $names[(int) $row['id']] = (string) $row['name'];
+            } elseif ($table === 'session_people') {
+                $labels[(int) $row['member_id']] = $row['label'] === null ? null : (string) $row['label'];
+            }
+        }
+        $there = [];
+        foreach ($this->db->query(
+            'SELECT [m.name], [p.label] FROM [session_people] [p] JOIN [roster_members] [m] ON [m.id] = [p.member_id]
+             WHERE [p.group_id] = %i',
+            $groupId,
+        )->fetchAll() as $row) {
+            $there[NameKey::of(MemberRow::display((string) $row->name, $row->label === null ? null : (string) $row->label))] = true;
+        }
+
+        return array_any(
+            $names,
+            static fn (string $name, int $id) => isset($there[NameKey::of(MemberRow::display($name, $labels[$id] ?? null))]),
+        );
     }
 
     /**

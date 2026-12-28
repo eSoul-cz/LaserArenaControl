@@ -159,6 +159,31 @@ final class SessionGroupsTest extends TestCase
     }
 
     #[Test]
+    public function a_merge_is_taken_back_after_the_team_it_made_has_played(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $late = array_column($this->ok('POST', $path . '/people', ['people' => [['name' => 'Kubáš']]])['persons'], 'id', 'displayName')['Kubáš'];
+        $merged = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $late]);
+        DB::getConnection()->query('UPDATE [session_teams] SET [fixed_at] = NOW() WHERE [group_id] = %i AND [fixed_at] IS NULL', $group);
+
+        $back = $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+
+        self::assertContains($people['Kuba'], array_column($back['persons'], 'id'));
+    }
+
+    #[Test]
+    public function a_merge_is_not_taken_back_over_somebody_who_goes_by_that_name_now(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $merged = $this->ok('POST', $path . '/people/' . $people['Kuba'] . '/merge', ['into' => $people['Terka']]);
+        $this->ok('PATCH', $path . '/people/' . $people['Terka'], ['name' => 'Kuba']);
+
+        self::assertSame(409, $this->api('POST', $path . '/merge/undo', ['undo' => $merged['undo']])[0]);
+    }
+
+    #[Test]
     public function only_the_last_merge_of_a_group_can_be_taken_back(): void {
         $group = SessionGroupWorld::birthday(games: 0);
         $path = '/groups/' . $group;

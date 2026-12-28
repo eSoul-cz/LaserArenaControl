@@ -105,6 +105,8 @@ export interface GameForm {
     setPerson(vest: number, person: { id: number | undefined; name: string; code: string }, someoneElse?: boolean): void;
     /** A row as it was, back on its vest. */
     restorePlayer(vest: number, row: Readonly<FormPlayer>): void;
+    /** Rises each time the whole form is cleared, which every import does first. */
+    cleared: Readonly<ShallowRef<number>>;
     /** By colour: the session group's team whose people are the whole side; it goes with the load. */
     setSideTeams(teams: Readonly<Record<number, number>>): void;
     /** The session group's game put into the form: what of it the load says, and what is saved with the form. */
@@ -313,7 +315,10 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
     }
 
     function restorePlayer(vest: number, row: Readonly<FormPlayer>): void {
-        Object.assign(players[vest]!, row);
+        const player = Object.assign(players[vest]!, row);
+        // The mode may have changed since: a colour it does not have stays out
+        if (player.team !== null && !allowedTeams.value.includes(player.team)) Object.assign(player, { team: null, personTeam: false });
+        normalize(vest);
         changed();
     }
 
@@ -408,7 +413,9 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         changed();
     }
 
+    const cleared = shallowRef(0);
     function clearAll(): void {
+        cleared.value++;
         state.lineup = null;
         for (const vest of order.value) Object.assign(players[vest]!, blankPlayer());
         for (const team of offer().teams) state.teamNames[team.key] = team.defaultName;
@@ -660,6 +667,7 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         pickPlayer,
         clearPlayer,
         restorePlayer,
+        cleared,
         swap,
         clearAll,
         shuffleMode() {

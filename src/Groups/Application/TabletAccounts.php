@@ -22,6 +22,9 @@ final readonly class TabletAccounts
     private const int IV = 12;
     private const int TAG = 16;
 
+    /** How long a search waits for LaserLiga before it answers with the players the arena has */
+    private const int SEARCH_SECONDS = 2;
+
     public function __construct(private PlayerProvider $players) {
     }
 
@@ -35,7 +38,8 @@ final readonly class TabletAccounts
         foreach ($this->players->findPlayersLocal($search, false) as $player) {
             $found[$player->getCode()] ??= $player->nickname;
         }
-        foreach ($this->players->findPlayersPublic($search, true) ?? [] as $player) {
+        // The arena's own players wait in the same answer: a LaserLiga that hangs is not waited for
+        foreach ($this->players->findPlayersPublic($search, true, self::SEARCH_SECONDS) ?? [] as $player) {
             if (PlayerSearchMatch::matches($player, $search)) {
                 $found[$player->getCode()] ??= $player->nickname;
             }

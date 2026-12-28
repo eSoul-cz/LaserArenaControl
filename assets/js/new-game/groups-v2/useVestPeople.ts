@@ -424,7 +424,8 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             const vests = team.people.flatMap((id) => onVests.value.get(id) ?? []).filter((vest) => form.players[vest]!.team === was.color);
             if (!vests.length) continue;
             const named = form.teams.value.find((item) => item.key === was.color)?.name === was.name;
-            if (was.color !== team.color) for (const vest of vests) form.setTeam(vest, team.color);
+            // Who took the colour from their person still has it from them
+            if (was.color !== team.color) for (const vest of vests) form.setTeam(vest, team.color, form.players[vest]!.personTeam);
             if (!named) continue;
             if (was.color !== team.color) form.resetTeamName(was.color);
             form.setTeamName(team.color, team.name);
@@ -535,7 +536,11 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     });
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 
+    /** Prepared games put on the vests so far. */
+    let loads = 0;
+
     function loadGame(group: SessionGroup, game: GameToLoad): void {
+        loads++;
         const before = form.activeVests.value.map((vest) => form.players[vest]!.personId);
         // The form becomes this group's game: nobody of another group stays.
         for (const vest of [...form.activeVests.value]) form.clearPlayer(vest);
@@ -598,16 +603,21 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         const vest = onVests.value.get(from);
         if (vest === undefined) return () => {};
         const before = { ...form.players[vest]! };
+        // Taken back only into the game it was taken from: not into a cleared form or another loaded game
+        const replaced = () => `${form.cleared.value}/${loads}`;
+        const then = replaced();
         if (onVests.value.has(to.id)) {
             form.clearPlayer(vest);
             announce(langText('sessionGroups.vests.taken', { name: before.name, vest: String(vest) }));
             return () => {
-                if (!isActive(form.players[vest]!)) form.restorePlayer(vest, before);
+                if (replaced() === then && !isActive(form.players[vest]!)) form.restorePlayer(vest, before);
             };
         }
         form.setPerson(vest, { id: to.id, name: to.displayName, code: to.code ?? '' });
         return () => {
-            if (form.players[vest]!.personId === to.id) form.setPerson(vest, { id: from, name: before.name, code: before.code });
+            if (replaced() === then && form.players[vest]!.personId === to.id) {
+                form.setPerson(vest, { id: from, name: before.name, code: before.code });
+            }
         };
     }
 

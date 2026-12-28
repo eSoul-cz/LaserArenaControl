@@ -67,9 +67,9 @@ readonly class PlayerProvider implements PlayerProviderInterface
      *
      * @return Player[]|null
      */
-    public function findPlayersPublic(string $search, bool $noSave = false): ?array {
+    public function findPlayersPublic(string $search, bool $noSave = false, float $timeout = 10): ?array {
         try {
-            $response = $this->api->get('players', ['search' => $search], ['timeout' => 10]);
+            $response = $this->api->get('players', ['search' => $search], ['timeout' => $timeout]);
         } catch (GuzzleException) {
             return null;
         }

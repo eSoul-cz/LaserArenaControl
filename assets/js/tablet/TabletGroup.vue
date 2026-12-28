@@ -38,7 +38,9 @@ let retry: number | undefined;
 let gone = false;
 async function read() {
     window.clearTimeout(retry);
-    if (!(await store.load(id)) && !gone) retry = window.setTimeout(() => void read(), RETRY_MS);
+    // A read that failed gives the group it had: asked again until what was sent is here
+    const shown = await store.load(id);
+    if ((!shown || shown.revision < props.sent.revision) && !gone) retry = window.setTimeout(() => void read(), RETRY_MS);
 }
 onBeforeUnmount(() => {
     gone = true;
@@ -104,7 +106,10 @@ async function fromSheet(person: Person, task: (shown: number) => Promise<unknow
         try {
             return await task(shown);
         } catch (error) {
-            problem.value = error instanceof HttpError ? error.detail || error.title : langText('shell.error.title');
+            // The sheet of another person may be open by now
+            if (editing.value === person.id) {
+                problem.value = error instanceof HttpError ? error.detail || error.title : langText('shell.error.title');
+            }
             throw error;
         }
     });
@@ -138,7 +143,9 @@ function save(values: SheetValues, was: SheetValues, person: Person) {
             store.apply(made);
             return Object.keys(data).length ? api.updatePerson(id, person.id, data, seen, shown) : made;
         }
-        const team = choice === null ? null : (active.value.find((item) => keyOf(item) === choice)?.id ?? null);
+        const team = choice === null ? null : active.value.find((item) => keyOf(item) === choice)?.id;
+        // The operator removed the chosen team meanwhile: nothing is written, the person stays where they are
+        if (team === undefined) throw new HttpError(409, langText('tablet.operator'), '', { values: { reason: 'operator' } });
         return api.updatePerson(id, person.id, { ...data, teamId: team }, { ...seen, teamId: person.teamId }, shown);
     });
 }

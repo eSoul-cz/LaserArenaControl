@@ -17,19 +17,24 @@ final class HandResults
     private const string KEY = 'hand';
 
     /**
-     * Vests whose result the staff gave to another person of a session group, or to nobody: their name and account stay
-     * as set, whatever a result file or LaserLiga say.
+     * Vests whose result the staff gave to another person of a session group (true), or to nobody (false): their name
+     * and account stay as set, whatever a result file or LaserLiga say.
      *
-     * @return array<int,true>
+     * @return array<int,bool>
      */
     public static function people(Game $game): array {
-        /** @var array<int,true> $people */
+        /** @var array<int,bool> $people */
         $people = self::read($game)['people'] ?? [];
 
         return $people;
     }
 
-    /** @param array<int,true> $people */
+    /** The staff said the result on the vest is nobody's: no link by the name brings the person back */
+    public static function nobody(Game $game, int $vest): bool {
+        return (self::people($game)[$vest] ?? true) === false;
+    }
+
+    /** @param array<int,bool> $people */
     public static function setPeople(Game $game, array $people): void {
         self::store($game, 'people', $people);
     }

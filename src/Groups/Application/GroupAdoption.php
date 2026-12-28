@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Groups\Application;
 
+use App\Game\Application\Edit\HandResults;
 use App\Game\Application\Query\GameFilter;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\GameSort;
@@ -44,7 +45,8 @@ final readonly class GroupAdoption
         $stored = $this->games->find(new GameFilter(groupId: $group->id), GameSort::Start, descending: false);
         $games = array_map(static fn (StoredGame $game) => $game->game, $stored);
 
-        $session = new SessionGroup($group->name, $group->createdAt);
+        // The mapper keeps nothing of the name, which the old drawer let be empty
+        $session = new SessionGroup(trim($group->name) === '' ? '-' : $group->name, $group->createdAt);
         new LegacyGroupMapper(NameKey::of(...))->fill($session, $games, $this->payments($group->id));
         if ($session->members() === []) {
             return true;
@@ -77,7 +79,7 @@ final readonly class GroupAdoption
         $played = [];
         foreach ($games as $game) {
             foreach ($game->players() as $player) {
-                if ($player->rosterMemberId !== null && $player->id !== null) {
+                if ($player->rosterMemberId !== null && $player->id !== null && ! HandResults::nobody($game, $player->vest)) {
                     $this->repository->linkPlayer($player->id, $player->rosterMemberId);
                     $played[$player->rosterMemberId][] = $game->code;
                 }

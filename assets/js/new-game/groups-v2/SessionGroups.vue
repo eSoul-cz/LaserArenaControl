@@ -2,7 +2,6 @@
 import { AppGroupIndex, nameKey, type SessionGroup, type TeamDef, type Vest } from '@/design-system';
 import { isActive } from '@/game-form/players';
 import type { GameForm } from '@/game-form/useGameForm';
-import { request } from '@/utils/http';
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import type { NewGroup } from './api';
 import GroupView from './GroupView.vue';
@@ -33,18 +32,22 @@ const index = useGroupIndex(props.store);
 const vestNumbers = computed(() => props.vests.map((vest) => vest.num));
 const name = shallowRef('');
 const group = computed(() => (shown.value === null ? undefined : props.store.get(shown.value)));
-/** The code of the game on the console, when one is loaded or running. */
+/** The code of the game on the console, when one is loaded or running and no group has it. */
 const running = shallowRef<string | null>(null);
 
+/** A game of a group already is nothing to make one from. */
 async function readRunning() {
     try {
-        const loaded = await request<{ finished?: boolean; ended?: boolean; game?: { code?: string } }>(`/api/game/loaded?system=${props.system}`);
-        running.value = loaded.finished || loaded.ended ? null : (loaded.game?.code ?? null);
-    } catch {
-        // None loaded is a 404.
-        running.value = null;
+        const current = await props.store.api.running(props.system);
+        running.value = current.group === null ? current.code : null;
+    } catch (error) {
+        console.warn('The game on the console cannot be read', error);
     }
 }
+// A game loaded or started while the list is on screen.
+props.store.onChange(() => {
+    if (props.open && shown.value === null) void readRunning();
+});
 
 watch(
     () => [props.open, shown.value] as const,
@@ -128,7 +131,7 @@ async function restore(id: number) {
             :more="index.more.value"
             :archived="index.archived.value"
             :more-archived="index.moreArchived.value"
-            :from-form="named().length > 0"
+            :from-form="named().length > 0 && typeof form.group.value !== 'number'"
             :from-running="running !== null"
             @create="(typed) => create({ name: typed })"
             @create-from-form="createFromForm"
@@ -146,6 +149,7 @@ async function restore(id: number) {
             :teams="teams"
             :vests="vestNumbers"
             :max-skill="form.maxSkill.value"
+            :open="open"
             @back="toList"
             @show-vests="emit('close')"
             @changed="emit('changed')"

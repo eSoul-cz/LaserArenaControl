@@ -1527,6 +1527,11 @@ msgid "Akce"
 msgstr "Дії"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.added"
+msgid "Nově přidaní"
+msgstr "Щойно додані"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.all"
 msgid "Zaplatil vše"
 msgstr "Заплатив усе"
@@ -1642,9 +1647,19 @@ msgid "předplaceno: %{games}"
 msgstr "передплачено: %{games}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.removed"
+msgid "už není ve skupině"
+msgstr "вже не в групі"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.running"
 msgid "hraje"
 msgstr "грає"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.pay.sort"
+msgid "Nezaplacené první"
+msgstr "Спочатку неоплачені"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.pay.undo"
@@ -1735,6 +1750,16 @@ msgstr "пауза"
 msgctxt "sessionGroups.person.playing"
 msgid "právě hraje"
 msgstr "зараз грає"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.rename"
+msgid "Přejmenovat: %{name}"
+msgstr "Перейменувати: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.person.renameHint"
+msgid "Přejmenovat"
+msgstr "Перейменувати"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.person.resume"
@@ -2187,34 +2212,34 @@ msgid "Vrátit"
 msgstr "Повернути"
 
 #: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.label"
-msgid "Rozlišení druhého"
-msgstr "Ім’я другої людини"
+msgctxt "sessionGroups.same.added"
+msgid "Přidáno jako %{name}."
+msgstr "Додано як %{name}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.notAdded"
+msgid "Nepřidalo se: %{name}"
+msgstr "Не додано: %{name}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.same.retry"
+msgid "Zkusit znovu"
+msgstr "Спробувати ще раз"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.same"
-msgid "Tentýž: nepřidávat"
-msgstr "Та сама: не додавати"
+msgid "Je to ten samý"
+msgstr "Це та сама людина"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.second"
-msgid "Přidat jako druhého"
-msgstr "Додати як другу"
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.taken"
-msgid "Zadejte jméno, které ve skupině ještě není."
-msgstr "Введіть ім’я, якого ще немає в групі."
+msgid "Přidat jako %{name}"
+msgstr "Додати як %{name}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.same.text"
-msgid "Je to tentýž člověk, nebo druhý stejného jména?"
-msgstr "Це та сама людина чи інша з таким іменем?"
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.same.title"
-msgid "%{name} už ve skupině je"
-msgstr "%{name} вже є в групі"
+msgid "%{name} už ve skupině je."
+msgstr "%{name} вже є в групі."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.show"

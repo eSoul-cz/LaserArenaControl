@@ -369,7 +369,8 @@ final readonly class GroupRepository
         }
 
         return $this->db->query(
-            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id]
+            'SELECT [id], [code], [system], [start], [end], [mode_name], [game_type], [group_id],
+                    (SELECT [mode_id] FROM [game_legacy_modes] WHERE [game_id] = [games.id]) AS [mode_id]
              FROM [games] WHERE %or ORDER BY [start], [id]',
             $conditions,
         )->fetchAll();
@@ -565,6 +566,25 @@ final readonly class GroupRepository
             'UPDATE [session_payments] SET [game_code] = NULL WHERE [member_id] IN %in AND [game_code] = %s',
             $memberIds,
             $loadId,
+        );
+    }
+
+    /** What one person paid for a game is now what another one paid for it, unless they paid it themselves */
+    public function movePayment(int $from, int $to, string $code): void {
+        $this->db->query(
+            'UPDATE IGNORE [session_payments] SET [member_id] = %i WHERE [member_id] = %i AND [game_code] = %s',
+            $to,
+            $from,
+            $code,
+        );
+    }
+
+    /** No team of the group played the game */
+    public function forgetPlayedAs(string $code, int $groupId): void {
+        $this->db->query(
+            'DELETE [s] FROM [session_team_games] [s] JOIN [session_teams] [t] ON [t.id] = [s.team_id] WHERE [s.game_code] = %s AND [t.group_id] = %i',
+            $code,
+            $groupId,
         );
     }
 

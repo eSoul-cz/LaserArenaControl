@@ -137,6 +137,16 @@ installTooltips();
                 <span v-if="meta" class="app-person-row__meta">{{ meta }}</span>
                 <span v-if="vest !== null" class="app-person-row__vest">{{ langText('sessionGroups.person.onVest', { vest: String(vest) }) }}</span>
             </button>
+            <button
+                v-if="!customer"
+                type="button"
+                class="app-person-row__rename"
+                :aria-label="langText('sessionGroups.person.rename', { name: person.displayName })"
+                :data-tooltip="langText('sessionGroups.person.renameHint')"
+                @click="emit('edit')"
+            >
+                <i class="fa-solid fa-edit" aria-hidden="true"></i>
+            </button>
             <span class="app-person-row__wish" :data-set="person.preferredVest !== null || undefined">
                 <span class="app-person-row__wish-value" aria-hidden="true">
                     <i class="fa-solid fa-heart"></i><span class="app-person-row__vest-icon"></span>{{ person.preferredVest ?? '–' }}

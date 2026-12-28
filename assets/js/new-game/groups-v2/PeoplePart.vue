@@ -19,7 +19,7 @@ import DividePanel from './DividePanel.vue';
 import { mergeable, shownStars, storedStars } from './people';
 import './PeoplePart.css';
 import PersonDialog from './PersonDialog.vue';
-import SameNameDialog from './SameNameDialog.vue';
+import SameNameLine from './SameNameLine.vue';
 import { useAddPeople } from './useAddPeople';
 import type { GroupStore } from './useGroupStore';
 import { usePersonDrag, type DropTarget } from './usePersonDrag';
@@ -51,11 +51,11 @@ const pool = computed(() =>
 );
 const members = (team: SessionTeam) => team.people.flatMap((id) => persons.value.get(id) ?? []);
 
-/** How each team's strength compares, once two teams have people. */
+/** How each team's strength compares, once two teams have people; nothing while a team's strength is a guess. */
 const balance = computed(() => {
     const filled = active.value.filter((team) => team.people.length > 0);
     const result = new Map<number, 'stronger' | 'even' | 'weaker'>();
-    if (filled.length < 2) return result;
+    if (filled.length < 2 || filled.some((team) => !team.rated)) return result;
     const mean = filled.reduce((sum, team) => sum + team.strength, 0) / filled.length;
     // Within 8 % of each other the teams count as even.
     for (const team of filled) result.set(team.id, team.strength > mean * 1.04 ? 'stronger' : team.strength < mean * 0.96 ? 'weaker' : 'even');
@@ -214,6 +214,7 @@ defineExpose({ focus: () => mainLine.value?.focus() });
             @lines="addLines"
             @query="suggest"
         />
+        <SameNameLine :adding="adder" :persons="group.persons" :at="null" :open="adding" @answered="mainLine?.focus()" />
         <DividePanel v-if="group.persons.length > 1" :group="group" :store="store" />
 
         <ul class="app-group-people__teams">
@@ -254,9 +255,17 @@ defineExpose({ focus: () => mainLine.value?.focus() });
                         :suggestions="suggestions"
                         :vests="vests"
                         :max-skill="maxSkill"
-                        @add="(draft) => add({ ...draft, team: keyOf(team) }, lines.get(keyOf(team)) ?? null)"
+                        @add="(draft) => add({ ...draft, team: keyOf(team) }, lines.get(keyOf(team)) ?? null, keyOf(team))"
                         @lines="(names) => addLines(names, keyOf(team))"
                         @query="suggest"
+                    />
+                    <SameNameLine
+                        v-if="adding === keyOf(team)"
+                        :adding="adder"
+                        :persons="group.persons"
+                        :at="keyOf(team)"
+                        :open="adding"
+                        @answered="lines.get(keyOf(team))?.focus()"
                     />
                 </template>
             </AppTeamCard>
@@ -314,8 +323,5 @@ defineExpose({ focus: () => mainLine.value?.focus() });
             @remove="remove"
             @merge="mergeInto"
         />
-        <Teleport to="body">
-            <SameNameDialog :adding="adder" />
-        </Teleport>
     </div>
 </template>

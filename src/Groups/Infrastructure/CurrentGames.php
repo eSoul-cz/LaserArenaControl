@@ -82,7 +82,7 @@ final readonly class CurrentGames
             $state,
             $state === 'playing' ? $game->start : null,
             $game->fileTime,
-            $game->modeName ?? '',
+            $game->getMode()?->getName() ?? $game->modeName ?? '',
             $game->gameType === GameModeType::SOLO,
             $game->group?->id,
             DibiLoadSnapshots::loadId($meta),

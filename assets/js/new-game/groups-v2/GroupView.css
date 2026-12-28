@@ -58,8 +58,13 @@
         font-weight: 700;
     }
 
+    /* One line of one height: nothing below moves when a game starts in another window */
     .app-session-group__meta {
         flex-basis: 100%;
+        min-block-size: 1.75rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         margin: 0;
         color: var(--text-muted);
         font-size: var(--step--1);

@@ -35,7 +35,21 @@ export function fakePerson(id: number, name: string, extra: Partial<Person> = {}
 }
 
 export function fakeTeam(id: number, name: string, color: TeamKey, extra: Partial<SessionTeam> = {}): SessionTeam {
-    return { id, name, color, people: [], paused: false, fixed: false, retired: false, continues: null, games: 0, strength: 0, sort: id, ...extra };
+    return {
+        id,
+        name,
+        color,
+        people: [],
+        paused: false,
+        fixed: false,
+        retired: false,
+        continues: null,
+        games: 0,
+        strength: 0,
+        rated: true,
+        sort: id,
+        ...extra,
+    };
 }
 
 export function fakeGroup(id: number, name: string, extra: Partial<SessionGroup> = {}): SessionGroup {
@@ -171,7 +185,7 @@ export class FakeGroups {
     private handle(method: string, url: string, body: Record<string, unknown>): unknown {
         const [path, query] = url.split('?') as [string, string?];
         if (path === '/players/find') return [];
-        if (path === '/api/game/loaded') throw error(404);
+        if (path === '/groups/running') return { code: null, group: null };
         if (path.startsWith('/tablets')) return this.tablet(method, Number(path.split('/')[2] ?? 0), null);
         const parts = path.split('/').slice(2);
         if (!parts.length) {

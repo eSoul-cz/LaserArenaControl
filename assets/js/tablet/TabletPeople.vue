@@ -2,7 +2,7 @@
 import { langText, langTextPlural } from '@/copy';
 import { activeTeams, AppPersonAdd, AppPersonRow, type Person, type SessionGroup, type TeamDef } from '@/design-system';
 import { shownStars } from '@/new-game/groups-v2/people';
-import SameNameDialog from '@/new-game/groups-v2/SameNameDialog.vue';
+import SameNameLine from '@/new-game/groups-v2/SameNameLine.vue';
 import { useAddPeople } from '@/new-game/groups-v2/useAddPeople';
 import type { GroupStore } from '@/new-game/groups-v2/useGroupStore';
 import type { TeamKeyOf } from '@/new-game/groups-v2/useTeamKeys';
@@ -52,6 +52,7 @@ const line = useTemplateRef<InstanceType<typeof AppPersonAdd>>('line');
         >
             <template #hint><NickHint /></template>
         </AppPersonAdd>
+        <SameNameLine :adding="adder" :persons="group.persons" :at="null" :open="null" @answered="line?.focus()" />
         <p class="app-tablet__note">{{ langText('tablet.people.hint') }}</p>
         <h3 class="app-tablet__count">
             {{ langTextPlural('sessionGroups.people.one', 'sessionGroups.people.plural', persons.length, { count: persons.length }) }}
@@ -74,6 +75,5 @@ const line = useTemplateRef<InstanceType<typeof AppPersonAdd>>('line');
             />
         </ul>
         <p v-else class="app-tablet__note">{{ langText('sessionGroups.team.noPeople') }}</p>
-        <Teleport to="body"><SameNameDialog :adding="adder" /></Teleport>
     </div>
 </template>

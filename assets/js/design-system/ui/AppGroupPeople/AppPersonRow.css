@@ -44,6 +44,25 @@
         text-align: start;
     }
 
+    /* Beside the name, whose own click puts the person on a vest: shown under the pointer, always where there is none */
+    .app-person-row__line button.app-person-row__rename {
+        flex: none;
+        inline-size: var(--control-min-block-size);
+        color: var(--accent-text);
+        opacity: 0;
+    }
+
+    .app-person-row__line:hover button.app-person-row__rename,
+    .app-person-row__line:focus-within button.app-person-row__rename {
+        opacity: 1;
+    }
+
+    @media (hover: none), (pointer: coarse) {
+        .app-person-row__line button.app-person-row__rename {
+            opacity: 1;
+        }
+    }
+
     .app-person-row__who {
         overflow-wrap: anywhere;
     }

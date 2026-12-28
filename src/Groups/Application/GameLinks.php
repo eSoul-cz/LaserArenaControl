@@ -6,6 +6,7 @@ namespace App\Groups\Application;
 
 use App\Core\Telemetry\Telemetry;
 use App\Exceptions\GameModeNotFoundException;
+use App\Game\Application\Edit\HandResults;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\GameModels\Factory\GameModeFactory;
 use App\Groups\Domain\NameKey;
@@ -16,6 +17,7 @@ use App\Models\System;
 use Closure;
 use Dibi\Exception as DibiException;
 use Lsr\LgDomain\Game\Game;
+use Lsr\LgDomain\Game\Player;
 use Throwable;
 
 /**
@@ -138,6 +140,87 @@ final readonly class GameLinks
         } catch (Throwable $e) {
             $this->failed($e);
             return null;
+        }
+    }
+
+    /**
+     * Before a game that may join the group is read: who is added to the group meanwhile (a tablet) is committed first
+     * and seen by this transaction. A locking read takes no snapshot, so no other read may come before it.
+     */
+    public function hold(int $groupId): void {
+        if ( ! $this->switch->enabled) {
+            return;
+        }
+        try {
+            $this->repository->lock($groupId);
+        } catch (Throwable $e) {
+            $this->failed($e);
+        }
+    }
+
+    /**
+     * A game given to a group by hand, from the game list: its players become the group's people by the rule of taking
+     * a group over (an account, else a name, else a new person). The people of the group it leaves no longer play it,
+     * and what they paid for it goes to who plays it now; guests of other groups stay. Inside the edit of the game, in
+     * its transaction.
+     *
+     * @return array<int,int> Revision by group, for {@see self::publish()} after the commit
+     * @throws Throwable
+     */
+    public function regrouped(Game $game, ?int $from): array {
+        if ( ! $this->switch->enabled) {
+            return [];
+        }
+        $to = $game->groupId;
+        $members = array_values(array_filter(array_map(static fn (Player $player) => $player->rosterMemberId, $game->players())));
+        $groups = array_unique([...$this->repository->sessionGroups($to, $members), ...$this->repository->sessionGroups($from, [])]);
+        sort($groups);
+        foreach ($groups as $groupId) {
+            $this->repository->lock($groupId);
+        }
+
+        /** @var array<int,int> $left Person of the group the game leaves, by vest */
+        $left = [];
+        if ($from !== null && $from !== $to) {
+            $owners = $this->repository->memberGroups($members);
+            foreach ($game->players() as $player) {
+                if ($player->rosterMemberId !== null && ($owners[$player->rosterMemberId] ?? null) === $from) {
+                    $left[$player->vest] = $player->rosterMemberId;
+                    $player->rosterMemberId = null;
+                }
+            }
+            $this->repository->forgetPlayedAs($game->code, $from);
+        }
+        if ($to !== null && in_array($to, $groups, true)) {
+            $this->byName($to, $game);
+            foreach ($game->players() as $player) {
+                if (isset($left[$player->vest]) && $player->rosterMemberId !== null) {
+                    $this->repository->movePayment($left[$player->vest], $player->rosterMemberId, $game->code);
+                }
+            }
+        }
+
+        $revisions = [];
+        foreach ($groups as $groupId) {
+            $revisions[$groupId] = $this->repository->touch($groupId);
+        }
+
+        return $revisions;
+    }
+
+    /**
+     * Before a new game of a session group is stored that no load of LAC says who played: its players by their names.
+     */
+    public function named(int $groupId, Game $game): void {
+        if ( ! $this->switch->enabled) {
+            return;
+        }
+        try {
+            if ($this->repository->lock($groupId) && $this->repository->sessionGroups($groupId, []) !== []) {
+                $this->byName($groupId, $game);
+            }
+        } catch (Throwable $e) {
+            $this->failed($e);
         }
     }
 
@@ -363,6 +446,32 @@ final readonly class GameLinks
             }
         } catch (Throwable $e) {
             Telemetry::logger(LOG_DIR, 'groups')->exception($e);
+        }
+    }
+
+    /**
+     * Who is nobody's yet becomes a person of the group, by the account, else by the name. A result the staff gave to
+     * nobody keeps the name, and stays nobody's.
+     */
+    private function byName(int $groupId, Game $game): void {
+        $players = array_values(array_filter(
+            $game->players(),
+            static fn (Player $player) => trim($player->name) !== ''
+                && ($player->rosterMemberId !== null || ! HandResults::nobody($game, $player->vest)),
+        ));
+        $codes = $this->repository->codes(array_values(array_filter(array_map(static fn (Player $player) => $player->userId, $players))));
+        $vests = $this->people($groupId, array_map(
+            static fn (Player $player) => [
+                'vest'   => $player->vest,
+                'name'   => mb_substr(trim($player->name), 0, 50),
+                'code'   => $player->userId === null ? null : $codes[$player->userId] ?? null,
+                'person' => $player->rosterMemberId,
+                'team'   => null,
+            ],
+            $players,
+        ));
+        foreach ($players as $player) {
+            $player->rosterMemberId ??= $vests[$player->vest] ?? null;
         }
     }
 

@@ -16,7 +16,7 @@ import type { TeamPatch } from '@/new-game/groups-v2/api';
 import DividePanel from '@/new-game/groups-v2/DividePanel.vue';
 import { shownStars } from '@/new-game/groups-v2/people';
 import '@/new-game/groups-v2/PeoplePart.css';
-import SameNameDialog from '@/new-game/groups-v2/SameNameDialog.vue';
+import SameNameLine from '@/new-game/groups-v2/SameNameLine.vue';
 import { useAddPeople } from '@/new-game/groups-v2/useAddPeople';
 import type { GroupStore } from '@/new-game/groups-v2/useGroupStore';
 import { usePersonDrag, type DropTarget } from '@/new-game/groups-v2/usePersonDrag';
@@ -144,6 +144,7 @@ const rowHandlers = (person: Person) => ({
     <div ref="root" class="app-group-people" :data-dragging="drag ? true : undefined">
         <DividePanel v-if="group.persons.length > 1" :group="group" @divide="divide" />
         <p class="app-tablet__note">{{ langText('tablet.teams.hint') }}</p>
+        <SameNameLine :adding="adder" :persons="group.persons" :at="null" :open="adding" />
         <ul class="app-group-people__teams">
             <AppTeamCard
                 v-for="team in active"
@@ -179,9 +180,17 @@ const rowHandlers = (person: Person) => ({
                         :suggestions="suggestions"
                         :vests="vests"
                         :max-skill="3"
-                        @add="(draft) => add({ ...draft, team: keyOf(team) }, lines.get(keyOf(team)) ?? null)"
+                        @add="(draft) => add({ ...draft, team: keyOf(team) }, lines.get(keyOf(team)) ?? null, keyOf(team))"
                         @lines="(names) => addLines(names, keyOf(team))"
                         @query="suggest"
+                    />
+                    <SameNameLine
+                        v-if="adding === keyOf(team)"
+                        :adding="adder"
+                        :persons="group.persons"
+                        :at="keyOf(team)"
+                        :open="adding"
+                        @answered="lines.get(keyOf(team))?.focus()"
                     />
                 </template>
             </AppTeamCard>
@@ -216,7 +225,6 @@ const rowHandlers = (person: Person) => ({
         </section>
         <Teleport to="body">
             <AppDragGhost v-if="drag" :name="drag.name" :x="drag.x" :y="drag.y" />
-            <SameNameDialog :adding="adder" />
         </Teleport>
     </div>
 </template>

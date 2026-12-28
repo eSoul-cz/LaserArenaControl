@@ -33,6 +33,7 @@ if ($switch?->enabled !== true) {
 $groups = $this->group('/groups');
 $groups->get('', [GroupsController::class, 'list']);
 $groups->post('', [GroupsController::class, 'create']);
+$groups->get('running', [GroupsController::class, 'running']);
 
 $group = $groups->group('{groupId}');
 $group->get('', [GroupsController::class, 'detail']);

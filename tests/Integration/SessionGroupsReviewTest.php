@@ -561,6 +561,21 @@ final class SessionGroupsReviewTest extends TestCase
     }
 
     #[Test]
+    public function an_old_group_without_a_name_is_taken_over_under_its_date(): void {
+        $group = $this->oldGroup([]);
+        DB::update(GameGroup::TABLE, ['name' => '', 'created_at' => new DateTimeImmutable('2019-03-05 14:30:00')], ['[id_group] = %i', $group]);
+        ModelRepository::clearInstances();
+        $read = $this->service(GroupRepository::class)->find($group);
+        self::assertNotNull($read);
+
+        $this->service(GroupChanges::class)->adopt($read);
+
+        foreach ([['session_groups', '[id]'], [GameGroup::TABLE, '[id_group]']] as [$table, $key]) {
+            self::assertSame('Skupina 05.03.2019 14:30', DB::select($table, '[name]')->where($key . ' = %i', $group)->fetchSingle(false), $table);
+        }
+    }
+
+    #[Test]
     public function a_running_game_that_is_paid_stays_ticked_and_is_not_paid_twice(): void {
         $this->onConsole('started', 'ggg-700', [1 => [1 => 'Ada'], 2 => [2 => 'Bob']]);
         $group = $this->ok('POST', '/groups', ['fromGame' => 'evo5-playing']);

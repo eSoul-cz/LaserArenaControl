@@ -13,6 +13,7 @@ use App\Agent\State\AgentConnection;
 use App\Agent\State\AgentStateStore;
 use App\Core\Telemetry\Telemetry;
 use App\Devices\Device;
+use App\Groups\Application\GameLinks;
 use App\Http\Controllers\Api\AgentEndpoint;
 use App\Packs\PackIntake;
 use DateTimeImmutable;
@@ -54,6 +55,7 @@ readonly class AgentMessageHandler
         private LiveEventIntake $live,
         private int             $heartbeatSeconds = 15,
         private ?PackIntake     $packs = null,
+        private ?GameLinks      $groups = null,
         private ?LoggerInterface $logger = null,
     ) {
     }
@@ -173,7 +175,12 @@ readonly class AgentMessageHandler
                 $this->store->saveConnection($device->id, $connection->withSeen($now));
                 return [['type' => 'pong', 'at' => $this->text($message['at'] ?? null) ?? $this->time($now)]];
             case 'state':
-                $this->store->saveConnection($device->id, $connection->withState($this->state($message), $now));
+                $state = $this->state($message);
+                $this->store->saveConnection($device->id, $connection->withState($state, $now));
+                // Armed or counting down, and now standing by: the game was given up, and no file of the console says so
+                if ($state['console'] === 'STANDBY' && ($connection->state['console'] ?? null) === 'ARMED') {
+                    $this->groups?->cancelled((int) $device->systemId);
+                }
                 $this->live->refreshRules($device->systemId, $connection->run, $this->text($message['game'] ?? null));
                 return [];
             case 'result':

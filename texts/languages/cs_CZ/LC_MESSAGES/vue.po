@@ -37,6 +37,14 @@ msgstr[1] "%{count} lidé"
 msgstr[2] "%{count} lidí"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.prepared"
+msgid "+ %{count} připravená"
+msgid_plural "+ %{count} připravených"
+msgstr[0] "+ %{count} připravená"
+msgstr[1] "+ %{count} připravené"
+msgstr[2] "+ %{count} připravených"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.unpaid"
 msgid "%{count} nezaplatil"
 msgid_plural "%{count} nezaplatilo"
@@ -478,6 +486,11 @@ msgstr "Připravit hru"
 msgctxt "game.control.start"
 msgid "Spustit hru"
 msgstr "Spustit hru"
+
+#: texts/catalog/game.neon
+msgctxt "game.control.stillLoading"
+msgid "Hra se ještě nahrává do konzole. Spusťte ji, až se nahraje."
+msgstr "Hra se ještě nahrává do konzole. Spusťte ji, až se nahraje."
 
 #: texts/catalog/game.neon
 msgctxt "game.control.stop"

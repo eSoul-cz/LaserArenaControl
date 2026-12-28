@@ -233,6 +233,10 @@ sessionGroups:
 		solo: 'Sólo'
 		onTurn: 'na řadě'
 		count: 'her: %{count}'
+		prepared:
+			one: '+ %{count} připravená'
+			few: '+ %{count} připravené'
+			plural: '+ %{count} připravených'
 		sideOf: 'Strana hráče %{name}'
 		rotationHint: 'Každý hraje jednou, než někdo hraje znovu.'
 		size: 'Hráčů ve hře'

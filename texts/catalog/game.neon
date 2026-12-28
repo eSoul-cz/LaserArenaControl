@@ -14,6 +14,7 @@ game:
 		start: 'Spustit hru'
 		stop: 'Ukončit hru'
 		prepare: 'Připravit hru'
+		stillLoading: 'Hra se ještě nahrává do konzole. Spusťte ji, až se nahraje.'
 	row:
 		name: 'Přezdívka hráče na vestě %{vest}'
 		search: 'Vyhledat hráče'

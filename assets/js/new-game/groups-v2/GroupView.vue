@@ -64,12 +64,24 @@ async function endRename(save: boolean, refocus = false) {
 /** In the archive, or on the way there while it can still be taken back. */
 const archived = computed(() => props.group.state === 'archived' || props.archiving.pending(props.group.id));
 
+const archiveButton = useTemplateRef<InstanceType<typeof AppButton>>('archiveButton');
+const takeBack = useTemplateRef<InstanceType<typeof AppColorButton>>('takeBack');
 async function archive() {
     const { id, state } = props.group;
-    if (props.archiving.undo(id)) return;
-    if (state === 'active' && unpaid.value) return props.archiving.archive(props.group, unpaid.value);
+    if (state === 'active' && unpaid.value) {
+        props.archiving.archive(props.group, unpaid.value);
+        // The pressed button is gone: the focus goes to the way back
+        await nextTick();
+        (takeBack.value?.$el as HTMLElement | undefined)?.focus();
+        return;
+    }
     await props.store.write(id, (api) => (state === 'active' ? api.archive(id) : api.restore(id)));
     emit('changed');
+}
+async function keep() {
+    props.archiving.undo(props.group.id);
+    await nextTick();
+    (archiveButton.value?.$el as HTMLElement | undefined)?.focus();
 }
 
 const meta = computed(() =>
@@ -139,8 +151,9 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
                 </p>
             </div>
             <PhoneCode v-if="group.state === 'active' && group.phone" :group="group" :api="store.api" />
-            <TabletSend v-if="group.state === 'active'" :group="group" :store="store" />
-            <AppButton variant="ghost" size="s" @click="archive">
+            <!-- While the archiving can be taken back, "Zpět" below is the one way back: archiving takes the tablet back itself. -->
+            <TabletSend v-if="group.state === 'active' && !archiving.pending(group.id)" :group="group" :store="store" />
+            <AppButton v-if="!archiving.pending(group.id)" ref="archiveButton" variant="ghost" size="s" @click="archive">
                 <i class="fa-solid" :class="archived ? 'fa-rotate-left' : 'fa-box-archive'" aria-hidden="true"></i>
                 {{ archived ? langText('sessionGroups.restore') : langText('sessionGroups.archive') }}
             </AppButton>
@@ -157,7 +170,7 @@ onBeforeUnmount(() => narrow.removeEventListener('change', follow));
             <span>{{
                 langTextPlural('sessionGroups.archiving.unpaid.one', 'sessionGroups.archiving.unpaid.plural', unpaid, { count: unpaid })
             }}</span>
-            <AppColorButton size="s" outline icon="rotate-left" @click="archiving.undo(group.id)">{{
+            <AppColorButton ref="takeBack" size="s" outline icon="rotate-left" @click="keep">{{
                 langText('sessionGroups.archiving.undo')
             }}</AppColorButton>
         </div>

@@ -74,6 +74,8 @@ const variationsOpen = defineModel<boolean>('variationsOpen', { required: true }
 const emit = defineEmits<{
     load: [];
     start: [];
+    /** Start pressed while the console is still loading. */
+    startEarly: [];
     stop: [];
     prepare: [];
     selectLastGame: [code: string];
@@ -130,6 +132,7 @@ const system = useSystemChoice(props.page.system);
                 :busy="command"
                 @load="emit('load')"
                 @start="emit('start')"
+                @early="emit('startEarly')"
                 @stop="emit('stop')"
                 @prepare="emit('prepare')"
             />

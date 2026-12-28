@@ -142,3 +142,24 @@ it('takes the people picked by hand straight onto the vests, without a game in t
     expect(button('Rovnou na vesty').disabled).toBe(true);
     app.unmount();
 });
+
+it('says how many of a person’s games are only prepared, beside those played', async () => {
+    const fake = new FakeGroups([
+        fakeGroup(1, 'Testers', { persons: [fakePerson(11, 'Anna', { played: 3, queued: 2 }), fakePerson(12, 'Bob', { played: 3 })] }),
+    ]);
+    const store = useGroupStore(new GroupsApi(fake.send), '');
+    const group = (await store.load(1))!;
+    const people = useVestPeople({ form: newForm(), store, vests: [], storage: memoryStorage() });
+    const host = document.body.appendChild(document.createElement('div'));
+    const app = createApp({ render: () => h(PrepareGame, { group, store, people, teams: [...catalog().teams], vests: [1, 2] }) });
+    app.mount(host);
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) => item.textContent!.trim() === 'Z hráčů')!.click();
+    await nextTick();
+
+    // Who has less to come is the next one
+    expect([...host.querySelectorAll('li')].map((row) => row.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        expect.stringMatching(/^Bob her: 3(?! \+)/),
+        expect.stringMatching(/^Anna her: 3 \+ 2 připravené/),
+    ]);
+    app.unmount();
+});

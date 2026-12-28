@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { langText } from '@/copy';
+import { langText, langTextPlural } from '@/copy';
 import {
     activeTeams,
     AppCheckbox,
@@ -18,6 +18,7 @@ import type { GroupsApi } from './api';
 import './PrepareGame.css';
 import RotationPart, { type RotationSettings } from './RotationPart.vue';
 import { pill, sideName, teamSides } from './sides';
+import { personTurns } from './turns';
 import type { GroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
 
@@ -99,20 +100,23 @@ const solo = ref(false);
 /** By person id. */
 const colours = shallowReactive(new Map<number, TeamKey | null>());
 const ticked = shallowReactive(new Set<number>());
-/** Those whose turn it is first, then who has played least. */
+/** By person id: the games not played yet, those in the line and the one on the vests, as "Střídání" counts them. */
+const prepared = computed(() => new Map(personTurns(props.group).map((turn) => [turn.person.id, turn.prepared])));
+const games = (person: Person) => person.played + prepared.value.get(person.id)!;
+/** Those whose turn it is first, then who has had the fewest games. */
 const waiting = computed(() =>
     props.group.persons
         .filter((person) => !person.paused)
-        .sort(
-            (a, b) => Number(b.onTurn) - Number(a.onTurn) || a.played + a.queued - b.played - b.queued || a.displayName.localeCompare(b.displayName),
-        ),
+        .sort((a, b) => Number(b.onTurn) - Number(a.onTurn) || games(a) - games(b) || a.displayName.localeCompare(b.displayName)),
 );
+function count(person: Person): string {
+    const played = langText('sessionGroups.play.count', { count: String(person.played) });
+    const coming = prepared.value.get(person.id)!;
+    if (!coming) return played;
+    return `${played} ${langTextPlural('sessionGroups.play.prepared.one', 'sessionGroups.play.prepared.plural', coming, { count: coming })}`;
+}
 const meta = (person: Person) =>
-    [
-        person.onTurn && langText('sessionGroups.play.onTurn'),
-        person.playing && langText('sessionGroups.person.playing'),
-        langText('sessionGroups.play.count', { count: String(person.played + person.queued) }),
-    ]
+    [person.onTurn && langText('sessionGroups.play.onTurn'), person.playing && langText('sessionGroups.person.playing'), count(person)]
         .filter(Boolean)
         .join(' · ');
 const manual = computed(() => {

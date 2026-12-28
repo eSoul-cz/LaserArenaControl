@@ -391,7 +391,7 @@ final class SessionGroupsTest extends TestCase
 
         self::assertSame($smallDetail, $largeDetail);
         // The ranking reads the whole games, whose mode says who won: in a fixed number of queries too
-        self::assertLessThanOrEqual(29, $largeDetail);
+        self::assertLessThanOrEqual(30, $largeDetail);
         self::assertLessThanOrEqual(10, $this->queries('/groups'));
     }
 

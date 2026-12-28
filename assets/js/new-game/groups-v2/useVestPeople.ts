@@ -19,7 +19,7 @@ import {
     type VestNote,
 } from '@/design-system';
 import { asSkill, isActive, starScale } from '@/game-form/players';
-import type { GameMode } from '@/game-form/types';
+import type { GameMode, PlayerRecord } from '@/game-form/types';
 import type { GameForm } from '@/game-form/useGameForm';
 import {
     computed,
@@ -89,6 +89,11 @@ export interface VestPeople {
     pick(vest: number, id: number): void;
     /** What is typed on the vest stays: the group's person of that name or account takes it. */
     commit(vest: number): void;
+    /**
+     * A LaserLiga account picked for the vest. A person of the group on it keeps it, and the load stores the account with
+     * them, unless they or somebody else of the group has another one: then it is another player.
+     */
+    pickAccount(vest: number, record: PlayerRecord): void;
     /** Two people of the group are one; the vests follow. */
     merge(groupId: number, person: number, into: number): Promise<void>;
     /** The last merge of the group, while it can be taken back. */
@@ -213,6 +218,24 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         if (!person || onVests.value.has(person.id)) return;
         typed.set(person.id, player.code);
         takeRow(group, person, vest);
+    }
+
+    function pickAccount(vest: number, record: PlayerRecord): void {
+        const group = formGroup.value;
+        const id = form.players[vest]?.personId;
+        const person = group?.persons.find((item) => item.id === id);
+        form.pickPlayer(vest, record);
+        if (
+            !group ||
+            !person ||
+            (person.code !== null && person.code !== record.code) ||
+            group.persons.some((item) => item.id !== person.id && item.code === record.code)
+        ) {
+            commit(vest);
+            return;
+        }
+        form.setPerson(vest, { id: person.id, name: record.nickname, code: record.code }, false);
+        if (typed.has(person.id)) typed.set(person.id, record.code);
     }
 
     function pick(vest: number, id: number): void {
@@ -736,6 +759,7 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         options,
         pick,
         commit,
+        pickAccount,
         merge,
         merged: (groupId) => merges.get(groupId),
         unmerge,

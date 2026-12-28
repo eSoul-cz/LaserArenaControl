@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { langText, langTextPlural } from '../../../copy';
 import { announce } from '../announce';
 import '../AppField/AppField.css';
@@ -10,8 +10,9 @@ import './AppUserSearch.css';
 
 /**
  * Looks a registered player up by name, code or whole e-mail. The page searches (local and public together, after a pause
- * in the typing) and hands the answers in; the query starts as the row's name. ↓ goes from the field into the list, ↑ ↓
- * move in it, Enter or a press picks; Enter in the field does nothing. A tap beside the dialog does not close it.
+ * in the typing) and hands the answers in; the query starts as the row's name, selected so that typing replaces it. ↓ goes
+ * from the field into the list, ↑ ↓ move in it, Enter or a press picks; Enter in the field picks the only result of a
+ * finished search. A tap beside the dialog does not close it.
  */
 const props = defineProps<{ results: readonly PlayerRecord[]; loading: boolean }>();
 const emit = defineEmits<{ pick: [result: PlayerRecord]; close: [] }>();
@@ -30,6 +31,21 @@ watch(
         );
     },
 );
+
+/** The field takes the focus first after each opening: only then is the row's name selected. */
+let opened = true;
+watch(open, (value) => (opened ||= value), { flush: 'sync' });
+function selectName(event: FocusEvent) {
+    if (!opened) return;
+    opened = false;
+    const field = event.target as HTMLInputElement;
+    // WebKit puts its caret after the focus event: the selection made inside it would be lost.
+    void nextTick(() => field.select());
+}
+function enter() {
+    const [only, ...more] = props.results;
+    if (only && !more.length && !props.loading) pick(only);
+}
 
 const root = ref<HTMLElement>();
 const buttons = () => [...(root.value?.querySelectorAll<HTMLButtonElement>('.app-user-search__result') ?? [])];
@@ -63,7 +79,8 @@ function pick(result: PlayerRecord) {
                 :label="langText('dialogs.search.label')"
                 :placeholder="langText('dialogs.search.placeholder')"
                 @keydown.down.prevent="down"
-                @keydown.enter.prevent
+                @focus="selectName"
+                @keydown.enter.prevent="enter"
             />
             <ul v-if="results.length" class="app-user-search__results" :aria-label="langText('dialogs.search.results')">
                 <li v-for="result in results" :key="result.code">

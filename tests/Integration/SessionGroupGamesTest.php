@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Agent\Protocol\AgentMessageHandler;
 use App\Core\Info;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Devices\DeviceRegistry;
+use App\Devices\DeviceType;
 use App\Game\Application\Query\GameReader;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Evo5\Game as ConsoleGame;
 use App\GameModels\Game\Lasermaxx\Evo5\Player as ConsolePlayer;
+use App\Groups\Infrastructure\CurrentGame;
+use App\Groups\Infrastructure\CurrentGames;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Http\Controllers\GameControl;
 use App\Models\GameGroup;
@@ -848,6 +853,119 @@ final class SessionGroupGamesTest extends TestCase
         return $ids;
     }
 
+    #[Test]
+    public function an_account_picked_on_the_vest_of_a_person_stays_with_the_person(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Terka'], ['code' => '9-TERKA']);
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Míša'], ['code' => '9-MISA1']);
+
+        $this->load($group, [
+            2 => ['name' => 'Thor', 'person' => $people['Kuba'], 'code' => '9-THOR1', 'team' => '1'],
+            // Who has an account keeps it, and one account is one person of the group
+            3 => ['name' => 'Jiný', 'person' => $people['Terka'], 'code' => '9-OTHER', 'team' => '1'],
+            4 => ['name' => 'Míša 2', 'person' => $people['Robin'], 'code' => '9-MISA1', 'team' => '2'],
+        ], []);
+
+        $codes = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'code', 'displayName');
+        self::assertSame(['9-THOR1', '9-TERKA', '9-MISA1'], [$codes['Kuba'], $codes['Terka'], $codes['Míša']]);
+        self::assertSame(1, count(array_keys($codes, '9-MISA1', true)));
+    }
+
+    #[Test]
+    public function a_group_made_before_the_console_reports_the_load_gets_its_result(): void {
+        // The console writes its file some seconds after a load and after a start, and the agent sends it later still
+        Info::set('evo5-game-loaded', null);
+        Info::set('evo5-game-started', null);
+        $this->load(
+            null,
+            [2 => ['name' => 'Ada', 'team' => '1'], 4 => ['name' => 'Bob', 'team' => '2']],
+            [1 => ['name' => 'Green team'], 2 => ['name' => 'Blue team']],
+        );
+
+        $running = $this->ok('GET', '/groups/running?system=evo5');
+        self::assertSame(['evo5-loaded', null, ['Ada', 'Bob']], [$running['code'], $running['group'], $running['names']]);
+        $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
+
+        $this->import($this->resultFile(null));
+        $detail = $this->ok('GET', '/groups/' . $made['id']);
+        self::assertSame(1, $detail['games']);
+        self::assertSame(['Ada' => 1, 'Bob' => 1], array_column($detail['persons'], 'owed', 'displayName'));
+        // The result is in: the load is on the console no more
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+    }
+
+    #[Test]
+    public function a_group_made_with_the_code_read_before_the_start_takes_the_started_game(): void {
+        $this->onConsole('started', 'ccc-100', [1 => [2 => 'Ada']]);
+
+        $made = $this->ok('POST', '/groups', ['fromGame' => 'evo5-loaded']);
+
+        self::assertSame($made['id'], (int) DB::select('session_loads', '[group_id]')->where('[load_id] = %s', 'ccc-100')->fetchSingle(false));
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function cancels(): iterable {
+        yield 'stopped in LAC' => ['lac'];
+        yield 'stopped on the console' => ['console'];
+    }
+
+    #[Test]
+    #[DataProvider('cancels')]
+    public function a_game_cancelled_in_the_countdown_is_over_and_a_new_group_gets_the_next_one(string $where): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $first = $this->load($group, [2 => ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1']], []);
+        $this->starting($first, '+20 seconds');
+        self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+
+        $where === 'lac' ? $this->stop() : $this->consoleStates('ARMED', 'STANDBY');
+
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertFalse($this->ok('GET', '/groups/' . $group)['playing']);
+        $this->load(null, [2 => ['name' => 'Nový', 'team' => '1']], []);
+        $running = $this->ok('GET', '/groups/running?system=evo5');
+        self::assertSame(['evo5-loaded', null, ['Nový']], [$running['code'], $running['group'], $running['names']]);
+        $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
+        $loads = array_column(DB::select('session_loads', '[load_id], [group_id]')->fetchAll(cache: false), 'group_id', 'load_id');
+        self::assertSame([$group, $made['id']], [(int) $loads[$first], (int) end($loads)]);
+        self::assertCount(2, $loads);
+    }
+
+    #[Test]
+    public function a_game_under_way_is_not_cancelled_by_stop(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $load = $this->load($group, [2 => ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1']], []);
+        $this->starting($load, '-5 seconds');
+
+        // It ends early, and its result is still to come
+        $this->stop();
+
+        self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+    }
+
+    /** The console's file of the load says the game starts then: a countdown writes its start ahead */
+    private function starting(string $loadId, string $start): void {
+        $this->onConsole('started', $loadId, [1 => [2 => 'Kuba']]);
+        $state = Info::get('evo5-game-started');
+        $state->start = new DateTimeImmutable($start);
+        Info::set('evo5-game-started', $state);
+    }
+
+    /** What the agent of the console says of it, one state after another */
+    private function consoleStates(string ...$states): void {
+        $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+        $registry = App::getContainer()->getByType(DeviceRegistry::class);
+        $device = $registry->register(DeviceType::AGENT, 'groups test', $system)->device;
+        $lines = [['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => 'run-groups']];
+        foreach ($states as $state) {
+            $lines[] = ['type' => 'state', 'console' => $state];
+        }
+        App::getContainer()->createInstance(AgentMessageHandler::class, ['heartbeatSeconds' => 15])->handleBody(
+            $device,
+            implode('', array_map(static fn (array $line) => json_encode($line, JSON_THROW_ON_ERROR) . "\n", $lines)),
+        );
+    }
+
     /** @return list<int> The prepared games of the group, in their order */
     private function line(int $group): array {
         return array_column($this->ok('GET', '/groups/' . $group)['queue'], 'id');
@@ -1085,6 +1203,13 @@ final class SessionGroupGamesTest extends TestCase
         preg_match('/^TIMING\{[^,]+,[^,]+,[^,]+,\s*(\d+)/m', (string) file_get_contents(self::RESULT), $match);
         $loadTime = (DateTimeImmutable::createFromFormat('YmdHis', $match[1] ?? '') ?: self::fail('No start'))->getTimestamp() - 60;
         DB::update('session_loads', ['load_id' => $hash . '-' . $loadTime], ['[load_id] = %s', $loadId]);
+        // What LAC remembers of the load is of the same load
+        $memory = Info::get(CurrentGames::MEMORY);
+        $sent = $memory['sent']['evo5'] ?? null;
+        if ($sent?->loadId === $loadId) {
+            $memory['sent']['evo5'] = new CurrentGame(...[...get_object_vars($sent), 'loadId' => $hash . '-' . $loadTime]);
+            Info::set(CurrentGames::MEMORY, $memory);
+        }
         $meta = json_encode(
             ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA'] + ($groupId === null ? [] : ['group' => $groupId]),
             JSON_THROW_ON_ERROR,

@@ -19,7 +19,8 @@ const props = withDefaults(
     }>(),
     { controlEnabled: true, preparedEnabled: true, busy: undefined },
 );
-const emit = defineEmits<{ load: []; start: []; stop: []; prepare: [] }>();
+/** `early`: Start pressed while the load is still on its way to the console. It is not sent; the page says why. */
+const emit = defineEmits<{ load: []; start: []; stop: []; prepare: []; early: [] }>();
 
 // UNKNOWN allows all, as today's page does: the server decides, and a console that cannot be read must not lock the staff out.
 const allowed = computed(() => ({
@@ -30,6 +31,7 @@ const allowed = computed(() => ({
 /** A button that cannot be used now stays focusable (`aria-disabled`): disabling the pressed one would drop the focus. */
 const blocked = (command: 'load' | 'start' | 'stop') => !!props.busy || !allowed.value[command];
 function send(command: 'load' | 'start' | 'stop') {
+    if (command === 'start' && props.busy === 'load') emit('early');
     if (blocked(command)) return;
     if (command === 'load') emit('load');
     else if (command === 'start') emit('start');

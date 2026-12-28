@@ -85,6 +85,30 @@ describe('people of a group on the vests', () => {
         expect(form.toLoadBody('load').player[1]).not.toHaveProperty('person');
     });
 
+    it('keeps a person on the vest an account is picked for; the load then stores it with them', async () => {
+        const { form, people, a, person } = await setup();
+        people.put(a, person(11));
+
+        people.pickAccount(1, { nickname: 'Thor', code: '9-THOR1', rank: 500 });
+
+        expect(form.players[1]).toMatchObject({ personId: 11, name: 'Thor', code: '9-THOR1', team: 0 });
+        expect(form.toLoadBody('load').player[1]).toMatchObject({ person: '11', code: '9-THOR1' });
+    });
+
+    it('an account of somebody else than the vest’s person is another player; the vest keeps its colour', async () => {
+        const { form, people, store, server } = await setup();
+        server.change(1, (group) => (group.persons.find((item) => item.id === 11)!.code = '9-ANNA1'));
+        const group = (await store.load(1))!;
+        people.put(
+            group,
+            group.persons.find((item) => item.id === 11)!,
+        );
+
+        people.pickAccount(1, { nickname: 'Thor', code: '9-THOR1', rank: 500 });
+
+        expect(form.players[1]).toMatchObject({ personId: undefined, name: 'Thor', code: '9-THOR1', team: 0 });
+    });
+
     it('asks before adding into the game of another group; adding keeps the group, switching takes it', async () => {
         const { form, people, a, b, person, rows } = await setup();
         people.put(a, person(11));

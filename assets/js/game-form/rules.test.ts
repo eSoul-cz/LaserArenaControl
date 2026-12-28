@@ -229,7 +229,7 @@ describe('what a row takes from a person of a group', () => {
         expect(row(form)).toEqual(blank);
     });
 
-    it('goes when another person or a registered player takes the row', () => {
+    it('goes when another person or a registered player takes the row; the colour stays under an account', () => {
         const form = newForm();
         form.putPerson(1, honza, 1);
         form.takePerson(1, { id: 2, name: 'Karel', code: null, skill: 2 }, null);
@@ -237,7 +237,7 @@ describe('what a row takes from a person of a group', () => {
 
         form.putPerson(1, honza, 1);
         form.pickPlayer(1, { nickname: 'Karel', code: 'k', rank: 100 });
-        expect(row(form)).toMatchObject({ handSkill: false, team: null });
+        expect(row(form)).toMatchObject({ handSkill: false, team: 1 });
     });
 
     it('goes after a reload too', () => {

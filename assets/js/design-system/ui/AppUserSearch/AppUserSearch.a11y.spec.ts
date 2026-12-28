@@ -31,6 +31,32 @@ test('AppUserSearch › types, moves into the results with the arrows and picks'
     await expect(page.locator('[data-log]').first()).toHaveText('pick 9-TST02');
 });
 
+test('AppUserSearch › opened on a name: typing replaces it, and Enter takes the only result', async ({ page }) => {
+    await openStory(page, 'lac-nová-hra-appusersearch--stavy');
+    const button = page.getByRole('button', { name: 'Nalezeno', exact: true });
+    const field = dialog(page).getByRole('searchbox', { name: 'Hledat...' });
+    const results = dialog(page).locator('.app-user-search__result');
+    // Each opening, not the first one only.
+    for (const code of ['9-TST02', '9-TST03']) {
+        await button.press('Enter');
+        await expect(field).toBeFocused();
+        await page.keyboard.type(code);
+        await expect(field).toHaveValue(code);
+        await expect(results).toHaveCount(1);
+        await page.keyboard.press('Enter');
+        await expect(dialog(page)).toBeHidden();
+        await expect(page.locator('[data-log]').nth(2)).toHaveText(`pick ${code}`);
+    }
+});
+
+test('AppUserSearch › Enter waits for the whole search', async ({ page }) => {
+    await openStory(page, 'lac-nová-hra-appusersearch--stavy');
+    await page.getByRole('button', { name: 'Hledá se' }).press('Enter');
+    await expect(dialog(page).locator('.app-user-search__result')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toBeVisible();
+});
+
 test('AppUserSearch › Esc and a press beside it close it; nothing found is said', async ({ page }) => {
     await page.setViewportSize({ width: 1180, height: 820 });
     await openStory(page, 'lac-nová-hra-appusersearch--prazdny');

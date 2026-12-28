@@ -20,6 +20,7 @@ use App\Models\System;
 use App\Services\EventService;
 use Closure;
 use DateTimeImmutable;
+use DateTimeInterface;
 use Dibi\Exception as DibiException;
 use Lsr\LgDomain\Game\Game;
 use Lsr\LgDomain\Game\Player;
@@ -118,8 +119,8 @@ final readonly class GameLinks
      * @return bool The game was given up before it started, so its time does not run
      * @throws Throwable
      */
-    public function givenUp(array $meta): bool {
-        return $this->current->wasCancelled($meta);
+    public function givenUp(array $meta, ?DateTimeInterface $start): bool {
+        return $this->current->wasCancelled($meta, $start);
     }
 
     /**

@@ -1028,6 +1028,23 @@ final class SessionGroupGamesTest extends TestCase
         $where === 'lac' ? $this->stop() : $this->consoleStates('ARMED', 'STANDBY');
 
         self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+        // The same load started again, without a new one: LAC sends its last load file anew, or the console arms it
+        $this->starting('ddd-100', '+40 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+    }
+
+    /** Stop right after Start: the console's file of the start is still on its way */
+    #[Test]
+    public function a_start_file_that_comes_after_the_stop_is_of_the_cancelled_start(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $load = $this->load($group, [2 => ['name' => 'Kuba', 'team' => '1']], []);
+        $this->stop();
+
+        $this->starting($load, '+18 seconds');
+        self::assertTrue($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
+
+        $this->starting($load, '+40 seconds');
+        self::assertFalse($this->ok('GET', '/api/game/loaded?system=evo5')['ended']);
     }
 
     /** The console's file of the load says the game starts then: a countdown writes its start ahead */

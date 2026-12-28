@@ -116,7 +116,7 @@ class GameHelpers extends ApiController
             'finished'          => $game->isFinished(),
             // Also given up in the countdown: the console writes nothing that would say so
             'ended' => ($game instanceof GameView ? $game->isFinished() : $game->isEnded())
-                || $this->groupLinks->givenUp($game->getMeta()),
+                || $this->groupLinks->givenUp($game->getMeta(), $game->start),
             'loadTime'          => $game->fileTime?->getTimestamp(),
             'startTime'         => $game->start?->getTimestamp(),
             'endTime'           => $game->end?->getTimestamp(),

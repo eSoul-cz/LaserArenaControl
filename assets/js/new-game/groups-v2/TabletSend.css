@@ -26,4 +26,9 @@
     .app-tablet-send__who small {
         color: var(--text-muted);
     }
+
+    .app-tablet-send__ask {
+        flex-basis: 100%;
+        overflow-wrap: anywhere;
+    }
 }

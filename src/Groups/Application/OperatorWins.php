@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Groups\Application;
 
 use App\Groups\Application\View\GroupDetail;
+use App\Groups\Application\View\Person;
 use App\Groups\Application\View\QueuedGame;
 use App\Groups\Application\View\Team;
+use Closure;
 
 /**
  * The operator's version holds (G-36): a tablet says what it saw of the thing it changes, and the change is refused when
@@ -48,12 +50,39 @@ final readonly class OperatorWins
     }
 
     /**
+     * A team is removed only as the tablet showed it, and not one of a game the operator prepared.
+     *
      * @param list<int> $people Who the tablet saw in the team it removes
      *
      * @throws GroupError
      */
-    public function removedTeam(int $groupId, int $teamId, array $people): void {
-        self::same($people, $this->teamOf($this->detail($groupId), $teamId)->people) || throw self::refused();
+    public function removedTeam(int $groupId, int $teamId, string $name, array $people): void {
+        $group = $this->detail($groupId);
+        $team = $this->teamOf($group, $teamId);
+        ($team->name === $name && self::same($people, $team->people)) || throw self::refused();
+        self::notPrepared($group, static fn (array $side): bool => $side['teamId'] === $teamId);
+    }
+
+    /**
+     * A person is removed only as the tablet showed them.
+     *
+     * @param array{name:string,stars:int|null,preferredVest:int|null,paused:bool,teamId:int|null} $was
+     *
+     * @throws GroupError
+     */
+    public function removedPerson(int $groupId, int $personId, array $was): void {
+        $group = $this->detail($groupId);
+        $person = array_find($group->persons, static fn (Person $person) => $person->id === $personId)
+            ?? throw GroupError::notFound();
+        $now = [
+            'name'          => $person->displayName,
+            'stars'         => $person->stars,
+            'preferredVest' => $person->preferredVest,
+            'paused'        => $person->paused,
+            'teamId'        => $person->teamId,
+        ];
+        $was === $now || throw self::refused();
+        self::notPrepared($group, static fn (array $side): bool => in_array($personId, $side['people'], true));
     }
 
     /**
@@ -122,6 +151,21 @@ final readonly class OperatorWins
                 || throw GroupError::invalid(lang('Neplatná hodnota: %s', context: 'groups', format: ['was']));
             // Already so: a second tap before the first one's answer changes nothing
             $was[$field] === $now[$field] || $value === $now[$field] || throw self::refused();
+        }
+    }
+
+    /**
+     * What is in a game the operator prepared is not a tablet's to remove.
+     *
+     * @param Closure(array{color:int,teamId:int|null,people:list<int>}): bool $holds
+     *
+     * @throws GroupError
+     */
+    private static function notPrepared(GroupDetail $group, Closure $holds): void {
+        foreach ($group->queue as $item) {
+            if ($item->addedBy !== 'tablet' && array_any($item->sides, $holds)) {
+                throw GroupError::conflict('staff', lang('Tohle upraví jen obsluha.', context: 'groups'));
+            }
         }
     }
 

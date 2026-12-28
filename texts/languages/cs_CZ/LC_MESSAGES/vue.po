@@ -2237,9 +2237,24 @@ msgid "Zapomenout tablet %{name}"
 msgstr "Zapomenout tablet %{name}"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.forgetAsk"
+msgid "Zapomenout tablet %{name}? Bude se muset přihlásit znovu."
+msgstr "Zapomenout tablet %{name}? Bude se muset přihlásit znovu."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.forgetYes"
+msgid "Zapomenout"
+msgstr "Zapomenout"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.tablet.here"
 msgid "ukazuje tuto skupinu"
 msgstr "ukazuje tuto skupinu"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.tablet.keep"
+msgid "Ponechat"
+msgstr "Ponechat"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.tablet.none"

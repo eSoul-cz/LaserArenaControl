@@ -5,7 +5,8 @@ import type { PersonPatch } from '@/new-game/groups-v2/api';
 import { storedStars } from '@/new-game/groups-v2/people';
 import { useGroupStore } from '@/new-game/groups-v2/useGroupStore';
 import { useTeamKeys } from '@/new-game/groups-v2/useTeamKeys';
-import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import { HttpError } from '@/utils/http';
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { TabletApi, type PersonWas, type TabletSent } from './api';
 import PersonSheet, { type SheetValues } from './PersonSheet.vue';
 import TabletPeople from './TabletPeople.vue';
@@ -25,23 +26,48 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ lost: [] }>();
 
+/** After a first read that failed: the same revision asks for no other. */
+const RETRY_MS = 5_000;
+
 const api = new TabletApi(props.sent.token, () => emit('lost'));
 const store = useGroupStore(api, props.eventsUrl);
 const id = props.sent.groupId;
 const group = computed(() => store.get(id));
-const read = () => void store.load(id);
-read();
+let retry: number | undefined;
+let gone = false;
+async function read() {
+    window.clearTimeout(retry);
+    if (!(await store.load(id)) && !gone) retry = window.setTimeout(() => void read(), RETRY_MS);
+}
+onBeforeUnmount(() => {
+    gone = true;
+    window.clearTimeout(retry);
+});
+void read();
 watch(
     () => props.sent.revision,
-    (revision) => revision > (group.value?.revision ?? -1) && read(),
+    (revision) => revision > (group.value?.revision ?? -1) && void read(),
 );
-watch(() => props.wake, read);
+watch(
+    () => props.wake,
+    () => void read(),
+);
 
 const keyOf = useTeamKeys();
-const write = (task: () => Promise<unknown>) => store.write(id, task);
-const patch = (person: Person, data: PersonPatch, was: PersonWas) => void write(() => api.updatePerson(id, person.id, data, was));
+const write = <T,>(task: () => Promise<T>) => store.write(id, task);
+/** A tap says what was shown then, and at which revision: its write may wait behind another. */
+function patch(person: Person, data: PersonPatch, was: PersonWas) {
+    const shown = group.value!.revision;
+    void write(() => api.updatePerson(id, person.id, data, was, shown));
+}
 
+/* The sheet of one person. It stays, with what is typed in it, until LAC has taken what it says. */
 const editing = shallowRef<number | null>(null);
+/** The revision the open sheet shows. */
+let openedAt = 0;
+const saving = shallowRef(false);
+const problem = shallowRef('');
+const sheet = useTemplateRef<InstanceType<typeof PersonSheet>>('sheet');
 const edited = computed(() => group.value?.persons.find((person) => person.id === editing.value) ?? null);
 const active = computed(() => (group.value ? activeTeams(group.value) : []));
 const choices = computed(() =>
@@ -52,16 +78,44 @@ const teamKey = computed(() => {
     return team ? keyOf(team) : null;
 });
 
+function edit(person: Person) {
+    openedAt = group.value!.revision;
+    problem.value = '';
+    editing.value = person.id;
+}
+function close() {
+    editing.value = null;
+}
+
 const acts: PersonActs = {
-    edit: (person) => (editing.value = person.id),
+    edit,
     wish: (person, vest) => patch(person, { preferredVest: vest }, { preferredVest: person.preferredVest }),
     stars: (person, shown) => patch(person, { stars: storedStars(shown, 3) }, { stars: person.stars }),
     pause: (person) => patch(person, { paused: !person.paused }, { paused: person.paused }),
 };
 
+/** A write of the sheet: it closes once LAC took it, else it says why and shows what is there now. */
+async function fromSheet(person: Person, task: (shown: number) => Promise<unknown>) {
+    const shown = openedAt;
+    saving.value = true;
+    problem.value = '';
+    const done = await write(async () => {
+        try {
+            return await task(shown);
+        } catch (error) {
+            problem.value = error instanceof HttpError ? error.detail || error.title : langText('shell.error.title');
+            throw error;
+        }
+    });
+    saving.value = false;
+    if (editing.value !== person.id) return;
+    if (done !== undefined) return close();
+    openedAt = group.value!.revision;
+    sheet.value?.refresh();
+}
+
 /** Only what was changed in the sheet is written, against what it showed when it opened. */
 function save(values: SheetValues, was: SheetValues, person: Person) {
-    editing.value = null;
     const data: PersonPatch = {};
     const seen: PersonWas = {};
     if (values.name !== was.name) {
@@ -73,36 +127,37 @@ function save(values: SheetValues, was: SheetValues, person: Person) {
         seen.preferredVest = was.preferredVest;
     }
     if (values.team === was.team) {
-        if (Object.keys(data).length) patch(person, data, seen);
-        return;
+        if (!Object.keys(data).length) return close();
+        return void fromSheet(person, (shown) => api.updatePerson(id, person.id, data, seen, shown));
     }
     const choice = values.team;
-    void write(async () => {
+    void fromSheet(person, async (shown) => {
         if (typeof choice === 'string') {
-            const made = await api.addTeam(id, { name: choice, people: [person.id], was: [{ id: person.id, teamId: person.teamId }] });
+            const made = await api.addTeam(id, { name: choice, people: [person.id], was: [{ id: person.id, teamId: person.teamId }] }, shown);
             store.apply(made);
-            return Object.keys(data).length ? api.updatePerson(id, person.id, data, seen) : made;
+            return Object.keys(data).length ? api.updatePerson(id, person.id, data, seen, shown) : made;
         }
         const team = choice === null ? null : (active.value.find((item) => keyOf(item) === choice)?.id ?? null);
-        return api.updatePerson(id, person.id, { ...data, teamId: team }, { ...seen, teamId: person.teamId });
+        return api.updatePerson(id, person.id, { ...data, teamId: team }, { ...seen, teamId: person.teamId }, shown);
     });
 }
-function remove(person: Person) {
-    editing.value = null;
-    void write(() => api.removePerson(id, person.id));
+/** As the sheet showed them. */
+function remove({ id: personId, displayName: name, stars, preferredVest, paused, teamId }: Person) {
+    const person = edited.value!;
+    void fromSheet(person, (shown) => api.removePerson(id, personId, { name, stars, preferredVest, paused, teamId }, shown));
 }
 
 /* The group's name: what was there when the typing began is what it is saved against. */
 const title = ref('');
-let titleWas: string | null = null;
+let titleWas: { name: string; revision: number } | null = null;
 const showTitle = () => titleWas === null && (title.value = group.value?.name ?? '');
 watch(() => group.value?.name, showTitle, { immediate: true });
 function saveTitle() {
     const was = titleWas;
     titleWas = null;
     const name = title.value.trim();
-    if (was === null || !name || name === was) return void showTitle();
-    void write(() => api.rename(id, name, was)).finally(showTitle);
+    if (was === null || !name || name === was.name) return void showTitle();
+    void write(() => api.rename(id, name, was.name, was.revision)).finally(showTitle);
 }
 
 type Part = 'people' | 'teams' | 'prepare' | 'results';
@@ -131,7 +186,7 @@ const parts = computed<{ id: Part; icon: string; label: string }[]>(() => [
             maxlength="50"
             autocomplete="off"
             enterkeyhint="done"
-            @focus="titleWas ??= group.name"
+            @focus="titleWas ??= { name: group.name, revision: group.revision }"
             @blur="saveTitle"
             @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
@@ -164,7 +219,18 @@ const parts = computed<{ id: Part; icon: string; label: string }[]>(() => [
             </button>
         </nav>
         <Teleport to="body">
-            <PersonSheet :person="edited" :team="teamKey" :teams="choices" :vests="vests" @close="editing = null" @save="save" @remove="remove" />
+            <PersonSheet
+                ref="sheet"
+                :person="edited"
+                :team="teamKey"
+                :teams="choices"
+                :vests="vests"
+                :saving="saving"
+                :problem="problem"
+                @close="close"
+                @save="save"
+                @remove="remove"
+            />
         </Teleport>
     </main>
     <p v-else class="app-tablet__waiting" role="status">{{ langText('tablet.loading') }}</p>

@@ -90,6 +90,7 @@ $sent = $public->group('group');
 $sent->get('', [TabletGroupController::class, 'show']);
 $sent->patch('', [TabletGroupController::class, 'rename']);
 $sent->get('games/{code}', [TabletGroupController::class, 'game']);
+$sent->get('players', [TabletGroupController::class, 'players']);
 $sent->post('people', [TabletGroupController::class, 'addPeople']);
 $sent->group('people')->group('{personId}')
     ->patch('', [TabletGroupController::class, 'updatePerson'])

@@ -106,7 +106,21 @@ final readonly class Tablets
 
     /** The group left: no tablet shows it any more */
     public function takeBackGroup(int $groupId): void {
-        foreach ($this->repository->takeBack($groupId) as $tabletId) {
+        $this->announce($this->release($groupId));
+    }
+
+    /**
+     * Take the group off its tablets without saying so yet, for a caller inside a transaction.
+     *
+     * @return list<int> The tablets that showed it, to be {@see self::announce()}d
+     */
+    public function release(int $groupId): array {
+        return $this->repository->takeBack($groupId);
+    }
+
+    /** @param list<int> $tabletIds Tablets that show something else now */
+    public function announce(array $tabletIds): void {
+        foreach ($tabletIds as $tabletId) {
             $this->changed($tabletId);
         }
     }

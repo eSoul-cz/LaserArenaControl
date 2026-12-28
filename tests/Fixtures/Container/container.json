@@ -1580,6 +1580,10 @@
             "type": "App\\Groups\\Application\\SessionGroupsSwitch",
             "tags": []
         },
+        "groups.tabletAccounts": {
+            "type": "App\\Groups\\Application\\TabletAccounts",
+            "tags": []
+        },
         "groups.tabletRepository": {
             "type": "App\\Groups\\Infrastructure\\TabletRepository",
             "tags": []
@@ -3789,6 +3793,11 @@
         "App\\Groups\\Application\\SessionGroupsSwitch": [
             [
                 "groups.switch"
+            ]
+        ],
+        "App\\Groups\\Application\\TabletAccounts": [
+            [
+                "groups.tabletAccounts"
             ]
         ],
         "App\\Groups\\Application\\Tablets": [

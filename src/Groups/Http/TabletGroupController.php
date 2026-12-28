@@ -12,8 +12,10 @@ use App\Groups\Application\Groups;
 use App\Groups\Application\OperatorWins;
 use App\Groups\Application\People;
 use App\Groups\Application\Queue;
+use App\Groups\Application\Tablet\TabletGameLink;
+use App\Groups\Application\Tablet\TabletGroup;
+use App\Groups\Application\TabletAccounts;
 use App\Groups\Application\Tablets;
-use App\Groups\Application\TabletView;
 use App\Groups\Application\Teams;
 use App\Groups\Application\View\GroupDetail;
 use App\Groups\Application\View\GroupGame;
@@ -27,25 +29,39 @@ use Psr\Http\Message\ResponseInterface;
 
 /**
  * The group on a customers' tablet (G-36): read and changed only with the token the operator's sending gave. No request
- * names a group, nothing here touches payments, vests or a console, and every write answers with what a tablet may see
- * ({@see TabletView}).
+ * names a group, nothing here touches payments, vests or a console, and everything it answers with is an object of
+ * Application/Tablet.
  */
 class TabletGroupController extends GroupController
 {
+    /** A shown name with its distinction is longer than a typed one */
+    private const int SHOWN_NAME = 80;
+
     public function __construct(
-        private readonly Tablets      $tablets,
-        private readonly GroupChanges $changes,
-        private readonly GroupDetails $details,
-        private readonly Groups       $groups,
-        private readonly People       $people,
-        private readonly Teams        $teams,
-        private readonly Queue        $queue,
-        private readonly OperatorWins $operator,
+        private readonly Tablets        $tablets,
+        private readonly GroupChanges   $changes,
+        private readonly GroupDetails   $details,
+        private readonly Groups         $groups,
+        private readonly People         $people,
+        private readonly Teams          $teams,
+        private readonly Queue          $queue,
+        private readonly OperatorWins   $operator,
+        private readonly TabletAccounts $accounts,
     ) {
     }
 
     public function show(Request $request): ResponseInterface {
         return $this->tablet($request, fn (int $groupId) => $this->details->detail($groupId));
+    }
+
+    /** Registered players while a name is typed */
+    public function players(Request $request): ResponseInterface {
+        return $this->answer(function () use ($request): array {
+            $this->token($request);
+            $search = $request->getGet('search', '');
+
+            return $this->accounts->search($this->header($request), is_string($search) ? $search : '');
+        });
     }
 
     public function rename(Request $request): ResponseInterface {
@@ -57,10 +73,31 @@ class TabletGroupController extends GroupController
     }
 
     public function addPeople(Request $request): ResponseInterface {
-        return $this->write($request, function (int $groupId, Input $input): void {
+        return $this->tablet($request, function (int $groupId) use ($request): GroupDetail {
+            $input = $this->input($request);
+            $token = $this->header($request);
+            // A tablet is given no code of an account: it sends back the reference its search gave
+            $people = $input->people(function (Input $person) use ($token): ?string {
+                $account = $person->text('account', 200);
+
+                return $account === null ? null : $this->accounts->code($token, $account);
+            });
+            // Before the write: LaserLiga may be asked, and the group is not to wait for it
+            foreach ($people as $person) {
+                if ($person['code'] !== null) {
+                    $this->accounts->keep($person['code']);
+                }
+            }
             // Who adds from a tablet is the tablet; who plays free is the operator's word
-            $people = array_map(static fn (array $person): array => ['addedBy' => 'tablet'] + $person, $input->people());
-            $this->people->add($groupId, $people, $input->choice('sameName', ['ask', 'same', 'new']));
+            $people = array_map(static fn (array $person): array => ['addedBy' => 'tablet'] + $person, $people);
+
+            return $this->changes->change($groupId, fn () => $this->people->add(
+                $groupId,
+                $people,
+                $input->choice('sameName', ['ask', 'same', 'new']),
+                // Who is there already may have been set up by the operator
+                keepTheirs: true,
+            ));
         });
     }
 
@@ -72,7 +109,7 @@ class TabletGroupController extends GroupController
             if ($input->has('name')) {
                 // How long it may be depends on the account the person keeps: People checks
                 $changes['name'] = $input->name('name', true);
-                $seen['name'] = $was->text('name', 50);
+                $seen['name'] = $was->text('name', self::SHOWN_NAME);
             }
             foreach (['stars' => 6, 'preferredVest' => 255, 'teamId' => PHP_INT_MAX] as $field => $max) {
                 if ($input->has($field)) {
@@ -91,7 +128,15 @@ class TabletGroupController extends GroupController
     }
 
     public function deletePerson(int $personId, Request $request): ResponseInterface {
-        return $this->write($request, function (int $groupId) use ($personId): void {
+        return $this->write($request, function (int $groupId, Input $input) use ($personId): void {
+            $was = $input->object('was');
+            $this->operator->removedPerson($groupId, $personId, [
+                'name'          => $was->text('name', self::SHOWN_NAME) ?? '',
+                'stars'         => $was->int('stars', 1, 6),
+                'preferredVest' => $was->int('preferredVest', 1, 255),
+                'paused'        => $was->bool('paused'),
+                'teamId'        => $was->int('teamId'),
+            ]);
             try {
                 $this->people->delete($groupId, $personId);
             } catch (GroupError $e) {
@@ -143,7 +188,8 @@ class TabletGroupController extends GroupController
 
     public function deleteTeam(int $teamId, Request $request): ResponseInterface {
         return $this->write($request, function (int $groupId, Input $input) use ($teamId): void {
-            $this->operator->removedTeam($groupId, $teamId, $input->object('was')->ids('people'));
+            $was = $input->object('was');
+            $this->operator->removedTeam($groupId, $teamId, $was->text('name', 50) ?? '', $was->ids('people'));
             $this->teams->delete($groupId, $teamId);
         });
     }
@@ -204,28 +250,43 @@ class TabletGroupController extends GroupController
      * @param non-empty-string $code
      */
     public function game(string $code, Request $request): ResponseInterface {
-        return $this->answer(function () use ($code, $request): array {
+        return $this->answer(function () use ($code, $request): TabletGameLink {
             $games = $this->details->detail($this->token($request))->gamesPlayed;
             array_any($games, static fn (GroupGame $game) => $game->code === $code && $game->state === 'finished')
                 || throw GroupError::notFound();
             $url = trailingSlashIt(Info::get('liga_api_url', 'https://laserliga.cz')) . 'g/' . $code;
 
-            return [
-                'url' => $url,
-                'qr'  => new Builder(writer: new SvgWriter(), data: $url, encoding: new Encoding('UTF-8'))->build()->getString(),
-            ];
+            return new TabletGameLink(
+                $url,
+                new Builder(writer: new SvgWriter(), data: $url, encoding: new Encoding('UTF-8'))->build()->getString(),
+            );
         });
     }
 
+    /** A refusal of a tablet names only what the tablet asks about */
+    protected function answer(Closure $action): ResponseInterface {
+        return parent::answer(static function () use ($action): mixed {
+            try {
+                return $action();
+            } catch (GroupError $e) {
+                throw $e->only(...($e->reason === 'same-name' ? ['existing', 'suggestion'] : []));
+            }
+        });
+    }
+
+    private function header(Request $request): string {
+        return $request->getHeaderLine('X-Tablet-Token');
+    }
+
     private function token(Request $request): int {
-        return $this->tablets->group($request->getHeaderLine('X-Tablet-Token'));
+        return $this->tablets->group($this->header($request));
     }
 
     /**
      * @param Closure(int $groupId): GroupDetail $action
      */
     private function tablet(Request $request, Closure $action): ResponseInterface {
-        return $this->answer(fn () => TabletView::of($action($this->token($request))));
+        return $this->answer(fn () => TabletGroup::of($action($this->token($request))));
     }
 
     /**

@@ -29,6 +29,7 @@ services:
 	groups.tabletRepository: App\Groups\Infrastructure\TabletRepository
 	groups.tablets: App\Groups\Application\Tablets
 	groups.operatorWins: App\Groups\Application\OperatorWins
+	groups.tabletAccounts: App\Groups\Application\TabletAccounts
 
 search:
 	groups.controllers:

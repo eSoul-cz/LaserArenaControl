@@ -17,6 +17,10 @@ const props = defineProps<{
     team: number | null;
     teams: readonly { id: number; name: string; color: string }[];
     vests: readonly number[];
+    /** A write of the sheet is on its way. */
+    saving?: boolean;
+    /** Why the last one was not taken. */
+    problem?: string;
 }>();
 const emit = defineEmits<{ close: []; save: [values: SheetValues, was: SheetValues, person: Person]; remove: [person: Person] }>();
 
@@ -24,12 +28,13 @@ const form = useId();
 const draft = reactive<SheetValues>({ name: '', team: null, preferredVest: null });
 /** The person as the sheet was opened: what is saved against, whatever arrives meanwhile. */
 const opened = shallowRef<{ person: Person; values: SheetValues } | null>(null);
+const valuesOf = (person: Person): SheetValues => ({ name: person.displayName, team: props.team, preferredVest: person.preferredVest });
 watch(
     () => props.person?.id,
     () => {
         const person = props.person;
         if (!person) return void (opened.value = null);
-        const values = { name: person.displayName, team: props.team, preferredVest: person.preferredVest };
+        const values = valuesOf(person);
         opened.value = { person, values };
         Object.assign(draft, values);
     },
@@ -37,14 +42,29 @@ watch(
 );
 
 function save() {
+    if (props.saving) return;
     const { person, values } = opened.value!;
     emit('save', { ...draft, name: draft.name.trim() || values.name }, values, person);
 }
+
+defineExpose({
+    /** A write was refused: what somebody else changed shows now, what was typed beside it stays. */
+    refresh() {
+        const person = props.person;
+        if (!person || !opened.value) return;
+        const before = opened.value.values;
+        const now = valuesOf(person);
+        const changed = Object.entries(now).filter(([field, value]) => value !== before[field as keyof SheetValues]);
+        Object.assign(draft, Object.fromEntries(changed));
+        opened.value = { person, values: now };
+    },
+});
 </script>
 
 <template>
     <AppModal :open="person !== null" :title="person?.displayName ?? ''" @update:open="!$event && emit('close')">
         <form :id="form" class="app-person-sheet" @submit.prevent="save">
+            <p v-if="problem" class="app-person-sheet__problem" role="alert">{{ problem }}</p>
             <div class="app-person-sheet__team">
                 <span aria-hidden="true">{{ langText('tablet.person.team') }}</span>
                 <AppTeamSelect v-model="draft.team" :teams="teams" :label="langText('tablet.person.team')" />
@@ -65,10 +85,13 @@ function save() {
                 outline
                 color="danger"
                 icon="trash"
+                :disabled="saving"
                 @click="emit('remove', opened!.person)"
                 >{{ langText('tablet.person.remove') }}</AppColorButton
             >
-            <AppColorButton type="submit" color="success" icon="check" :form="form">{{ langText('sessionGroups.dialog.save') }}</AppColorButton>
+            <AppColorButton type="submit" color="success" icon="check" :form="form" :disabled="saving">{{
+                langText('sessionGroups.dialog.save')
+            }}</AppColorButton>
         </template>
     </AppModal>
 </template>

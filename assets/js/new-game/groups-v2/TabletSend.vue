@@ -11,6 +11,8 @@ const props = defineProps<{ group: { id: number }; store: GroupStore }>();
 
 const tablets = shallowRef<CustomerTablet[]>([]);
 const open = shallowRef(false);
+/** The tablet asked about before it is forgotten. */
+const forgetting = shallowRef<number | null>(null);
 const showing = computed(() => tablets.value.filter((tablet) => tablet.groupId === props.group.id));
 const address = `${window.location.origin}/public/tablet`;
 
@@ -28,6 +30,7 @@ async function write(task: (api: GroupsApi) => Promise<{ tablets: CustomerTablet
 }
 function show() {
     open.value = true;
+    forgetting.value = null;
     void read();
 }
 
@@ -66,7 +69,7 @@ const seen = (tablet: CustomerTablet) =>
         @click="write((api) => api.takeBackTablet(tablet.id))"
         >{{ langText('sessionGroups.tablet.takeBack', { name: tablet.name }) }}</AppColorButton
     >
-    <AppButton v-if="!showing.length" variant="ghost" size="s" @click="show">
+    <AppButton variant="ghost" size="s" @click="show">
         <i class="fa-solid fa-tablet-screen-button" aria-hidden="true"></i>
         {{ langText('sessionGroups.tablet.send') }}
     </AppButton>
@@ -78,26 +81,38 @@ const seen = (tablet: CustomerTablet) =>
                         <strong>{{ tablet.name }}</strong>
                         <small>{{ shows(tablet) }} · {{ seen(tablet) }}</small>
                     </span>
-                    <AppColorButton
-                        v-if="tablet.groupId === group.id"
-                        outline
-                        color="secondary"
-                        @click="write((api) => api.takeBackTablet(tablet.id))"
-                        >{{ langText('sessionGroups.tablet.back') }}</AppColorButton
-                    >
-                    <AppColorButton
-                        v-else
-                        :aria-label="langText('sessionGroups.tablet.sendNamed', { name: tablet.name })"
-                        @click="write((api) => api.sendToTablet(group.id, tablet.id)).then(() => (open = false))"
-                        >{{ langText('sessionGroups.tablet.sendShort') }}</AppColorButton
-                    >
-                    <AppColorButton
-                        outline
-                        color="danger"
-                        icon="trash"
-                        :label="langText('sessionGroups.tablet.forget', { name: tablet.name })"
-                        @click="write((api) => api.forgetTablet(tablet.id))"
-                    />
+                    <!-- A forgotten tablet has to be named again on the device: asked first. -->
+                    <template v-if="forgetting === tablet.id">
+                        <span class="app-tablet-send__ask" role="alert">{{ langText('sessionGroups.tablet.forgetAsk', { name: tablet.name }) }}</span>
+                        <AppColorButton color="danger" @click="write((api) => api.forgetTablet(tablet.id))">{{
+                            langText('sessionGroups.tablet.forgetYes')
+                        }}</AppColorButton>
+                        <AppColorButton outline color="secondary" @click="forgetting = null">{{
+                            langText('sessionGroups.tablet.keep')
+                        }}</AppColorButton>
+                    </template>
+                    <template v-else>
+                        <AppColorButton
+                            v-if="tablet.groupId === group.id"
+                            outline
+                            color="secondary"
+                            @click="write((api) => api.takeBackTablet(tablet.id))"
+                            >{{ langText('sessionGroups.tablet.back') }}</AppColorButton
+                        >
+                        <AppColorButton
+                            v-else
+                            :aria-label="langText('sessionGroups.tablet.sendNamed', { name: tablet.name })"
+                            @click="write((api) => api.sendToTablet(group.id, tablet.id)).then(() => (open = false))"
+                            >{{ langText('sessionGroups.tablet.sendShort') }}</AppColorButton
+                        >
+                        <AppColorButton
+                            outline
+                            color="danger"
+                            icon="trash"
+                            :label="langText('sessionGroups.tablet.forget', { name: tablet.name })"
+                            @click="forgetting = tablet.id"
+                        />
+                    </template>
                 </li>
             </ul>
             <p v-else>{{ langText('sessionGroups.tablet.none', { url: address }) }}</p>

@@ -32,7 +32,6 @@ const adder = useAddPeople({
     store: props.store,
     keyOf: (team) => props.keyOf(team),
     maxSkill: () => 3,
-    findUrl: '/players/public/find',
 });
 const { suggestions, suggest, add, addLines } = adder;
 const line = useTemplateRef<InstanceType<typeof AppPersonAdd>>('line');

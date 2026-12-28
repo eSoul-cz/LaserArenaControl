@@ -12,7 +12,7 @@ function lac(initial: TabletSent | null = null) {
     const state = { sent: initial, failure: null as Error | null, asked: 0 };
     const send = <T>() => {
         state.asked++;
-        return state.failure ? Promise.reject(state.failure) : Promise.resolve({ id: 1, name: 'Herna', sent: state.sent } as T);
+        return state.failure ? Promise.reject(state.failure) : Promise.resolve({ name: 'Herna', sent: state.sent } as T);
     };
     return { state, api: new DeviceApi(send) };
 }

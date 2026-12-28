@@ -308,4 +308,7 @@ sessionGroups:
 		sendNamed: 'Poslat na tablet %{name}'
 		back: 'Vzít zpět'
 		forget: 'Zapomenout tablet %{name}'
+		forgetAsk: 'Zapomenout tablet %{name}? Bude se muset přihlásit znovu.'
+		forgetYes: 'Zapomenout'
+		keep: 'Ponechat'
 		none: 'Zatím se žádný tablet nepřihlásil. Otevřete na něm %{url} a pojmenujte ho.'

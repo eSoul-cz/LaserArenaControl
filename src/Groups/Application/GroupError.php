@@ -42,4 +42,9 @@ final class GroupError extends RuntimeException
     public static function invalid(string $message): self {
         return new self(422, 'invalid', $message);
     }
+
+    /** The same refusal naming only these: what it says to somebody who must not get the rest */
+    public function only(string ...$keys): self {
+        return new self($this->status, $this->reason, $this->getMessage(), array_intersect_key($this->data, array_flip($keys)));
+    }
 }

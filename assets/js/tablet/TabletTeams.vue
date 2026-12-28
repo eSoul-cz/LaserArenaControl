@@ -12,6 +12,7 @@ import {
     type SessionTeam,
     type TeamDef,
 } from '@/design-system';
+import type { TeamPatch } from '@/new-game/groups-v2/api';
 import DividePanel from '@/new-game/groups-v2/DividePanel.vue';
 import { shownStars } from '@/new-game/groups-v2/people';
 import '@/new-game/groups-v2/PeoplePart.css';
@@ -21,7 +22,7 @@ import type { GroupStore } from '@/new-game/groups-v2/useGroupStore';
 import { usePersonDrag, type DropTarget } from '@/new-game/groups-v2/usePersonDrag';
 import type { TeamKeyOf } from '@/new-game/groups-v2/useTeamKeys';
 import { computed, nextTick, shallowRef, useTemplateRef, watchEffect } from 'vue';
-import type { TabletApi } from './api';
+import type { TabletApi, TeamWas } from './api';
 import type { PersonActs } from './types';
 
 /** "Týmy": the teams with their people, dragged between them; a new team; dividing. */
@@ -54,7 +55,6 @@ const adder = useAddPeople({
     store: props.store,
     keyOf: (team) => props.keyOf(team),
     maxSkill: () => 3,
-    findUrl: '/players/public/find',
 });
 const { suggestions, suggest, add, addLines } = adder;
 
@@ -77,10 +77,12 @@ async function toggleAdd(key: number) {
 }
 
 async function newTeam(people: Person[] = []) {
-    const before = new Set(active.value.map((team) => team.id));
+    // By the lasting key: a team its people leave may be continued by another, which is not the new one.
+    const before = new Set(active.value.map((team) => props.keyOf(team)));
     const data = people.length ? { people: people.map((person) => person.id), was: people.map(({ id, teamId }) => ({ id, teamId })) } : {};
-    const answer = await props.store.write(props.group.id, () => props.api.addTeam(props.group.id, data));
-    const made = answer && activeTeams(answer).find((team) => !before.has(team.id));
+    const shown = props.group.revision;
+    const answer = await props.store.write(props.group.id, () => props.api.addTeam(props.group.id, data, shown));
+    const made = answer && activeTeams(answer).find((team) => !before.has(props.keyOf(team)));
     if (!made) return;
     const key = props.keyOf(made);
     if (!people.length) adding.value = key;
@@ -92,7 +94,8 @@ function move(person: Person, team: number | 'none' | 'new') {
     if (team === 'new') return void newTeam([person]);
     const to = team === 'none' ? null : team;
     if (person.teamId !== to) {
-        void write(() => props.api.updatePerson(props.group.id, person.id, { teamId: to }, { teamId: person.teamId }));
+        const shown = props.group.revision;
+        void write(() => props.api.updatePerson(props.group.id, person.id, { teamId: to }, { teamId: person.teamId }, shown));
     }
 }
 const { drag, press } = usePersonDrag((id: number, target: DropTarget) => {
@@ -111,8 +114,20 @@ watchEffect(() => {
 });
 
 function divide(data: Parameters<TabletApi['divide']>[1]) {
+    const shown = props.group.revision;
     const was = active.value.map((team) => ({ id: team.id, people: [...team.people] }));
-    void write(() => props.api.divide(props.group.id, data, was));
+    void write(() => props.api.divide(props.group.id, data, was, shown));
+}
+
+/* Each write says what was shown when it was asked for: it may wait behind another. */
+function changeTeam(team: SessionTeam, data: TeamPatch, was: TeamWas) {
+    const shown = props.group.revision;
+    return write(() => props.api.updateTeam(props.group.id, team.id, data, was, shown));
+}
+function removeTeam({ id, name, people }: SessionTeam) {
+    const shown = props.group.revision;
+    const was = { name, people: [...people] };
+    void write(() => props.api.removeTeam(props.group.id, id, was, shown));
 }
 
 const rowHandlers = (person: Person) => ({
@@ -139,11 +154,11 @@ const rowHandlers = (person: Person) => ({
                 no-vests
                 :playing="team.people.length > 0 && members(team).every((person) => person.playing)"
                 :adding="adding === keyOf(team)"
-                @rename="(name, done, from) => write(() => api.updateTeam(group.id, team.id, { name }, { name: from })).finally(done)"
-                @colour="(color) => write(() => api.updateTeam(group.id, team.id, { color }, { color: team.color }))"
-                @pause="write(() => api.updateTeam(group.id, team.id, { paused: !team.paused }, { paused: team.paused }))"
+                @rename="(name, done, from) => changeTeam(team, { name }, { name: from }).finally(done)"
+                @colour="(color) => changeTeam(team, { color }, { color: team.color })"
+                @pause="changeTeam(team, { paused: !team.paused }, { paused: team.paused })"
                 @toggle-add="toggleAdd(keyOf(team))"
-                @remove="write(() => api.removeTeam(group.id, team.id, [...team.people]))"
+                @remove="removeTeam(team)"
             >
                 <AppPersonRow
                     v-for="person in members(team)"

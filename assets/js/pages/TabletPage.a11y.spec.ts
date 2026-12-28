@@ -13,20 +13,16 @@ const origin = 'http://lac.test';
 
 const person = (id: number, name: string, teamId: number | null, extra: Record<string, unknown> = {}) => ({
     id,
-    name,
-    label: null,
     displayName: name,
     registered: false,
     stars: null,
     preferredVest: null,
     paused: false,
     teamId,
-    addedBy: 'staff',
     played: 1,
     queued: 0,
     playing: false,
     onTurn: false,
-    round: null,
     ...extra,
 });
 const team = (id: number, name: string, color: number, people: number[]) => ({
@@ -35,7 +31,6 @@ const team = (id: number, name: string, color: number, people: number[]) => ({
     color,
     people,
     paused: false,
-    fixed: false,
     retired: false,
     continues: null,
     games: 0,
@@ -52,9 +47,7 @@ function world() {
         group: {
             id: 4,
             name: 'Kubovy narozeniny',
-            state: 'active',
             revision: 3,
-            games: 1,
             persons: names.map((name, i) => person(i + 1, name, i < 3 ? 11 : i < 6 ? 12 : null)),
             teams: [team(11, 'Draci', 0, [1, 2, 3]), team(12, 'Sokoli', 1, [4, 5, 6])],
             gamesPlayed: [
@@ -66,12 +59,12 @@ function world() {
                     mode: 'Team deathmatch',
                     solo: false,
                     sides: [
-                        { color: 0, name: 'Draci', teamId: 11, score: 900, position: 1 },
-                        { color: 1, name: 'Sokoli', teamId: 12, score: 700, position: 2 },
+                        { name: 'Draci', score: 900 },
+                        { name: 'Sokoli', score: 700 },
                     ],
                     players: [
-                        { name: 'Adam', personId: 1, color: 0, score: 500, position: 1 },
-                        { name: 'Dana', personId: 4, color: 1, score: 400, position: 2 },
+                        { name: 'Adam', color: 0, score: 500, position: 1 },
+                        { name: 'Dana', color: 1, score: 400, position: 2 },
                     ],
                 },
             ],
@@ -82,7 +75,6 @@ function world() {
     };
     return state;
 }
-type World = ReturnType<typeof world>;
 
 async function open(page: Page, state: World, registered = true) {
     const manifest = JSON.parse(readFileSync(path.join(root, 'dist/vite/.vite/manifest.json'), 'utf8')) as Record<string, { file: string }>;
@@ -133,9 +125,9 @@ async function open(page: Page, state: World, registered = true) {
         if (method !== 'GET') state.writes.push({ method, url: url.pathname, body, token: request.headers()['x-tablet-token'] });
         if (url.pathname === '/public/tablet') return route.fulfill({ contentType: 'text/html', body: html });
         if (url.pathname === '/public') return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><title>Veřejná</title><h1>Veřejná stránka</h1>' });
-        if (url.pathname === '/public/tablet/devices') return route.fulfill({ json: { id: 1, name: body!.name, key: 'device-key' } });
-        if (url.pathname === '/public/tablet/device') return route.fulfill({ json: { id: 1, name: 'Herna', sent: state.sent } });
-        if (url.pathname === '/players/public/find') return route.fulfill({ json: [] });
+        if (url.pathname === '/public/tablet/devices') return route.fulfill({ json: { name: body!.name, key: 'device-key' } });
+        if (url.pathname === '/public/tablet/device') return route.fulfill({ json: { name: 'Herna', sent: state.sent } });
+        if (url.pathname === '/public/tablet/group/players') return route.fulfill({ json: [] });
         if (url.pathname.startsWith('/public/tablet/group')) {
             if (!state.sent || request.headers()['x-tablet-token'] !== state.sent.token) {
                 return route.fulfill({ status: 401, json: { title: 'Tato skupina už na tabletu není.', values: { reason: 'not-sent' } } });

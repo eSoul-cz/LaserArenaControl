@@ -23,7 +23,8 @@ export function useKeyboardRoom(): void {
     }
 
     function measure(): void {
-        const hidden = Math.max(0, Math.round(window.innerHeight - view!.height));
+        // A zoom with fingers shows less of the page too: at its scale the visible part is as tall as before
+        const hidden = Math.max(0, Math.round(window.innerHeight - view!.height * view!.scale));
         root.style.setProperty('--tablet-keyboard', `${hidden}px`);
         root.toggleAttribute('data-keyboard', hidden > KEYBOARD_PX);
         reveal();

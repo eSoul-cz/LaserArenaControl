@@ -1,5 +1,5 @@
 /** LAC's `/groups` endpoints (routes/sessionGroups.php). Every write of one group answers with the whole group. */
-import type { QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
+import type { PlayerRecord, QueueOrigin, QueuedSide, SessionGroup, SessionGroupSummary, TeamKey } from '@/design-system';
 import { HttpError, request, type RequestOptions } from '@/utils/http';
 
 export type Send = <T>(url: string, options?: RequestOptions) => Promise<T>;
@@ -141,6 +141,11 @@ export class GroupsApi {
 
     restore(id: number) {
         return this.post(`/groups/${id}/restore`);
+    }
+
+    /** Registered players offered while a name is typed. */
+    findPlayers(search: string) {
+        return this.send<PlayerRecord[]>(`/players/find?search=${encodeURIComponent(search)}`);
     }
 
     addPeople(id: number, people: NewPerson[], sameName: SameName = 'ask') {

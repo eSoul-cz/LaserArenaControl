@@ -208,6 +208,11 @@
         margin-inline-end: auto;
     }
 
+    .app-person-sheet__problem {
+        margin: 0;
+        color: var(--danger-text);
+    }
+
     .app-tablet__result {
         display: flex;
         flex-wrap: wrap;

@@ -3,7 +3,6 @@
  * line points at (made first when it names a new one), pasted lists, and the question when the name is taken (G-13).
  */
 import { activeTeams, NAME_MAX, nameKey, type PersonDraft, type PlayerRecord, type SessionGroup, type SessionTeam } from '@/design-system';
-import { request } from '@/utils/http';
 import { computed, shallowReactive, shallowRef } from 'vue';
 import { sameNameConflict, type NewPerson, type SameNameConflict } from './api';
 import { distinctNames, storedStars } from './people';
@@ -16,8 +15,6 @@ export interface AddPeopleOptions {
     /** The lasting key of a team, as the lines choose teams. */
     keyOf: (team: SessionTeam) => number;
     maxSkill: () => 3 | 6;
-    /** Where the registered players are searched; a customer is offered only what is public. */
-    findUrl?: string;
 }
 
 interface Same {
@@ -25,13 +22,13 @@ interface Same {
     conflict: SameNameConflict;
 }
 
-export function useAddPeople({ group, store, keyOf, maxSkill, findUrl = '/players/find' }: AddPeopleOptions) {
+export function useAddPeople({ group, store, keyOf, maxSkill }: AddPeopleOptions) {
     const suggestions = shallowRef<PlayerRecord[]>([]);
     let asked = 0;
     async function suggest(text: string) {
         const number = ++asked;
         try {
-            const players = await request<PlayerRecord[]>(`${findUrl}?search=${encodeURIComponent(text)}`);
+            const players = await store.api.findPlayers(text);
             if (number === asked) suggestions.value = players;
         } catch (error) {
             console.warn('Registered players cannot be searched', error);

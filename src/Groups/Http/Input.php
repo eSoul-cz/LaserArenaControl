@@ -6,6 +6,7 @@ namespace App\Groups\Http;
 
 use App\Groups\Application\GroupError;
 use App\Groups\Domain\NameKey;
+use Closure;
 
 /**
  * The body of a request, read field by field: anything of another shape is refused with 422.
@@ -139,12 +140,15 @@ final readonly class Input
     /**
      * The people to add, at `people`.
      *
+     * @param (Closure(self $person): (string|null))|null $account The account of a person, where the sender does not know
+     *                                                              LaserLiga's codes; without it, the code at `code`
+     *
      * @return list<array{name:string,code:string|null,label:string|null,stars:int|null,preferredVest:int|null,teamId:int|null,addedBy:string}>
      */
-    public function people(): array {
+    public function people(?Closure $account = null): array {
         return array_map(
-            static function (self $person): array {
-                $code = $person->text('code', 20);
+            static function (self $person) use ($account): array {
+                $code = $account === null ? $person->text('code', 20) : $account($person);
                 return [
                     'name'          => $person->name('name', $code !== null),
                     'code'          => $code,

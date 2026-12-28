@@ -214,7 +214,7 @@ function onBlur() {
                 @mousedown.prevent
                 @click="pick(offered.length + index)"
             >
-                {{ suggestion.code }}: {{ suggestion.nickname }}
+                {{ suggestion.noCode ? suggestion.nickname : `${suggestion.code}: ${suggestion.nickname}` }}
             </li>
         </ul>
     </div>

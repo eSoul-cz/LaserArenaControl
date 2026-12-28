@@ -67,7 +67,7 @@ final readonly class ClearSessionGroups
             $this->changes->adopt($group);
         }
 
-        /** @var array{bool,int|null}|null $done Whether it was deleted, and its new revision when it has one */
+        /** @var array{bool,int|null,list<int>}|null $done Whether it was deleted, its new revision when it has one, and its tablets */
         $done = $this->changes->transaction(function () use ($group, $held, $archiveBefore, $deleteBefore): ?array {
             // Looked at again once locked: somebody may be working with it since the groups were read
             if ( ! $this->repository->lock($group->id)) {
@@ -91,24 +91,26 @@ final readonly class ClearSessionGroups
                 if ($held) {
                     return null;
                 }
+                // Before the group goes: the database forgets then which tablets showed it
+                $tablets = $this->tablets->release($row->id);
                 $this->mirror->delete($row->id);
-                return [true, null];
+                return [true, null, $tablets];
             }
             $this->mirror->setActive($row->id, false);
 
-            return [false, $row->adopted ? $this->repository->bump($row->id) : null];
+            return [false, $row->adopted ? $this->repository->bump($row->id) : null, $this->tablets->release($row->id)];
         });
         if ($done === null) {
             return;
         }
-        [$deleted, $revision] = $done;
+        [$deleted, $revision, $tablets] = $done;
         if ($revision === null) {
             $this->mirror->forget($group->id);
         } else {
             $this->changes->publish($group->id, $revision);
         }
         // A tablet the group was sent to gives it back
-        $this->tablets->takeBackGroup($group->id);
+        $this->tablets->announce($tablets);
         $deleted ? $response->deleted++ : $response->hidden++;
     }
 

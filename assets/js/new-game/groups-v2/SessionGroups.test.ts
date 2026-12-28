@@ -214,6 +214,7 @@ it('shows the row whose name is past the limit instead of having the whole group
 
 it('takes "Do archivu" back in the drawer itself, over which the toast does not reach', async () => {
     const fake = new FakeGroups([fakeGroup(4, 'Narozeniny', { persons: [fakePerson(91, 'Ada', { owed: 1, played: 1 })] })]);
+    fake.tablets = [{ id: 1, name: 'U baru', groupId: 4, groupName: 'Narozeniny', online: true, lastSeen: '2026-12-28T10:00:00+01:00' }];
     const store = useGroupStore(new GroupsApi(fake.send), '');
     await store.load(4);
     const archiving = useArchiving(store);
@@ -225,13 +226,16 @@ it('takes "Do archivu" back in the drawer itself, over which the toast does not 
     });
     app.mount(host);
     const button = (text: string) => [...host.querySelectorAll('button')].find((item) => item.textContent!.trim() === text);
-    await vi.waitFor(() => expect(button('Do archivu')).toBeDefined());
+    await vi.waitFor(() => expect([button('Do archivu'), button('Vzít zpět')]).not.toContain(undefined));
 
     button('Do archivu')!.click();
-    await vi.waitFor(() => expect(button('Zpět')).toBeDefined());
+    // One way back, where the focus is: neither "Vrátit" nor the tablet's "Vzít zpět" beside it
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Zpět')));
+    expect([button('Vrátit'), button('Do archivu'), button('Vzít zpět')]).toEqual([undefined, undefined, undefined]);
     button('Zpět')!.click();
 
-    await vi.waitFor(() => expect(button('Zpět')).toBeUndefined());
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Do archivu')));
+    expect(button('Zpět')).toBeUndefined();
     expect(archiving.pending(4)).toBe(false);
     app.unmount();
     host.remove();

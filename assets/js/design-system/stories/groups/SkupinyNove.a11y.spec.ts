@@ -379,3 +379,29 @@ test('the next game by turns goes from the drawer onto the vests', async ({ page
     await suggestion.getByRole('button', { name: 'Na vesty' }).click();
     await expect(vestName(page, 1)).not.toHaveValue('');
 });
+
+test('a game put on the vests over typed names can be taken back from the drawer', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await openStory(page, story('seznam'));
+    await page.keyboard.press('Escape');
+    await vestName(page, 6).fill('By hand');
+    await vestName(page, 6).press('Tab');
+    await page.getByRole('button', { name: 'Skupiny', exact: true }).click();
+    await drawer(page)
+        .getByRole('button', { name: /ZŠ Lipová/ })
+        .click();
+    await drawer(page).getByRole('tab', { name: 'Hry' }).click();
+    await drawer(page).getByRole('tab', { name: 'Střídání' }).click();
+    await drawer(page).getByRole('article', { name: 'Další hra' }).getByRole('button', { name: 'Na vesty' }).click();
+    await expect(vestName(page, 6)).not.toHaveValue('By hand');
+    // In sight where the drawer is scrolled, not at its top only
+    const back = drawer(page).getByRole('button', { name: 'Zpět', exact: true });
+    await expect(back).toBeInViewport();
+    await expectNoAxeViolations(page, 'the way back');
+
+    await back.click();
+
+    await expect(vestName(page, 6)).toHaveValue('By hand');
+    await expect(vestName(page, 1)).toHaveValue('');
+    await expect(back).toHaveCount(0);
+});

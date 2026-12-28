@@ -21,7 +21,20 @@ import {
 import { asSkill, isActive, starScale } from '@/game-form/players';
 import type { GameMode } from '@/game-form/types';
 import type { GameForm } from '@/game-form/useGameForm';
-import { computed, ref, shallowReactive, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue';
+import {
+    computed,
+    getCurrentScope,
+    onScopeDispose,
+    ref,
+    shallowReactive,
+    shallowRef,
+    toValue,
+    watch,
+    type ComputedRef,
+    type MaybeRefOrGetter,
+    type Ref,
+    type ShallowRef,
+} from 'vue';
 import { refusal } from './api';
 import { shownStars } from './people';
 import type { GroupStore } from './useGroupStore';
@@ -91,6 +104,13 @@ export interface VestPeople {
     merge(groupId: number, person: number, into: number): Promise<void>;
     /** A whole game of the group into the form, in place of who is on the vests now. */
     loadGame(group: SessionGroup, game: GameToLoad): void;
+    /**
+     * After `loadGame` replaced rows: puts the form back as it was before. Null once the form has changed since, or
+     * was sent to the console.
+     */
+    wayBack: Readonly<ShallowRef<(() => void) | null>>;
+    /** The form goes to the console: what was there before is history. */
+    forgetWayBack(): void;
     /** The vest a person is being dragged over. */
     dropTarget: Readonly<ShallowRef<number | null>>;
     aim(vest: number | null): void;
@@ -536,12 +556,53 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
     });
     watch(sideTeams, form.setSideTeams, { immediate: true, flush: 'sync' });
 
+    /** Takes the last game put on the vests back off them, while the form is as that left it. */
+    const wayBack = shallowRef<(() => void) | null>(null);
+    let forgetWayBack = () => {};
+    // The message outlives the page: it must not offer a form that is gone
+    if (getCurrentScope()) onScopeDispose(() => forgetWayBack());
+
+    /** Keeps the form and what is remembered beside it; what it returns offers them back under `text`. */
+    function beforeReplacing(): (text: string) => void {
+        const restore = form.keep();
+        const wasGuests = [...guests];
+        const wasTyped = [...typed];
+        return (text) => {
+            forgetWayBack();
+            const { notify, dismiss: close } = useNotifications();
+            const undo = () => {
+                if (wayBack.value !== undo) return;
+                forgetWayBack();
+                restore();
+                for (const group of wasGuests) guests.add(group);
+                for (const [person, code] of wasTyped) typed.set(person, code);
+            };
+            const message = notify({
+                type: 'warning',
+                content: text,
+                autohide: false,
+                action: { label: langText('sessionGroups.archiving.undo'), run: undo },
+            });
+            // Anything changed by hand, another game brought in: the kept form is no longer the one replaced
+            const stop = watch(form.fingerprint, () => forgetWayBack());
+            forgetWayBack = () => {
+                stop();
+                close(message);
+                wayBack.value = null;
+                forgetWayBack = () => {};
+            };
+            wayBack.value = undo;
+        };
+    }
+
     /** Prepared games put on the vests so far. */
     let loads = 0;
 
     function loadGame(group: SessionGroup, game: GameToLoad): void {
         loads++;
-        const before = form.activeVests.value.map((vest) => form.players[vest]!.personId);
+        const rows = () => JSON.stringify(form.activeVests.value.map((vest) => [vest, form.players[vest]]));
+        const before = form.activeVests.value.length ? rows() : null;
+        const offerBack = beforeReplacing();
         // The form becomes this group's game: nobody of another group stays.
         for (const vest of [...form.activeVests.value]) form.clearPlayer(vest);
         form.groupCreated(group.id, group.name);
@@ -585,12 +646,15 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
             loose: sides.flatMap((side) => (side.teamId === null ? [side.people.filter((id) => given.has(id))] : [])),
         });
         const left = players.length - given.size;
+        // Anything typed or set by hand that is not there any more
+        const lost = before !== null && rows() !== before;
         const said = [
-            before.some((id) => id === undefined || !given.has(id)) ? langText('sessionGroups.vests.overwritten') : '',
+            lost ? langText('sessionGroups.vests.overwritten') : '',
             paused.length ? langText('sessionGroups.vests.without', { names: paused.join(', ') }) : '',
             left > 0 ? langText('sessionGroups.vests.short', { count: String(left) }) : '',
         ];
-        if (said.some(Boolean)) useNotifications().notify({ type: 'warning', content: sentences(said) });
+        if (lost) offerBack(sentences(said));
+        else if (said.some(Boolean)) useNotifications().notify({ type: 'warning', content: sentences(said) });
     }
 
     const merges = shallowReactive(new Map<number, Merged & { undo: string; restore(): void }>());
@@ -670,6 +734,8 @@ export function useVestPeople({ form, store, vests, modes = [], storage = localS
         toggleTeam,
         teamOnVests,
         loadGame,
+        wayBack,
+        forgetWayBack: () => forgetWayBack(),
         dropTarget,
         aim,
         skillOf: (group, person) => levelOf(group, person) ?? 1,

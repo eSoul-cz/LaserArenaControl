@@ -123,6 +123,10 @@ export interface GameForm {
     report(problems: Partial<FormProblems> | null): void;
     /** The server made the group of a `new-custom` load: it is the chosen group from now on. */
     groupCreated(id: number, name: string): void;
+    /** Keeps the whole form as it is now: every row, the mode, the group. What it returns puts it back exactly so. */
+    keep(): () => void;
+    /** All that `keep` keeps as one text: another one once the form has changed. */
+    fingerprint(): string;
     /**
      * @param skills Whether the players' `skill` is stars (the saved form, prepared games) or a rating (finished
      *     games, groups), which is scaled onto the stars.
@@ -533,6 +537,31 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         return result.ok;
     }
 
+    const kept = () => ({
+        players: Object.fromEntries(order.value.map((vest) => [vest, { ...players[vest]! }])),
+        teamNames: { ...state.teamNames },
+        modeId: state.modeId,
+        hiddenTeams: state.hiddenTeams,
+        maxSkill: state.maxSkill,
+        group: state.group,
+        customGroupName: state.customGroupName,
+        tableId: state.tableId,
+    });
+
+    function keep(): () => void {
+        const { players: rows, teamNames, ...rest } = kept();
+        const addedGroups = [...state.addedGroups];
+        const lineup = state.lineup;
+        return () => {
+            // The group first: whoever watches it resets rows, which are put back after
+            state.group = rest.group;
+            Object.assign(state, rest, { addedGroups: [...addedGroups], lineup });
+            Object.assign(state.teamNames, teamNames);
+            for (const [vest, row] of Object.entries(rows)) Object.assign(players[Number(vest)]!, row);
+            changed();
+        };
+    }
+
     function snapshot(): FormSnapshot {
         const choice = offer().groups ? state.group : null;
         return {
@@ -699,6 +728,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
             addGroup(id, name);
             state.group = id;
         },
+        keep,
+        fingerprint: () => JSON.stringify(kept()),
         import: importGame,
         loadGroup,
         validate,

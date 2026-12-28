@@ -17,13 +17,15 @@ use Throwable;
  * as long as the new game page shows them as such.
  *
  * The console writes its file some seconds after a load and after a start, and the file comes to LAC later still, so
- * LAC also remembers what it loaded itself.
+ * LAC also remembers what it loaded itself. A console says nothing of a game cancelled before it started: its last
+ * file stays, and the stop is what ends it.
  */
 final readonly class CurrentGames
 {
     /**
      * What LAC remembers itself, in one value so that asking costs one query at most: `sent`, the game it last loaded on
-     * a console of each system, and `ended`, the loads that are on a console no more.
+     * a console of each system, and `ended`, the loads that are on a console no more (their result is in, or they were
+     * cancelled).
      */
     public const string MEMORY = 'groups-consoles';
     private const int KEPT_ENDED = 20;
@@ -94,6 +96,28 @@ final readonly class CurrentGames
             $memory['ended'] = array_slice([...$memory['ended'], ...$new], -self::KEPT_ENDED);
             Info::set(self::MEMORY, $memory);
         }
+    }
+
+    /**
+     * The console of the system was told to stop, or says it stands by: a game that did not start will not be played.
+     * A game under way is left for its result to end it.
+     *
+     * @throws Throwable
+     */
+    public function cancel(string $system): void {
+        [, $startedFor] = $this->times();
+        $memory = $this->memory();
+        $playing = $this->file($system . '-game-started', $memory['ended']);
+        $since = $playing?->start === null ? null : time() - $playing->start->getTimestamp();
+        if ($since !== null && $since >= 0 && $since <= $startedFor) {
+            return;
+        }
+        $loaded = $this->file($system . '-game-loaded', $memory['ended']);
+        $this->ended(...array_values(array_filter([
+            $playing === null ? null : DibiLoadSnapshots::loadId($playing->getMeta()),
+            $loaded === null ? null : DibiLoadSnapshots::loadId($loaded->getMeta()),
+            self::sent($memory, $system)?->loadId,
+        ])));
     }
 
     /** @return array{int,int} For how long a loaded and a started game are shown, in seconds */

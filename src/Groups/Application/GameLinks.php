@@ -89,10 +89,12 @@ final readonly class GameLinks
     }
 
     /**
-     * A stop was sent to the console: a loaded game no start was heard of will not be played. A failure is logged.
+     * A stop was sent to the console, or the console says it stands by after it was armed: a game that did not start
+     * will not be played. A failure is logged.
      */
     public function cancelled(int $system): void {
         if ($this->switch->enabled) {
+            $this->beside(fn () => $this->current->cancel(System::get($system)->type->value));
             $this->beside(fn () => $this->backInLine($system));
         }
     }

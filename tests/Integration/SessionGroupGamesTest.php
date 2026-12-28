@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Agent\Protocol\AgentMessageHandler;
 use App\Core\Info;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Devices\DeviceRegistry;
+use App\Devices\DeviceType;
 use App\Game\Application\Query\GameReader;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
@@ -880,6 +883,68 @@ final class SessionGroupGamesTest extends TestCase
         $made = $this->ok('POST', '/groups', ['fromGame' => 'evo5-loaded']);
 
         self::assertSame($made['id'], (int) DB::select('session_loads', '[group_id]')->where('[load_id] = %s', 'ccc-100')->fetchSingle(false));
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function cancels(): iterable {
+        yield 'stopped in LAC' => ['lac'];
+        yield 'stopped on the console' => ['console'];
+    }
+
+    #[Test]
+    #[DataProvider('cancels')]
+    public function a_game_cancelled_in_the_countdown_is_over_and_a_new_group_gets_the_next_one(string $where): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $first = $this->load($group, [2 => ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1']], []);
+        $this->starting($first, '+20 seconds');
+        self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+
+        $where === 'lac' ? $this->stop() : $this->consoleStates('ARMED', 'STANDBY');
+
+        self::assertNull($this->ok('GET', '/groups/running?system=evo5')['code']);
+        self::assertFalse($this->ok('GET', '/groups/' . $group)['playing']);
+        $this->load(null, [2 => ['name' => 'Nový', 'team' => '1']], []);
+        $running = $this->ok('GET', '/groups/running?system=evo5');
+        self::assertSame(['evo5-loaded', null, ['Nový']], [$running['code'], $running['group'], $running['names']]);
+        $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
+        $loads = array_column(DB::select('session_loads', '[load_id], [group_id]')->fetchAll(cache: false), 'group_id', 'load_id');
+        self::assertSame([$group, $made['id']], [(int) $loads[$first], (int) end($loads)]);
+        self::assertCount(2, $loads);
+    }
+
+    #[Test]
+    public function a_game_under_way_is_not_cancelled_by_stop(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $load = $this->load($group, [2 => ['name' => 'Kuba', 'person' => $this->people($group)['Kuba'], 'team' => '1']], []);
+        $this->starting($load, '-5 seconds');
+
+        // It ends early, and its result is still to come
+        $this->stop();
+
+        self::assertSame('evo5-playing', $this->ok('GET', '/groups/running?system=evo5')['code']);
+    }
+
+    /** The console's file of the load says the game starts then: a countdown writes its start ahead */
+    private function starting(string $loadId, string $start): void {
+        $this->onConsole('started', $loadId, [1 => [2 => 'Kuba']]);
+        $state = Info::get('evo5-game-started');
+        $state->start = new DateTimeImmutable($start);
+        Info::set('evo5-game-started', $state);
+    }
+
+    /** What the agent of the console says of it, one state after another */
+    private function consoleStates(string ...$states): void {
+        $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+        $registry = App::getContainer()->getByType(DeviceRegistry::class);
+        $device = $registry->register(DeviceType::AGENT, 'groups test', $system)->device;
+        $lines = [['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => 'run-groups']];
+        foreach ($states as $state) {
+            $lines[] = ['type' => 'state', 'console' => $state];
+        }
+        App::getContainer()->createInstance(AgentMessageHandler::class, ['heartbeatSeconds' => 15])->handleBody(
+            $device,
+            implode('', array_map(static fn (array $line) => json_encode($line, JSON_THROW_ON_ERROR) . "\n", $lines)),
+        );
     }
 
     /** @return list<int> The prepared games of the group, in their order */

@@ -370,6 +370,8 @@ export function useGameForm(catalog: MaybeRefOrGetter<FormCatalog>, storage: Pic
         player.name = record.nickname;
         player.code = record.code;
         player.personId = undefined;
+        // The colour is the vest's side and stays, as under a typed name; the person's level goes with them.
+        player.personTeam = false;
         release(player);
         player.realSkill = record.rank;
         player.handSkill = false;

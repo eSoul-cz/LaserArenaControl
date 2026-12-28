@@ -854,6 +854,25 @@ final class SessionGroupGamesTest extends TestCase
     }
 
     #[Test]
+    public function an_account_picked_on_the_vest_of_a_person_stays_with_the_person(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Terka'], ['code' => '9-TERKA']);
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Míša'], ['code' => '9-MISA1']);
+
+        $this->load($group, [
+            2 => ['name' => 'Thor', 'person' => $people['Kuba'], 'code' => '9-THOR1', 'team' => '1'],
+            // Who has an account keeps it, and one account is one person of the group
+            3 => ['name' => 'Jiný', 'person' => $people['Terka'], 'code' => '9-OTHER', 'team' => '1'],
+            4 => ['name' => 'Míša 2', 'person' => $people['Robin'], 'code' => '9-MISA1', 'team' => '2'],
+        ], []);
+
+        $codes = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'code', 'displayName');
+        self::assertSame(['9-THOR1', '9-TERKA', '9-MISA1'], [$codes['Kuba'], $codes['Terka'], $codes['Míša']]);
+        self::assertSame(1, count(array_keys($codes, '9-MISA1', true)));
+    }
+
+    #[Test]
     public function a_group_made_before_the_console_reports_the_load_gets_its_result(): void {
         // The console writes its file some seconds after a load and after a start, and the agent sends it later still
         Info::set('evo5-game-loaded', null);

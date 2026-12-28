@@ -288,8 +288,8 @@ function charged(num: number): void {
 const search = usePlayerSearch();
 /** A registered player on a vest; the chosen group takes them as its person where it has them. */
 function pickPlayer(vest: number, record: PlayerRecord): void {
-    form.pickPlayer(vest, record);
-    sessions?.people.commit(vest);
+    if (sessions) sessions.people.pickAccount(vest, record);
+    else form.pickPlayer(vest, record);
 }
 /** A name a group cannot take is shown in its row: the drawer closes over it. */
 async function showName(vest: number): Promise<void> {

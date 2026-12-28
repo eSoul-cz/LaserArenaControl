@@ -514,10 +514,11 @@ final readonly class GameLinks
                 $vests[$row['vest']] = $row['person'];
             }
         }
+        $members = $this->repository->members([$groupId]);
+        $this->keepAccounts($rows, $vests, $members);
         $rows = array_values(
             array_filter($rows, static fn (array $row) => ! isset($vests[$row['vest']]) && NameKey::of($row['name']) !== ''),
         );
-        $members = $this->repository->members([$groupId]);
         $free = static function (array $row) use (&$vests, $members): array {
             return array_filter(
                 $members,
@@ -574,6 +575,33 @@ final readonly class GameLinks
         }
 
         return $vests;
+    }
+
+    /**
+     * An account picked for the vest of a person who has none is theirs from now on, unless somebody else in the group
+     * has it.
+     *
+     * @param list<FormRow>   $rows
+     * @param array<int,int>  $vests   Person by vest, the chosen ones
+     * @param list<MemberRow> $members Of the group
+     */
+    private function keepAccounts(array $rows, array $vests, array $members): void {
+        $codes = $without = [];
+        foreach ($members as $member) {
+            if ($member->code === null) {
+                $without[$member->id] = true;
+            } else {
+                $codes[$member->code] = true;
+            }
+        }
+        foreach ($rows as $row) {
+            $person = $vests[$row['vest']] ?? null;
+            if ($row['code'] !== null && $person !== null && isset($without[$person]) && ! isset($codes[$row['code']])) {
+                $this->repository->updateMember($person, ['code' => $row['code']], []);
+                unset($without[$person]);
+                $codes[$row['code']] = true;
+            }
+        }
     }
 
     /** @param array<string,mixed> $data The body of the load request */

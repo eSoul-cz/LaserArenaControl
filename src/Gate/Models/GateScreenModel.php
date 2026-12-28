@@ -10,10 +10,6 @@ use App\Gate\Screens\GateScreen;
 use App\Gate\Screens\WithSettings;
 use App\Gate\Settings\GateSettings;
 use App\Models\BaseModel;
-use Lsr\Caching\Cache;
-use Lsr\Orm\Attributes\Hooks\AfterDelete;
-use Lsr\Orm\Attributes\Hooks\AfterInsert;
-use Lsr\Orm\Attributes\Hooks\AfterUpdate;
 use Lsr\Orm\Attributes\PrimaryKey;
 use Lsr\Orm\Attributes\Relations\ManyToOne;
 use Lsr\Orm\Attributes\Transform;
@@ -189,16 +185,5 @@ class GateScreenModel extends BaseModel
     public function setTriggerValue(?string $triggerValue): GateScreenModel {
         $this->triggerValue = $triggerValue;
         return $this;
-    }
-
-    #[AfterUpdate, AfterInsert, AfterDelete]
-    public function clearCache(): void {
-        if (isset($this->gate)) {
-            /** @var Cache $cache */
-            $cache = App::getService('cache');
-            $cache->remove('gateType.' . $this->gate->id . '.screens');
-            $cache->clean([$cache::Tags => [$this->gate::TABLE . '/' . $this->gate->id . '/relations',]]);
-        }
-        parent::clearCache();
     }
 }

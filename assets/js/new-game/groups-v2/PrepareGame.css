@@ -28,8 +28,7 @@
         justify-self: stretch;
     }
 
-    .app-prepare-game__teams,
-    .app-prepare-game__numbers {
+    .app-prepare-game__teams {
         display: flex;
         flex-wrap: wrap;
         align-items: end;
@@ -77,8 +76,14 @@
 
     /* In reach however many people there are */
     .app-prepare-game__panel > .app-prepare-game__queue {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs);
         position: sticky;
-        inset-block-end: var(--space-2xs);
+        inset-block-end: 0;
+        /* The names scrolled under a button that waits must not show through it */
+        padding-block: var(--space-2xs);
+        background: var(--surface);
     }
 
     .app-prepare-game__people li[data-turn] {

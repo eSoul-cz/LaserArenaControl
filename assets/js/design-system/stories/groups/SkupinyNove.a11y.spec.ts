@@ -347,3 +347,35 @@ for (const width of [834, 390]) {
         ).toBe(true);
     });
 }
+
+for (const width of [1440, 834, 390]) {
+    test(`"Střídání" of a big and a small group passes axe and fits at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        for (const name of ['stridani-velka', 'stridani-mala']) {
+            await openStory(page, story(name));
+            const big = page.getByRole('region', { name: 'Lidé ve střídání' }).first();
+            await expect(big).toBeVisible();
+            // The history under a name, opened with the keyboard
+            const summary = big.locator('summary').first();
+            await summary.focus();
+            await page.keyboard.press('Enter');
+            await expect(big.locator('details').first()).toHaveAttribute('open', '');
+            await expectNoAxeViolations(page, `${name} ${width}`);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        }
+    });
+}
+
+test('the next game by turns goes from the drawer onto the vests', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openStory(page, story('seznam'));
+    await drawer(page)
+        .getByRole('button', { name: /ZŠ Lipová/ })
+        .click();
+    await drawer(page).getByRole('tab', { name: 'Hry' }).click();
+    await drawer(page).getByRole('tab', { name: 'Střídání' }).click();
+    const suggestion = drawer(page).getByRole('article', { name: 'Další hra' });
+    await expectNoAxeViolations(page, 'rotation in the drawer');
+    await suggestion.getByRole('button', { name: 'Na vesty' }).click();
+    await expect(vestName(page, 1)).not.toHaveValue('');
+});

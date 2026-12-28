@@ -1910,6 +1910,11 @@ msgid "Na vesty"
 msgstr "На жилети"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.loadNow"
+msgid "Rovnou na vesty"
+msgstr "Одразу на жилети"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.loaded"
 msgid "Nahraná na vestách"
 msgstr "Завантажена на жилети"
@@ -1998,11 +2003,6 @@ msgstr "Почергово"
 msgctxt "sessionGroups.play.rotationHint"
 msgid "Každý hraje jednou, než někdo hraje znovu."
 msgstr "Кожен грає раз, перш ніж хтось грає знову."
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.play.round"
-msgid "Teď je kolo %{round}."
-msgstr "Зараз коло %{round}."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.score"
@@ -2483,6 +2483,126 @@ msgstr "Колишні команди"
 msgctxt "sessionGroups.team.toVests"
 msgid "Celý tým na vesty"
 msgstr "Уся команда на жилети"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.against"
+msgid "Proti: %{list}"
+msgstr "Проти: %{list}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.allPaused"
+msgid "Všichni mají pauzu."
+msgstr "Усі на паузі."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.andMore"
+msgid "%{names} a další %{count}"
+msgstr "%{names} та ще %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.done"
+msgid "Všichni mají za sebou %{round}. kolo."
+msgstr "Усі вже зіграли в колі %{round}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.firstRound"
+msgid "Zatím nikdo nehrál: začne 1. kolo."
+msgstr "Ще ніхто не грав: починається 1-е коло."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.had"
+msgid "odehráno"
+msgstr "зіграно"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.last"
+msgid "Naposledy"
+msgstr "Востаннє"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestNever"
+msgid "Nejdéle čeká: %{names} (ještě nehráli)"
+msgstr "Найдовше чекають: %{names} (ще не грали)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestSince"
+msgid "Nejdéle čeká: %{names} (naposledy %{time})"
+msgstr "Найдовше чекають: %{names} (востаннє %{time})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.met"
+msgid "%{name} %{games}×"
+msgstr "%{name} %{games}×"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.name"
+msgid "Jméno"
+msgstr "Ім’я"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.next"
+msgid "Další hra"
+msgstr "Наступна гра"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.onTurn"
+msgid "čeká"
+msgstr "чекає"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.paused"
+msgid "pauza"
+msgstr "пауза"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.people"
+msgid "Lidé ve střídání"
+msgstr "Люди в черговості"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.played"
+msgid "Odehráno"
+msgstr "Зіграно"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.prepared"
+msgid "Připraveno"
+msgstr "Готується"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.round"
+msgid "Kolo"
+msgstr "Коло"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.state"
+msgid "Stav"
+msgstr "Стан"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.suggestion"
+msgid "Návrh · kdo je na řadě"
+msgstr "Пропозиція · чия черга"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.team"
+msgid "Tým"
+msgstr "Команда"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.teams"
+msgid "Týmy ve střídání"
+msgstr "Команди в черговості"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.waiting"
+msgid "%{round}. kolo: čeká ještě %{waiting} z %{here}."
+msgstr "Коло %{round}: ще чекають %{waiting} з %{here}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.with"
+msgid "Spolu: %{list}"
+msgstr "Разом: %{list}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.guest"

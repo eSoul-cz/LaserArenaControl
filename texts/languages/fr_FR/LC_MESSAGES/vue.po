@@ -1910,6 +1910,11 @@ msgid "Na vesty"
 msgstr "Sur les gilets"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.loadNow"
+msgid "Rovnou na vesty"
+msgstr "Directement sur les gilets"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.loaded"
 msgid "Nahraná na vestách"
 msgstr "Chargée sur les gilets"
@@ -1998,11 +2003,6 @@ msgstr "Rotation"
 msgctxt "sessionGroups.play.rotationHint"
 msgid "Každý hraje jednou, než někdo hraje znovu."
 msgstr "Chacun joue une fois avant que quelqu’un rejoue."
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.play.round"
-msgid "Teď je kolo %{round}."
-msgstr "Tour %{round} en cours."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.score"
@@ -2483,6 +2483,126 @@ msgstr "Anciennes équipes"
 msgctxt "sessionGroups.team.toVests"
 msgid "Celý tým na vesty"
 msgstr "Toute l’équipe sur les gilets"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.against"
+msgid "Proti: %{list}"
+msgstr "Contre : %{list}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.allPaused"
+msgid "Všichni mají pauzu."
+msgstr "Tout le monde est en pause."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.andMore"
+msgid "%{names} a další %{count}"
+msgstr "%{names} et %{count} autres"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.done"
+msgid "Všichni mají za sebou %{round}. kolo."
+msgstr "Tout le monde a joué le tour %{round}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.firstRound"
+msgid "Zatím nikdo nehrál: začne 1. kolo."
+msgstr "Personne n’a encore joué : le tour 1 commence."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.had"
+msgid "odehráno"
+msgstr "a joué"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.last"
+msgid "Naposledy"
+msgstr "Dernière"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestNever"
+msgid "Nejdéle čeká: %{names} (ještě nehráli)"
+msgstr "Attendent depuis le plus longtemps : %{names} (pas encore joué)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestSince"
+msgid "Nejdéle čeká: %{names} (naposledy %{time})"
+msgstr "Attendent depuis le plus longtemps : %{names} (dernière partie %{time})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.met"
+msgid "%{name} %{games}×"
+msgstr "%{name} %{games}×"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.name"
+msgid "Jméno"
+msgstr "Nom"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.next"
+msgid "Další hra"
+msgstr "Partie suivante"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.onTurn"
+msgid "čeká"
+msgstr "attend"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.paused"
+msgid "pauza"
+msgstr "pause"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.people"
+msgid "Lidé ve střídání"
+msgstr "Joueurs en rotation"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.played"
+msgid "Odehráno"
+msgstr "Jouées"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.prepared"
+msgid "Připraveno"
+msgstr "Préparées"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.round"
+msgid "Kolo"
+msgstr "Tour"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.state"
+msgid "Stav"
+msgstr "État"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.suggestion"
+msgid "Návrh · kdo je na řadě"
+msgstr "Proposition · à qui le tour"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.team"
+msgid "Tým"
+msgstr "Équipe"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.teams"
+msgid "Týmy ve střídání"
+msgstr "Équipes en rotation"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.waiting"
+msgid "%{round}. kolo: čeká ještě %{waiting} z %{here}."
+msgstr "Tour %{round} : %{waiting} sur %{here} attendent encore."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.with"
+msgid "Spolu: %{list}"
+msgstr "Avec : %{list}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.guest"

@@ -1910,6 +1910,11 @@ msgid "Na vesty"
 msgstr "Na vesty"
 
 #: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.play.loadNow"
+msgid "Rovnou na vesty"
+msgstr "Rovno na vesty"
+
+#: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.loaded"
 msgid "Nahraná na vestách"
 msgstr "Nahraná na vestách"
@@ -1998,11 +2003,6 @@ msgstr "Striedanie"
 msgctxt "sessionGroups.play.rotationHint"
 msgid "Každý hraje jednou, než někdo hraje znovu."
 msgstr "Každý hrá raz, než niekto hrá znova."
-
-#: texts/catalog/sessionGroups.neon
-msgctxt "sessionGroups.play.round"
-msgid "Teď je kolo %{round}."
-msgstr "Teraz je kolo %{round}."
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.play.score"
@@ -2483,6 +2483,126 @@ msgstr "Opustené tímy"
 msgctxt "sessionGroups.team.toVests"
 msgid "Celý tým na vesty"
 msgstr "Celý tím na vesty"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.against"
+msgid "Proti: %{list}"
+msgstr "Proti: %{list}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.allPaused"
+msgid "Všichni mají pauzu."
+msgstr "Všetci majú pauzu."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.andMore"
+msgid "%{names} a další %{count}"
+msgstr "%{names} a ďalší %{count}"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.done"
+msgid "Všichni mají za sebou %{round}. kolo."
+msgstr "Všetci majú za sebou %{round}. kolo."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.firstRound"
+msgid "Zatím nikdo nehrál: začne 1. kolo."
+msgstr "Zatiaľ nikto nehral: začne 1. kolo."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.had"
+msgid "odehráno"
+msgstr "odohrané"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.last"
+msgid "Naposledy"
+msgstr "Naposledy"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestNever"
+msgid "Nejdéle čeká: %{names} (ještě nehráli)"
+msgstr "Najdlhšie čaká: %{names} (ešte nehrali)"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.longestSince"
+msgid "Nejdéle čeká: %{names} (naposledy %{time})"
+msgstr "Najdlhšie čaká: %{names} (naposledy %{time})"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.met"
+msgid "%{name} %{games}×"
+msgstr "%{name} %{games}×"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.name"
+msgid "Jméno"
+msgstr "Meno"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.next"
+msgid "Další hra"
+msgstr "Ďalšia hra"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.onTurn"
+msgid "čeká"
+msgstr "čaká"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.paused"
+msgid "pauza"
+msgstr "pauza"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.people"
+msgid "Lidé ve střídání"
+msgstr "Ľudia v striedaní"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.played"
+msgid "Odehráno"
+msgstr "Odohrané"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.prepared"
+msgid "Připraveno"
+msgstr "Pripravené"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.round"
+msgid "Kolo"
+msgstr "Kolo"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.state"
+msgid "Stav"
+msgstr "Stav"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.suggestion"
+msgid "Návrh · kdo je na řadě"
+msgstr "Návrh · kto je na rade"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.team"
+msgid "Tým"
+msgstr "Tím"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.teams"
+msgid "Týmy ve střídání"
+msgstr "Tímy v striedaní"
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.waiting"
+msgid "%{round}. kolo: čeká ještě %{waiting} z %{here}."
+msgstr "%{round}. kolo: čaká ešte %{waiting} z %{here}."
+
+#: texts/catalog/sessionGroups.neon
+msgctxt "sessionGroups.turns.with"
+msgid "Spolu: %{list}"
+msgstr "Spolu: %{list}"
 
 #: texts/catalog/sessionGroups.neon
 msgctxt "sessionGroups.vests.guest"

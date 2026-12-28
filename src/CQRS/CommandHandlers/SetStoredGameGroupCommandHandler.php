@@ -11,6 +11,7 @@ use App\Game\Application\Edit\EditRefusal;
 use App\Game\Application\Edit\EditRefused;
 use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\StoredGame;
+use App\Groups\Application\GameLinks;
 use App\Models\GameGroup;
 use Lsr\CQRS\CommandHandlerInterface;
 use Lsr\CQRS\CommandInterface;
@@ -18,22 +19,26 @@ use Lsr\Orm\Exceptions\ModelNotFoundException;
 
 final readonly class SetStoredGameGroupCommandHandler implements CommandHandlerInterface
 {
-    public function __construct(private StoredGameEdits $edits) {
+    public function __construct(private StoredGameEdits $edits, private GameLinks $groups) {
     }
 
     public function handle(CommandInterface $command): GameEditResponse {
         assert($command instanceof SetStoredGameGroupCommand);
         $group = null;
+        $revisions = [];
         try {
-            $written = $this->edits->edit($command->code, static function (StoredGame $stored) use ($command, &$group): EditedGame {
+            $written = $this->edits->edit($command->code, function (StoredGame $stored) use ($command, &$group, &$revisions): EditedGame {
                 $group = self::group($command->group);
+                $from = $stored->game->groupId;
                 $stored->game->groupId = $group;
+                $revisions = $this->groups->regrouped($stored->game, $from);
 
                 return new EditedGame($stored->game);
             });
         } catch (EditRefused $e) {
             return GameEditResponse::refused($e);
         }
+        $this->groups->publish($revisions);
 
         return new GameEditResponse(message: 'Group set', values: ['game' => $written?->game->code, 'group' => $group]);
     }

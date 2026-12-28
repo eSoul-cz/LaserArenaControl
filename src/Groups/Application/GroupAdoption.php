@@ -44,7 +44,8 @@ final readonly class GroupAdoption
         $stored = $this->games->find(new GameFilter(groupId: $group->id), GameSort::Start, descending: false);
         $games = array_map(static fn (StoredGame $game) => $game->game, $stored);
 
-        $session = new SessionGroup($group->name, $group->createdAt);
+        // The mapper keeps nothing of the name, which the old drawer let be empty
+        $session = new SessionGroup(trim($group->name) === '' ? '-' : $group->name, $group->createdAt);
         new LegacyGroupMapper(NameKey::of(...))->fill($session, $games, $this->payments($group->id));
         if ($session->members() === []) {
             return true;

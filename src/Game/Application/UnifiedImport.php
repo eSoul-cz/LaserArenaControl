@@ -159,6 +159,8 @@ class UnifiedImport
             function (Game $game) use ($parsed, $stored, &$snapshot, $link): void {
                 if ($link !== null) {
                     $this->groupLinks->link($link, $game);
+                } elseif ($stored === null && $game->groupId !== null) {
+                    $this->groupLinks->named($game->groupId, $game);
                 }
                 if ($stored === null) {
                     $snapshot = $this->assignMode($game, $parsed);

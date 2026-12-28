@@ -9,7 +9,10 @@ use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
 use App\Game\Application\Query\GameReader;
+use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
+use App\GameModels\Game\Lasermaxx\Evo5\Game as ConsoleGame;
+use App\GameModels\Game\Lasermaxx\Evo5\Player as ConsolePlayer;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Http\Controllers\GameControl;
 use App\Models\GameGroup;
@@ -167,6 +170,111 @@ final class SessionGroupGamesTest extends TestCase
             ['type' => 'groups', 'data' => ['id' => $other, 'revision' => $this->ok('GET', '/groups/' . $other)['revision']]],
             array_map(static fn (array $event) => ['type' => $event['type'], 'data' => $event['data']], $this->hub->published),
         );
+    }
+
+    #[Test]
+    public function guests_do_not_change_which_team_a_side_is(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $people = $this->people($group);
+        [$red, $green] = $this->ok('GET', '/groups/' . $group)['teams'];
+        $names = array_flip($people);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $guests = $this->people($other);
+
+        // One of the red team with two guests, two of the green one with no guest
+        $this->load(
+            $group,
+            [
+                2 => ['name' => $names[$red['people'][0]], 'person' => $red['people'][0], 'team' => '1'],
+                3 => ['name' => 'Robin', 'person' => $guests['Robin'], 'team' => '1'],
+                5 => ['name' => 'Natka', 'person' => $guests['Natka'], 'team' => '1'],
+                4 => ['name' => $names[$green['people'][0]], 'person' => $green['people'][0], 'team' => '2'],
+                6 => ['name' => $names[$green['people'][1]], 'person' => $green['people'][1], 'team' => '2'],
+            ],
+            [1 => ['name' => 'Green team', 'team' => $red['id']], 2 => ['name' => 'Blue team', 'team' => $green['id']]],
+        );
+        $this->import($this->resultFile($group));
+
+        $detail = $this->ok('GET', '/groups/' . $group);
+        self::assertEquals([1 => $red['id'], 2 => $green['id']], array_column($detail['gamesPlayed'][0]['sides'], 'teamId', 'color'));
+        self::assertSame($red['people'], array_column($detail['teams'], 'people', 'id')[$red['id']]);
+        self::assertSame([1, 1], array_values(array_intersect_key(array_column($detail['teams'], 'games', 'id'), [$red['id'] => 1, $green['id'] => 1])));
+    }
+
+    #[Test]
+    public function a_group_made_from_the_game_on_a_console_chosen_by_number_gets_its_result(): void {
+        $system = (int) DB::select('systems', '[id_system]')->where("[type] = 'evo5'")->fetchSingle(false);
+        // The console reports the game it runs, loaded from the form without a group
+        $state = new ConsoleGame();
+        $state->fileTime = new DateTimeImmutable();
+        $state->start = new DateTimeImmutable();
+        $state->setMeta(['hash' => 'aaa', 'loadTime' => 500]);
+        foreach ([2 => 'Ada', 4 => 'Bob'] as $vest => $name) {
+            $player = new ConsolePlayer();
+            $player->id = $vest;
+            $player->vest = $vest;
+            $player->name = $name;
+            $player->game = $state;
+            $state->players->add($player);
+        }
+        Info::set('evo5-game-loaded', null);
+        Info::set('evo5-game-started', $state);
+
+        $running = $this->ok('GET', '/groups/running?system=' . $system);
+        self::assertSame(['evo5-playing', null], [$running['code'], $running['group']]);
+        $made = $this->ok('POST', '/groups', ['fromGame' => $running['code']]);
+        self::assertSame($made['id'], $this->ok('GET', '/groups/running?system=evo5')['group']);
+        self::assertNull($this->ok('GET', '/groups/running?system=999999')['code']);
+
+        $this->import($this->resultFile(null, 'aaa-500'));
+        Info::set('evo5-game-started', null);
+
+        $detail = $this->ok('GET', '/groups/' . $made['id']);
+        self::assertSame(1, $detail['games']);
+        self::assertSame(['Ada' => 1, 'Bob' => 1], array_column($detail['persons'], 'owed', 'displayName'));
+    }
+
+    #[Test]
+    public function a_game_given_to_a_group_from_the_game_list_is_paid_by_its_players(): void {
+        $this->import(self::RESULT);
+        $code = (string) DB::select('games', '[code]')->orderBy('[id]')->desc()->fetchSingle(false);
+        $names = array_map(
+            static fn ($row) => (string) $row->name,
+            array_values(DB::select('game_players', '[name]')->where('[game_id] = (SELECT [id] FROM [games] WHERE [code] = %s)', $code)->orderBy('[vest]')->fetchAll(cache: false)),
+        );
+        self::assertGreaterThan(2, count($names));
+        $first = $this->ok('POST', '/groups', ['name' => 'První'])['id'];
+        // One of the players is in the group already, spelled differently
+        $known = $this->ok('POST', '/groups/' . $first . '/people', ['people' => [['name' => mb_strtoupper($names[0])]]])['persons'][0]['id'];
+
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $first]);
+
+        $detail = $this->ok('GET', '/groups/' . $first);
+        self::assertCount(count($names), $detail['persons']);
+        self::assertNotContains(null, array_column($detail['gamesPlayed'][0]['players'], 'personId'));
+        self::assertContains($known, array_column($detail['gamesPlayed'][0]['players'], 'personId'));
+        // The mode by its name, as the game list shows it, not by the console's code
+        $number = (int) DB::select('game_legacy_modes', '[mode_id]')
+            ->where('[game_id] = (SELECT [id] FROM [games] WHERE [code] = %s)', $code)->fetchSingle(false);
+        self::assertSame(GameModeFactory::getById($number)?->getName(), $detail['gamesPlayed'][0]['mode']);
+        self::assertSame(array_fill(0, count($names), 1), array_column($detail['persons'], 'owed'));
+
+        // Saved again, nobody is added twice
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $first]);
+        self::assertCount(count($names), $this->ok('GET', '/groups/' . $first)['persons']);
+
+        // Put into the wrong group and moved: the other group's people pay it, with what was paid already
+        $this->ok('POST', '/groups/' . $first . '/payments', ['person' => $known]);
+        $second = $this->ok('POST', '/groups', ['name' => 'Druhá'])['id'];
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $second]);
+        $left = $this->ok('GET', '/groups/' . $first);
+        self::assertSame([0, 0], [$left['games'], array_sum(array_column($left['persons'], 'owed'))]);
+        $moved = $this->ok('GET', '/groups/' . $second);
+        self::assertSame([1, count($names) - 1], [$moved['games'], array_sum(array_column($moved['persons'], 'owed'))]);
+        self::assertSame(0, array_sum(array_column($this->ok('GET', '/groups/' . $first)['persons'], 'prepaid')));
+
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => 0]);
+        self::assertSame(0, $this->ok('GET', '/groups/' . $second)['games']);
     }
 
     #[Test]
@@ -906,14 +1014,14 @@ final class SessionGroupGamesTest extends TestCase
      * The result file of the game LAC loaded, as the console writes the load's data back into it. The golden game was
      * played years ago, so the recorded load moves to a minute before it.
      */
-    private function resultFile(int $groupId, ?string $loadId = null): string {
+    private function resultFile(?int $groupId, ?string $loadId = null): string {
         $loadId ??= $this->loads()[0];
         [$hash] = explode('-', $loadId);
         preg_match('/^TIMING\{[^,]+,[^,]+,[^,]+,\s*(\d+)/m', (string) file_get_contents(self::RESULT), $match);
         $loadTime = (DateTimeImmutable::createFromFormat('YmdHis', $match[1] ?? '') ?: self::fail('No start'))->getTimestamp() - 60;
         DB::update('session_loads', ['load_id' => $hash . '-' . $loadTime], ['[load_id] = %s', $loadId]);
         $meta = json_encode(
-            ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA', 'group' => $groupId],
+            ['hash' => $hash, 'loadTime' => $loadTime, 'mode' => '3-TEAM-TMA'] + ($groupId === null ? [] : ['group' => $groupId]),
             JSON_THROW_ON_ERROR,
         );
         $content = preg_replace(

@@ -32,6 +32,15 @@ class GroupsController extends GroupController
         });
     }
 
+    /** The game on a console of the system, named by its number or its type: what a group can be made from */
+    public function running(Request $request): ResponseInterface {
+        return $this->answer(function () use ($request): array {
+            $system = $request->getGet('system');
+
+            return $this->details->runningOn(is_scalar($system) ? (string) $system : '');
+        });
+    }
+
     public function create(Request $request): ResponseInterface {
         return $this->answer(function () use ($request) {
             $input = $this->input($request);

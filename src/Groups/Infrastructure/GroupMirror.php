@@ -51,9 +51,15 @@ final readonly class GroupMirror
         ) {
             return false;
         }
+        // The old drawer let a group go without a name, a session group has one
+        $name = (string) $row->name;
+        if (trim($name) === '') {
+            $name = mb_substr(lang('Skupina %s', format: [$row->created_at->format('d.m.Y H:i')]), 0, 50);
+            $this->db->query('UPDATE [game_groups] SET [name] = %s WHERE [id_group] = %i', $name, $group->id);
+        }
         $this->db->query(
             'INSERT IGNORE INTO [session_groups] %v',
-            ['id' => $group->id, 'name' => $row->name, 'active' => (int) $row->active, 'created_at' => $row->created_at],
+            ['id' => $group->id, 'name' => $name, 'active' => (int) $row->active, 'created_at' => $row->created_at],
         );
         $lastGame = $this->db->query('SELECT MAX(COALESCE([end], [start])) FROM [games] WHERE [group_id] = %i', $group->id)
             ->fetchSingle();

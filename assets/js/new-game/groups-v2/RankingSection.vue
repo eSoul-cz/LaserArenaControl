@@ -67,7 +67,11 @@ const board = useResultBoard();
                 langText('sessionGroups.rank.print')
             }}</AppColorButton>
         </div>
-        <AppCheckbox v-model="hidden" :label="langText('sessionGroups.rank.hide')" :hint="langText('sessionGroups.rank.hideHint')" />
+        <AppCheckbox
+            v-model="hidden"
+            :label="langText('sessionGroups.rank.hide')"
+            :hint="`${langText('sessionGroups.rank.hideHint')} ${langText('setup.hiding.note')}`"
+        />
 
         <template v-if="ranked.length">
             <div

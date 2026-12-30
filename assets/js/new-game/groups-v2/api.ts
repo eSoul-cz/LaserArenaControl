@@ -67,6 +67,15 @@ export interface CustomerTablet {
     online: boolean;
 }
 
+/** A group that hides its results. */
+export interface HiddenGroup {
+    id: number;
+    name: string;
+    playing: boolean;
+    /** Unix time when the hiding ends by itself. */
+    until: number;
+}
+
 export interface GroupsPage {
     groups: SessionGroupSummary[];
     more: boolean;
@@ -132,7 +141,7 @@ export class GroupsApi {
 
     /** The groups that hide their results, and whether a game of theirs is on a console. */
     hidden() {
-        return this.send<{ groups: { id: number; name: string; playing: boolean }[] }>('/groups/hidden');
+        return this.send<{ groups: HiddenGroup[] }>('/groups/hidden');
     }
 
     create(data: NewGroup) {

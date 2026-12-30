@@ -37,6 +37,13 @@ const meta = { title: 'LAC/Nová hra/AppResultsHiding' } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** A group that hides its results has its own strip under the gate's switch. */
+export const Skupina: Story = {
+    render: () => ({
+        setup: () => () => themes(() => h(AppResultsHiding, { status: off, groups: [{ id: 1, name: 'Kubovy narozeniny', until: five }] })),
+    }),
+};
+
 export const Vypnuto: Story = { render: () => ({ setup: () => () => themes(() => one()) }) };
 export const Stavy: Story = {
     render: () => ({

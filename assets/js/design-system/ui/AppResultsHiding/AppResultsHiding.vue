@@ -12,15 +12,15 @@ import type { HidingMode, HidingStatus } from './types';
 /**
  * The gate's switch to hide results, on the new game page. Off: one button that asks how long. On: a strip that says
  * until when, with the buttons to show the results again or to announce them on the gate. A group of the page that
- * hides its own results has a strip of its own here, with the button to show them again (G-37).
+ * hides its own results has a strip of its own here, which says until when, with the button to show them again (G-37).
  */
 const props = defineProps<{
     /** Null until LAC answered. */
     status: HidingStatus | null;
     /** A change is being sent. */
     busy?: boolean;
-    /** The groups chosen or playing that hide their results. */
-    groups?: readonly { id: number; name: string }[];
+    /** The groups chosen or playing that hide their results, with the unix time when that ends by itself. */
+    groups?: readonly { id: number; name: string; until: number }[];
 }>();
 const emit = defineEmits<{
     hide: [mode: HidingMode, value: number];
@@ -144,6 +144,7 @@ watch(
             :title="langText('setup.hiding.groupTitle', { group: group.name })"
             class="app-results-hiding__strip"
         >
+            <p class="app-results-hiding__detail">{{ langText('setup.hiding.untilOff', { time: clock.format(group.until * 1000) }) }}</p>
             <template #actions>
                 <AppColorButton
                     color="warning"

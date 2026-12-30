@@ -147,6 +147,8 @@ export class FakeGroups {
     code: Omit<PhoneCodeAnswer, 'name'> = { url: 'https://liga.test/join/abc', qr: '<svg></svg>', working: true };
     /** The gate's own switch to hide results. */
     gateHides = false;
+    /** Unix time when the hiding of the hidden groups ends. */
+    hiddenUntil = 0;
     /** Every request: method, URL and body. */
     readonly log: { method: string; url: string; body?: Record<string, unknown> }[] = [];
     private next = 1000;
@@ -208,7 +210,7 @@ export class FakeGroups {
             return {
                 groups: [...this.groups.values()]
                     .filter((group) => group.resultsHidden && group.state === 'active')
-                    .map(({ id, name, playing }) => ({ id, name, playing })),
+                    .map(({ id, name, playing }) => ({ id, name, playing, until: this.hiddenUntil })),
             };
         }
         if (path.startsWith('/tablets')) return this.tablet(method, Number(path.split('/')[2] ?? 0), null);

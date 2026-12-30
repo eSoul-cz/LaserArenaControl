@@ -10,7 +10,7 @@ import { useGroupStore } from './useGroupStore';
 import { useVestPeople } from './useVestPeople';
 
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
-await loadTexts(['sessionGroups', 'shell', 'game']);
+await loadTexts(['sessionGroups', 'setup', 'shell', 'game']);
 
 it('offers for a result only people who are not on another vest of that game', async () => {
     const player = (vest: number, personId: number, name: string) => ({

@@ -23,7 +23,7 @@ final readonly class GroupRepository
 {
     /** A group with its state; `%sql` takes the conditions */
     private const string GROUPS = 'SELECT [g.id_group] AS [id], [g.name], [g.active], [g.created_at], [s.group_id] IS NOT NULL AS [adopted],
-            [s.revision], [s.results_hidden], [s.results_hidden_until],
+            [s.revision], [s.results_hidden_until],
             GREATEST(
                 COALESCE([s.last_activity_at], [g.created_at]),
                 COALESCE((SELECT MAX(COALESCE([ga.end], [ga.start])) FROM [games] [ga] WHERE [ga.group_id] = [g.id_group]), [g.created_at])
@@ -180,18 +180,21 @@ final readonly class GroupRepository
     /**
      * "Skrýt výsledky této skupiny", on or off. On, it ends by itself at the next 5:00, as the gate's own switch does
      * ({@see HidingState}); on again, the period starts anew.
+     *
+     * `results_hidden` stays off: a version before this one hides by it without an end, and one gone back to must hide no
+     * group again.
      */
     public function hideResults(int $groupId, bool $hidden): void {
-        $this->updateState($groupId, ['results_hidden' => (int) $hidden, 'results_hidden_until' => $hidden ? $this->nextEnd() : null]);
+        $this->updateState($groupId, ['results_hidden' => 0, 'results_hidden_until' => $hidden ? $this->nextEnd() : null]);
     }
 
     /**
-     * Hidings of before they had an end: each ends at the next 5:00. One with an end keeps it.
+     * The hidings of a version that knew no end, before the update or gone back to: each ends at the next 5:00.
      */
-    public function endUntimedHidings(): void {
+    public function takeOverHidings(): void {
         $this->db->query(
-            'UPDATE [session_group_state] SET [results_hidden_until] = %i WHERE [results_hidden] = 1 AND [results_hidden_until] IS NULL',
-            $this->nextEnd(),
+            'UPDATE [session_group_state] SET %a WHERE [results_hidden] = 1',
+            ['results_hidden' => 0, 'results_hidden_until' => $this->nextEnd()],
         );
     }
 
@@ -202,16 +205,10 @@ final readonly class GroupRepository
      * @param int|null  $at        The hiding had not ended at this unix time; null for now
      */
     public function resultsHidden(?int $groupId, array $memberIds, ?int $at = null): bool {
-        $conditions = [];
-        if ($groupId !== null) {
-            $conditions[] = ['[group_id] = %i', $groupId];
-        }
-        if ($memberIds !== []) {
-            $conditions[] = ['[group_id] IN (SELECT [session_group_id] FROM [roster_members] WHERE [id] IN %in)', $memberIds];
-        }
+        $conditions = self::groupsOfGame($groupId, $memberIds);
 
         return $conditions !== [] && $this->db->query(
-            'SELECT 1 FROM [session_group_state] WHERE [results_hidden] = 1 AND [results_hidden_until] > %i AND (%or) LIMIT 1',
+            'SELECT 1 FROM [session_group_state] WHERE [results_hidden_until] > %i AND (%or) LIMIT 1',
             $at ?? $this->now(),
             $conditions,
         )->fetchSingle() !== null;
@@ -223,10 +220,47 @@ final readonly class GroupRepository
         foreach ($this->db->query(
             'SELECT [g.id_group], [g.name], [s.results_hidden_until] FROM [session_group_state] [s]'
             . ' JOIN [game_groups] [g] ON [g.id_group] = [s.group_id]'
-            . ' WHERE [s.results_hidden] = 1 AND [s.results_hidden_until] > %i AND [g.active] = 1 ORDER BY [g.id_group]',
+            . ' WHERE [s.results_hidden_until] > %i AND [g.active] = 1 ORDER BY [g.id_group]',
             $this->now(),
         )->fetchAll() as $row) {
             $groups[(int) $row->id_group] = ['name' => (string) $row->name, 'until' => (int) $row->results_hidden_until];
+        }
+
+        return $groups;
+    }
+
+    /** Whether a hiding ended in the last day: an older one covers no game a gate could still show. */
+    public function hidingEnded(): bool {
+        $now = $this->now();
+
+        return $this->db->query(
+            'SELECT 1 FROM [session_group_state] WHERE [results_hidden_until] BETWEEN %i AND %i LIMIT 1',
+            $now - 86_400,
+            $now,
+        )->fetchSingle() !== null;
+    }
+
+    /**
+     * The groups of a game whose hiding has ended, but had not when the game was loaded.
+     *
+     * @param list<int> $memberIds
+     *
+     * @return list<array{id:int,name:string}>
+     */
+    public function endedSince(?int $groupId, array $memberIds, int $loaded): array {
+        $conditions = self::groupsOfGame($groupId, $memberIds);
+        if ($conditions === []) {
+            return [];
+        }
+        $groups = [];
+        foreach ($this->db->query(
+            'SELECT [g.id_group], [g.name] FROM [session_group_state] [s] JOIN [game_groups] [g] ON [g.id_group] = [s.group_id]'
+            . ' WHERE [s.results_hidden_until] > %i AND [s.results_hidden_until] <= %i AND (%or) ORDER BY [g.id_group]',
+            $loaded,
+            $this->now(),
+            $conditions,
+        )->fetchAll() as $row) {
+            $groups[] = ['id' => (int) $row->id_group, 'name' => (string) $row->name];
         }
 
         return $groups;
@@ -951,8 +985,28 @@ final readonly class GroupRepository
         $this->db->query('UPDATE [game_players] SET %a WHERE [id] = %i', ['roster_member_id' => $memberId], $playerId);
     }
 
-    private function now(): int {
+    /** The unix time the hidings are told by */
+    public function now(): int {
         return $this->clock->now()->getTimestamp();
+    }
+
+    /**
+     * The groups a game belongs to, of `session_group_state`: the group it is set to and those of its people.
+     *
+     * @param list<int> $memberIds
+     *
+     * @return list<array<int,mixed>>
+     */
+    private static function groupsOfGame(?int $groupId, array $memberIds): array {
+        $conditions = [];
+        if ($groupId !== null) {
+            $conditions[] = ['[group_id] = %i', $groupId];
+        }
+        if ($memberIds !== []) {
+            $conditions[] = ['[group_id] IN (SELECT [session_group_id] FROM [roster_members] WHERE [id] IN %in)', $memberIds];
+        }
+
+        return $conditions;
     }
 
     private function nextEnd(): int {
@@ -968,7 +1022,7 @@ final readonly class GroupRepository
             (bool) $row->adopted,
             (int) ($row->revision ?? 0),
             $row->last_activity,
-            (bool) ($row->results_hidden ?? false) && $row->results_hidden_until > $this->now(),
+            $row->results_hidden_until > $this->now(),
         );
     }
 }

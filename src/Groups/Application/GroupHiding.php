@@ -17,7 +17,11 @@ use App\Groups\Infrastructure\GroupRepository;
  */
 final readonly class GroupHiding
 {
-    public function __construct(private SessionGroupsSwitch $switch, private GroupRepository $repository) {
+    public function __construct(
+        private SessionGroupsSwitch $switch,
+        private GroupRepository     $repository,
+        private ResultsHiding       $gate,
+    ) {
     }
 
     /**
@@ -31,6 +35,35 @@ final readonly class GroupHiding
         if ( ! $this->switch->enabled || ! $game instanceof GameView) {
             return false;
         }
+        $manual = $game->getMeta()[Gate::MANUAL_RESULTS_GAME_META] ?? false;
+
+        return $this->repository->resultsHidden(
+            $game->domain->groupId,
+            self::people($game),
+            $manual ? null : ResultsHiding::loadTime($game),
+        );
+    }
+
+    /**
+     * The groups whose hiding has ended while the gate still hides the game it shows by itself: the "lingering" state of
+     * the gate's own switch.
+     *
+     * @return list<array{id:int,name:string}>
+     */
+    public function lingering(): array {
+        if ( ! $this->switch->enabled || ! $this->repository->hidingEnded()) {
+            return [];
+        }
+        $game = $this->gate->currentGame();
+        if ( ! $game instanceof GameView || $this->gate->announced($game->code)) {
+            return [];
+        }
+
+        return $this->repository->endedSince($game->domain->groupId, self::people($game), ResultsHiding::loadTime($game));
+    }
+
+    /** @return list<int> Who of the groups' people played */
+    private static function people(GameView $game): array {
         $people = [];
         foreach ($game->domain->players() as $player) {
             if ($player->rosterMemberId !== null) {
@@ -38,8 +71,6 @@ final readonly class GroupHiding
             }
         }
 
-        $manual = $game->getMeta()[Gate::MANUAL_RESULTS_GAME_META] ?? false;
-
-        return $this->repository->resultsHidden($game->domain->groupId, $people, $manual ? null : ResultsHiding::loadTime($game));
+        return $people;
     }
 }

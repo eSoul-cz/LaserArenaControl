@@ -19,8 +19,11 @@ const props = defineProps<{
     status: HidingStatus | null;
     /** A change is being sent. */
     busy?: boolean;
-    /** The groups chosen or playing that hide their results, with the unix time when that ends by itself. */
-    groups?: readonly { id: number; name: string; until: number }[];
+    /**
+     * The groups chosen or playing that hide their results, with the unix time when that ends by itself; null: it has
+     * ended and the gate still hides the group's last game.
+     */
+    groups?: readonly { id: number; name: string; until: number | null }[];
 }>();
 const emit = defineEmits<{
     hide: [mode: HidingMode, value: number];
@@ -141,10 +144,16 @@ watch(
         <AppNotice
             v-for="group in groups"
             :key="group.id"
-            :title="langText('setup.hiding.groupTitle', { group: group.name })"
+            :title="group.until === null ? langText('setup.hiding.lingeringTitle') : langText('setup.hiding.groupTitle', { group: group.name })"
             class="app-results-hiding__strip"
         >
-            <p class="app-results-hiding__detail">{{ langText('setup.hiding.untilOff', { time: clock.format(group.until * 1000) }) }}</p>
+            <p class="app-results-hiding__detail">
+                {{
+                    group.until === null
+                        ? langText('setup.hiding.lingering')
+                        : langText('setup.hiding.untilOff', { time: clock.format(group.until * 1000) })
+                }}
+            </p>
             <template #actions>
                 <AppColorButton
                     color="warning"

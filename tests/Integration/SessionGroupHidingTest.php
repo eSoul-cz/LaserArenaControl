@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use App\Gate\Gate;
 use App\Gate\GateGames;
+use App\Gate\Hiding\ResultsHiding;
 use App\Groups\Application\GroupHiding;
 use App\Groups\Application\SessionGroupsSwitch;
 use App\Groups\Infrastructure\GroupRepository;
@@ -175,7 +176,8 @@ final class SessionGroupHidingTest extends TestCase
 
         // Nothing runs at five: what is read then is off
         $this->at($end);
-        self::assertSame([], $this->ok('GET', '/groups/hidden')['groups']);
+        $answer = $this->ok('GET', '/groups/hidden');
+        self::assertSame([[], self::time($end)], [$answer['groups'], $answer['now']]);
         self::assertSame([false, false], $this->switchedOn($group));
         self::assertStringNotContainsString('results.hidden', $this->shown($code));
     }
@@ -217,21 +219,79 @@ final class SessionGroupHidingTest extends TestCase
         self::assertFalse($this->gateHidesByItself($late));
     }
 
-    /** Their time is not known: the update itself must uncover nothing */
     #[Test]
-    public function a_group_hidden_before_the_update_stays_hidden_until_the_next_five(): void {
+    public function the_page_is_told_of_an_ended_hiding_while_the_gate_still_hides_the_game(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $other = SessionGroupWorld::birthday('Druhé narozeniny', games: 0);
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+        $code = $this->playedAt($group, '-15 minutes -5 seconds');
+        self::assertSame([], $this->ok('GET', '/groups/hidden')['lingering']);
+
+        $this->endHiding($group, '-1 minute');
+
+        $answer = $this->ok('GET', '/groups/hidden');
+        self::assertSame([[], [['id' => $group, 'name' => 'Kubovy narozeniny']]], [$answer['groups'], $answer['lingering']]);
+        self::assertTrue($this->gateHidesByItself($code));
+
+        // The strip's "Zobrazit"
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => false]);
+        self::assertSame([], $this->ok('GET', '/groups/hidden')['lingering']);
+        self::assertFalse($this->gateHidesByItself($code));
+
+        // The next game on the gate takes it away by itself
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+        $this->endHiding($group, '-1 minute');
+        $this->playedAt($other, '-15 minutes -2 seconds');
+        self::assertSame([], $this->ok('GET', '/groups/hidden')['lingering']);
+    }
+
+    /** Versions before the end of a hiding read only `results_hidden`, and hide without an end */
+    #[Test]
+    public function an_older_version_reads_no_group_as_hidden(): void {
         $group = SessionGroupWorld::birthday(games: 1);
         $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
-        DB::getConnection()->query('UPDATE [session_group_state] SET [results_hidden_until] = NULL WHERE [group_id] = %i', $group);
+
+        self::assertSame(0, $this->oldFlag($group));
+    }
+
+    /** @return iterable<string,array{string|null}> */
+    public static function oldHidings(): iterable {
+        yield 'hidden before the update' => [null];
+        yield 'ticked in an older version gone back to, over an ended hiding' => ['2026-12-29 05:00'];
+    }
+
+    /** Their time is not known: the update itself must uncover nothing */
+    #[Test]
+    #[DataProvider('oldHidings')]
+    public function a_group_an_older_version_hid_stays_hidden_until_the_next_five(?string $until): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        DB::getConnection()->query(
+            'UPDATE [session_group_state] SET [results_hidden] = 1, [results_hidden_until] = %iN WHERE [group_id] = %i',
+            $until === null ? null : self::time($until),
+            $group,
+        );
 
         $this->at('2026-12-30 21:00');
         self::assertTrue(EndGroupHiding::install());
         self::assertSame([self::time('2026-12-31 05:00')], array_column($this->ok('GET', '/groups/hidden')['groups'], 'until'));
+        self::assertSame(0, $this->oldFlag($group));
 
         // The installer runs on every start of the arena: it moves no end
         $this->at('2026-12-31 14:00');
         self::assertTrue(EndGroupHiding::install());
         self::assertSame([false, false], $this->switchedOn($group));
+    }
+
+    private function oldFlag(int $group): int {
+        return (int) DB::getConnection()->query('SELECT [results_hidden] FROM [session_group_state] WHERE [group_id] = %i', $group)->fetchSingle();
+    }
+
+    private function endHiding(int $group, string $when): void {
+        DB::getConnection()->query(
+            'UPDATE [session_group_state] SET [results_hidden_until] = %i WHERE [group_id] = %i',
+            self::time($when),
+            $group,
+        );
     }
 
     /** From now on the session groups read this time from their clock */
@@ -245,7 +305,9 @@ final class SessionGroupHidingTest extends TestCase
         $this->buildGroups($repository);
         $switch = App::getServiceByType(SessionGroupsSwitch::class);
         self::assertNotNull($switch);
-        App::getContainer()->addService('groups.hiding', new GroupHiding($switch, $repository, $this->clock));
+        $results = App::getServiceByType(ResultsHiding::class);
+        self::assertNotNull($results);
+        App::getContainer()->addService('groups.hiding', new GroupHiding($switch, $repository, $results));
     }
 
     #[After]

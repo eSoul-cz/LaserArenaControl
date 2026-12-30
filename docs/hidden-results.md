@@ -43,9 +43,13 @@ above (decided 30 December 2026; before, it never ended):
   saving time;
 - nothing has to run at 5:00, so it also ends when the application was off then;
 - ticking it again starts a new period; renaming the group or other changes do not prolong it;
-- a game loaded before 5:00 **stays hidden** while the scoreboard shows it by itself; asked for by hand, it is shown.
+- a game loaded before 5:00 **stays hidden** while the scoreboard shows it by itself; asked for by hand, it is shown. As
+  with the switch above, the new game page says so meanwhile, with **Zobrazit** to show it.
 
 A group that was hidden when the application was updated to this stays hidden until the first 5:00 after the update.
+
+After going back to a version of the application from before this, no group hides its results there: tick those that
+should again. What is ticked there stays hidden after the next update, until the first 5:00 after it.
 
 ## What counts as a game
 

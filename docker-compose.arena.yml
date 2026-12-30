@@ -7,8 +7,16 @@
 # A fixed name, whatever the directory is called: never the project of the old stack.
 name: laser-arena
 
+# A container's log never takes more than 100 MB; without a limit it grows until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   db:
+    logging: *logging
     image: mariadb:10.6.9
     restart: unless-stopped
     environment:
@@ -22,6 +30,7 @@ services:
       retries: 60
 
   redis:
+    logging: *logging
     # Pinned like the others, so that going back to earlier lines of .env brings back the same services.
     image: eqalpha/keydb:latest@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac
     restart: unless-stopped
@@ -29,6 +38,7 @@ services:
       - redis:/data
 
   mercure:
+    logging: *logging
     image: dunglas/mercure:v1.1.9
     restart: unless-stopped
     environment:
@@ -42,11 +52,13 @@ services:
         transport local
 
   gotenberg:
+    logging: *logging
     image: gotenberg/gotenberg:8.40.0-chromium@sha256:a03fb9f9a7db6e1ff9b798137f3d9f60601ded73fe626b10fa72c920360b0efd
     restart: unless-stopped
 
   # Named `php`: the web server's configuration passes requests to `php:9000`.
   php:
+    logging: *logging
     image: ${LAC_IMAGE:?set LAC_IMAGE to name:version@sha256:digest}
     restart: unless-stopped
     environment:
@@ -76,6 +88,7 @@ services:
     stop_grace_period: 40s
 
   web:
+    logging: *logging
     image: ${LAC_WEB_IMAGE:?set LAC_WEB_IMAGE to name:version@sha256:digest}
     restart: unless-stopped
     ports:

@@ -1,5 +1,13 @@
+# A container's log never takes more than 100 MB; without a limit it grows until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   db:
+    logging: *logging
     restart: unless-stopped
     image: "mariadb:10.6.9"
     ports:
@@ -14,6 +22,7 @@ services:
     networks:
       - backend
   redis:
+    logging: *logging
     restart: unless-stopped
     image: eqalpha/keydb:latest
     ports:
@@ -24,6 +33,7 @@ services:
     volumes:
       - redis-data:/data
   php:
+    logging: *logging
     restart: unless-stopped
     image: "heroyt/laser-arena-control:latest"
     working_dir: /var/www/
@@ -62,6 +72,7 @@ services:
       FEATURE_TABLES: true
       FEATURE_GROUPS: true
   nginx_exporter:
+    logging: *logging
     restart: unless-stopped
     image: nginx/nginx-prometheus-exporter:latest
     ports:
@@ -76,6 +87,7 @@ services:
       - -nginx.scrape-uri
       - http://web:80/stub_status
   web:
+    logging: *logging
     restart: unless-stopped
     image: nginx
     depends_on:
@@ -95,6 +107,7 @@ services:
       - app-data:/var/www
       - /home/lac/nginx:/etc/nginx
   gotenberg:
+    logging: *logging
     restart: unless-stopped
     image: gotenberg/gotenberg:8
     networks:
@@ -102,6 +115,7 @@ services:
     ports:
       - "3000:3000"
   grafana:
+    logging: *logging
     restart: unless-stopped
     image: grafana/grafana-oss
     ports:
@@ -113,6 +127,7 @@ services:
     networks:
       - backend
   prometheus:
+    logging: *logging
     restart: unless-stopped
     image: prom/prometheus
     ports:

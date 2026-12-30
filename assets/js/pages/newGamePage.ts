@@ -231,7 +231,8 @@ export async function open(page: Page, server: Server = {}, address = '/'): Prom
             } else if (method === 'POST') {
                 server.hiding = undefined;
             }
-            return route.fulfill({ json: server.hiding ?? { hidden: false, lingering: false, mode: null, until: null, remaining: 0 } });
+            const hiding = server.hiding ?? { hidden: false, lingering: false, mode: null, until: null, remaining: 0 };
+            return route.fulfill({ json: { ...hiding, now: Math.floor(Date.now() / 1000) } });
         }
         if (url.pathname === '/gameGroups' && method === 'GET') return route.fulfill({ json: [testers()] });
         if (url.pathname === '/gameGroups/4' && method === 'GET') return route.fulfill({ json: testers() });

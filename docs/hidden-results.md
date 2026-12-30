@@ -32,6 +32,21 @@ It also ends by itself:
 The first of these counts. A change of group ends nothing: the switch holds for every group until one of these. A game that was hidden **stays hidden** while the scoreboard shows it, also when the switch has
 ended by itself meanwhile: only **Zobrazit** and **Vyhlásit výsledky** uncover it.
 
+## Results of one group
+
+With session groups ([session-groups.md](session-groups.md)), **Skrýt výsledky této skupiny** (Hide the results of this
+group), under the group's ranking, hides the games of that group only, and those with one of its people. It ends when you
+untick it, when you announce the group's ranking, or by itself at **5:00** in the morning, by the same rule as the switch
+above (decided 30 December 2026; before, it never ended):
+
+- the first 5:00 after you ticked it, on the arena's clock, also between midnight and 5:00 and over a change of daylight
+  saving time;
+- nothing has to run at 5:00, so it also ends when the application was off then;
+- ticking it again starts a new period; renaming the group or other changes do not prolong it;
+- a game loaded before 5:00 **stays hidden** while the scoreboard shows it by itself; asked for by hand, it is shown.
+
+A group that was hidden when the application was updated to this stays hidden until the first 5:00 after the update.
+
 ## What counts as a game
 
 - A game counts when you load it. Loading it again, or loading another one while the loaded game never started, is still

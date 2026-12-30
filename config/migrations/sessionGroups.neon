@@ -10,9 +10,14 @@ tables:
 			`last_activity_at` datetime NOT NULL,
 			`archived_at` datetime NULL,
 			`results_hidden` tinyint(1) NOT NULL DEFAULT 0,
+			-- When that hiding ends by itself (unix time)
+			`results_hidden_until` int unsigned NULL,
 			PRIMARY KEY (`group_id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''
+		modifications:
+			0.1:
+				- 'ADD `results_hidden_until` int unsigned NULL AFTER `results_hidden`'
 		foreignKeys:
 			-
 				column: group_id

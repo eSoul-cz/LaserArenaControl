@@ -643,8 +643,8 @@ final readonly class GroupDetails
     /**
      * The groups whose results the gate hides (G-37), for the strip of the new game page.
      *
-     * @return array{groups:list<array{id:int,name:string,playing:bool}>} `playing`: a game of it, or with one of its
-     *     people, is loaded or running
+     * @return array{groups:list<array{id:int,name:string,playing:bool,until:int}>} `playing`: a game of it, or with one of
+     *     its people, is loaded or running; `until`: unix time when the hiding ends by itself
      */
     public function hidden(): array {
         $hidden = $this->repository->hiddenGroups();
@@ -658,8 +658,8 @@ final readonly class GroupDetails
         $current = $this->currentGames();
 
         $groups = [];
-        foreach ($hidden as $id => $name) {
-            $groups[] = ['id' => $id, 'name' => $name, 'playing' => $this->ofGroup($current, $id, $members[$id] ?? [], []) !== []];
+        foreach ($hidden as $id => ['name' => $name, 'until' => $until]) {
+            $groups[] = ['id' => $id, 'name' => $name, 'playing' => $this->ofGroup($current, $id, $members[$id] ?? [], []) !== [], 'until' => $until];
         }
 
         return ['groups' => $groups];

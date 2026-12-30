@@ -272,7 +272,7 @@ final readonly class ResultsHiding
      *
      * @phpstan-ignore missingType.generics
      */
-    private static function loadTime(Game|GameView $game): int {
+    public static function loadTime(Game|GameView $game): int {
         $loaded = $game->getMeta()['loadTime'] ?? null;
         return is_numeric($loaded)
             ? (int) $loaded

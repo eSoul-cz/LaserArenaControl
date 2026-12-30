@@ -22,6 +22,8 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
   back. A group without people and games is deleted a day after its last change. A group with a game loaded or running
   is left alone, and so is every group while the state of a console cannot be read. This replaces the daily clean-up of
   old groups and runs every hour.
+- "Skrýt výsledky této skupiny" ends by itself at 5:00
+  ([hidden-results.md](hidden-results.md#results-of-one-group)).
 - A game loaded or running can become a group: its result is linked to the group's people when it is imported.
 - At each load of a group LAC records who was put on which vest (never in the console's file). The import links the
   results by the vests; a name typed without a person joins the group. Another import of the file and hand edits keep the

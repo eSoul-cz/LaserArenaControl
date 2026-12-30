@@ -138,7 +138,7 @@ final readonly class Groups
                 $this->rename($groupId, $name);
             }
             if ($resultsHidden !== null) {
-                $this->repository->updateState($groupId, ['results_hidden' => (int) $resultsHidden]);
+                $this->repository->hideResults($groupId, $resultsHidden);
             }
         });
         if ($resultsHidden !== null) {

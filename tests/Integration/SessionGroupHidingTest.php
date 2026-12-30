@@ -4,10 +4,21 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Gate\Gate;
+use App\Gate\GateGames;
+use App\Groups\Application\GroupHiding;
+use App\Groups\Application\SessionGroupsSwitch;
+use App\Groups\Infrastructure\GroupRepository;
+use App\Install\EndGroupHiding;
 use DateTimeImmutable;
+use DateTimeZone;
+use Lsr\Core\App;
 use Lsr\Db\DB;
+use PHPUnit\Framework\Attributes\After;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Tests\Support\InProcessClient;
 use Tests\Support\SessionGroupApi;
 use Tests\Support\SessionGroupsOn;
@@ -22,6 +33,8 @@ final class SessionGroupHidingTest extends TestCase
     use UnifiedGamesSandbox;
     use SessionGroupsOn;
     use SessionGroupApi;
+
+    private ?MockClock $clock = null;
 
     #[Test]
     public function the_gate_hides_every_game_of_a_hidden_group_and_no_other(): void {
@@ -136,5 +149,149 @@ final class SessionGroupHidingTest extends TestCase
         $this->ok('POST', '/api/results-hiding', ['mode' => 'open']);
 
         self::assertStringNotContainsString('group_ranking', $this->gate());
+    }
+
+    /** @return iterable<string,array{string,string}> */
+    public static function ends(): iterable {
+        yield 'in the evening: the next morning' => ['2026-12-30 20:00', '2026-12-31 05:00'];
+        yield 'after midnight: the same morning' => ['2026-12-31 00:30', '2026-12-31 05:00'];
+        yield 'at five: a day later' => ['2026-12-31 05:00', '2027-01-01 05:00'];
+        yield 'over the spring forward' => ['2027-03-27 22:00', '2027-03-28 05:00'];
+        yield 'over the autumn back' => ['2026-10-24 22:00', '2026-10-25 05:00'];
+    }
+
+    #[Test]
+    #[DataProvider('ends')]
+    public function hiding_a_group_ends_at_five_in_the_morning(string $on, string $end): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $code = $this->lastGame($group);
+        $this->at($on);
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+
+        $this->at($end . ' -1 second');
+        self::assertSame([self::time($end)], array_column($this->ok('GET', '/groups/hidden')['groups'], 'until'));
+        self::assertSame([true, true], $this->switchedOn($group));
+        self::assertStringContainsString('results.hidden', $this->shown($code));
+
+        // Nothing runs at five: what is read then is off
+        $this->at($end);
+        self::assertSame([], $this->ok('GET', '/groups/hidden')['groups']);
+        self::assertSame([false, false], $this->switchedOn($group));
+        self::assertStringNotContainsString('results.hidden', $this->shown($code));
+    }
+
+    #[Test]
+    public function only_hiding_again_starts_a_new_period(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $this->at('2026-12-30 20:00');
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+
+        $this->at('2026-12-31 04:00');
+        $this->ok('PATCH', '/groups/' . $group, ['name' => 'Oslava']);
+        self::assertSame([self::time('2026-12-31 05:00')], array_column($this->ok('GET', '/groups/hidden')['groups'], 'until'));
+
+        $this->at('2026-12-31 14:00');
+        $this->ok('PATCH', '/groups/' . $group, ['name' => 'Narozeniny']);
+        self::assertSame([false, false], $this->switchedOn($group));
+
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+        self::assertSame([self::time('2027-01-01 05:00')], array_column($this->ok('GET', '/groups/hidden')['groups'], 'until'));
+    }
+
+    #[Test]
+    public function a_game_loaded_before_five_stays_hidden_while_the_gate_shows_it_by_itself(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $this->at('2026-12-30 23:00');
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+        $late = $this->playedAt($group, '2026-12-31 04:50');
+        $next = $this->playedAt($group, '2026-12-31 05:00');
+
+        $this->at('2026-12-31 05:10');
+
+        self::assertTrue($this->gateHidesByItself($late));
+        self::assertFalse($this->gateHidesByItself($next));
+        self::assertStringNotContainsString('results.hidden', $this->shown($late), 'asked for by hand');
+
+        // Switched off by the staff, nothing is covered any more
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => false]);
+        self::assertFalse($this->gateHidesByItself($late));
+    }
+
+    /** Their time is not known: the update itself must uncover nothing */
+    #[Test]
+    public function a_group_hidden_before_the_update_stays_hidden_until_the_next_five(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $this->ok('PATCH', '/groups/' . $group, ['resultsHidden' => true]);
+        DB::getConnection()->query('UPDATE [session_group_state] SET [results_hidden_until] = NULL WHERE [group_id] = %i', $group);
+
+        $this->at('2026-12-30 21:00');
+        self::assertTrue(EndGroupHiding::install());
+        self::assertSame([self::time('2026-12-31 05:00')], array_column($this->ok('GET', '/groups/hidden')['groups'], 'until'));
+
+        // The installer runs on every start of the arena: it moves no end
+        $this->at('2026-12-31 14:00');
+        self::assertTrue(EndGroupHiding::install());
+        self::assertSame([false, false], $this->switchedOn($group));
+    }
+
+    /** From now on the session groups read this time from their clock */
+    private function at(string $time): void {
+        if ($this->clock !== null) {
+            $this->clock->modify($time);
+            return;
+        }
+        $this->clock = new MockClock(new DateTimeImmutable($time, new DateTimeZone('Europe/Prague')));
+        $repository = new GroupRepository(DB::getConnection(), $this->clock);
+        $this->buildGroups($repository);
+        $switch = App::getServiceByType(SessionGroupsSwitch::class);
+        self::assertNotNull($switch);
+        App::getContainer()->addService('groups.hiding', new GroupHiding($switch, $repository, $this->clock));
+    }
+
+    #[After]
+    protected function giveTheClockBack(): void {
+        if ($this->clock !== null) {
+            $this->buildGroups(null);
+            $this->clock = null;
+        }
+    }
+
+    /** What is built with the repository is built again, with the one given or the application's own */
+    private function buildGroups(?GroupRepository $repository): void {
+        $container = App::getContainer();
+        $container->removeService('groups.repository');
+        if ($repository !== null) {
+            $container->addService('groups.repository', $repository);
+        }
+        self::switches(true);
+    }
+
+    private static function time(string $time): int {
+        return new DateTimeImmutable($time, new DateTimeZone('Europe/Prague'))->getTimestamp();
+    }
+
+    /** @return array{bool,bool} The switch as the group's detail and the list of groups say it */
+    private function switchedOn(int $group): array {
+        $listed = array_column($this->ok('GET', '/groups?state=active')['groups'], 'resultsHidden', 'id');
+
+        return [$this->ok('GET', '/groups/' . $group)['resultsHidden'], $listed[$group]];
+    }
+
+    private function playedAt(int $group, string $time): string {
+        return SessionGroupWorld::game(
+            $group,
+            [['id' => null, 'name' => 'Red', 'color' => 0, 'people' => ['Host'], 'ids' => []]],
+            new DateTimeImmutable($time, new DateTimeZone('Europe/Prague')),
+        );
+    }
+
+    private function gateHidesByItself(string $code): bool {
+        $game = App::getServiceByType(GateGames::class)?->game($code);
+        self::assertNotNull($game);
+        self::assertArrayNotHasKey(Gate::MANUAL_RESULTS_GAME_META, $game->getMeta());
+        $hiding = App::getServiceByType(GroupHiding::class);
+        self::assertNotNull($hiding);
+
+        return $hiding->hides($game);
     }
 }

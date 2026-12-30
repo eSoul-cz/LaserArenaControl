@@ -6,11 +6,14 @@ namespace App\Groups\Application;
 
 use App\Game\Application\View\GameView;
 use App\GameModels\Game\Game;
+use App\Gate\Gate;
+use App\Gate\Hiding\ResultsHiding;
 use App\Groups\Infrastructure\GroupRepository;
 
 /**
  * "Skrýt výsledky této skupiny" (G-37): the gate hides all games of such a group, the ones set to it and the ones with
- * one of its people, and no others.
+ * one of its people, and no others. It ends by itself at 5:00; as with the gate's own switch, a game loaded before then
+ * stays hidden while the gate shows it by itself.
  */
 final readonly class GroupHiding
 {
@@ -18,6 +21,8 @@ final readonly class GroupHiding
     }
 
     /**
+     * Whether the gate keeps the results of the game hidden. Asked for by hand, they are hidden until 5:00 only.
+     *
      * Session groups work over the unified tables only, so a legacy model is nobody's.
      *
      * @phpstan-ignore missingType.generics
@@ -33,6 +38,8 @@ final readonly class GroupHiding
             }
         }
 
-        return $this->repository->resultsHidden($game->domain->groupId, $people);
+        $manual = $game->getMeta()[Gate::MANUAL_RESULTS_GAME_META] ?? false;
+
+        return $this->repository->resultsHidden($game->domain->groupId, $people, $manual ? null : ResultsHiding::loadTime($game));
     }
 }

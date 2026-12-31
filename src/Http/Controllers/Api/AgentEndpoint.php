@@ -71,7 +71,12 @@ class AgentEndpoint extends ApiController
         }
         $answers = [];
         if ( ! $poll) {
-            $answers = $this->messages->handleBody($device, $body, $run);
+            $handled = $this->messages->handleRequest($device, $body, $run);
+            if ($handled->ofOtherProgram) {
+                // Also with a body it takes no command: those wait for the session of the newer program.
+                return $this->answer($handled->messages);
+            }
+            $answers = $handled->messages;
         } elseif ($this->messages->hasSession($device)) {
             $this->messages->touch($device); // a sign of life
         } else {

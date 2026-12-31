@@ -114,9 +114,11 @@ final class AgentMessageHandlerTest extends TestCase
     #[Test]
     public function a_body_of_the_old_run_that_waited_for_the_new_hello_is_not_written_into_its_session(): void {
         $this->hello();
-        $this->handler->handleBody($this->device, self::line(['type' => 'hello', 'v' => 0, 'system' => 'Písek', 'run' => 'beef']), 'beef');
+        $this->handler->handleBody($this->device, self::line(['type' => 'hello', 'v' => 0, 'system' => 'Písek', 'run' => 'beef']));
 
-        self::assertSame([], $this->handler->handleBody($this->device, self::line(['type' => 'state', 'console' => 'PLAYING']), '6f1c'));
+        $answer = $this->handler->handleRequest($this->device, self::line(['type' => 'state', 'console' => 'PLAYING']), '6f1c');
+        self::assertTrue($answer->ofOtherProgram);
+        self::assertSame([], $answer->messages);
 
         self::assertNull($this->store->connection($this->device->id)?->state);
     }

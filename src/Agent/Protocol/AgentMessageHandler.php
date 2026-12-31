@@ -180,14 +180,25 @@ readonly class AgentMessageHandler
      *
      * @return list<array<string, mixed>> The messages LAC sends back, in order
      */
-    public function handleBody(Device $device, string $body, string $run = ''): array {
+    public function handleBody(Device $device, string $body): array {
+        return $this->handleRequest($device, $body, '')->messages;
+    }
+
+    /**
+     * {@see handleBody()} of a request that names its run: a body of another program is not handled, and the answer says
+     * so, for the caller to give it nothing of the session.
+     */
+    public function handleRequest(Device $device, string $body, string $run): AgentAnswer {
         // One body of a device at a time: every message reads the connection record and writes it back, so two
         // bodies running on two workers would let an older snapshot overwrite a newer one.
         $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
             // Checked under the same lock: a `hello` of a newer run must not come between the check and the write.
-            return $this->otherProgram($device, $run, $body) ?? $this->handleLines($device, $body);
+            $other = $this->otherProgram($device, $run, $body);
+            return $other === null
+                ? new AgentAnswer($this->handleLines($device, $body))
+                : new AgentAnswer($other, ofOtherProgram: true);
         } finally {
             $lock->release();
         }

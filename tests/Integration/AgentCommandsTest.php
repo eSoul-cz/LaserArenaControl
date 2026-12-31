@@ -259,6 +259,29 @@ final class AgentCommandsTest extends TestCase
     }
 
     #[Test]
+    public function a_body_of_an_older_program_takes_no_command_of_the_newer_one(): void {
+        $send = fn (string $run, array $message): ResponseInterface => InProcessClient::send(
+            'POST',
+            '/api/agent/v0/messages',
+            json_encode($message, JSON_THROW_ON_ERROR) . "\n",
+            ['X-Device-Token' => $this->agent->token, 'X-Agent-Run' => $run, 'Content-Type' => 'application/x-ndjson'],
+        );
+        $send('old', ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'run' => 'old']);
+        $send('new', ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'run' => 'new']);
+        $handler = App::getServiceByType(AgentMessageHandler::class);
+        self::assertInstanceOf(AgentMessageHandler::class, $handler);
+        $session = $handler->session($this->agent->device);
+        self::assertNotNull($session);
+        $id = $this->agent->device->id;
+        $this->queue->push($id, $session, new AgentCommand('c-start', AgentCommandType::START), 30);
+
+        $response = $send('old', ['type' => 'state', 'console' => 'STANDBY']);
+
+        self::assertSame('', (string) $response->getBody());
+        self::assertSame(['c-start'], array_map(static fn (AgentCommand $c): string => $c->id, $this->queue->drain($id, $session)));
+    }
+
+    #[Test]
     public function a_waiting_poll_wakes_when_a_command_is_queued(): void {
         $id = $this->agent->device->id;
         $queue = new RedisAgentCommandQueue($this->redis, App::getServiceByType(ClockInterface::class));

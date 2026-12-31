@@ -80,6 +80,7 @@ final class GroupRanking
                     $personId === null ? (string) $player->name : $members[$personId]->displayName(),
                     (int) $player->skill,
                     (int) ($player->color ?? 0),
+                    (int) $player->vest,
                 );
             }
             $games[] = new RankingGame(
@@ -95,6 +96,7 @@ final class GroupRanking
                     $sides[$id] ?? [],
                 ),
                 $winners[(string) $game->code] ?? null,
+                (string) $game->code,
             );
         }
 

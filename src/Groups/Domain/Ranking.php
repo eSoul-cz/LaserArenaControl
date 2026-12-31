@@ -13,7 +13,7 @@ use Nette\Utils\Strings;
  * drawn one, then the sum of their scores; solo games don't count. A team that continues another one is the same team,
  * under its newest name. Equal lines keep the order of the latest game.
  *
- * @phpstan-type Line array{teamId:int|null,name:string,color:int,people:list<string>,names:list<string>,wins:int,draws:int,losses:int,score:int,games:int}
+ * @phpstan-type Line array{teamId:int|null,name:string,color:int,people:list<string>,names:list<string>,wins:int,draws:int,losses:int,score:int,games:int,sides:list<array{code:string,color:int}>}
  */
 final readonly class Ranking
 {
@@ -55,6 +55,7 @@ final readonly class Ranking
                 $people[$player->key] ??= ['id' => $player->personId, 'name' => $player->name, 'sum' => 0, 'games' => 0];
                 $people[$player->key]['sum'] += $player->skill;
                 $people[$player->key]['games']++;
+                $people[$player->key]['vests'][] = ['code' => $game->code, 'vest' => $player->vest];
             }
         }
         $people = array_map(
@@ -64,7 +65,7 @@ final readonly class Ranking
         usort($people, static fn (array $a, array $b): int => $b['skill'] <=> $a['skill']);
 
         return array_map(
-            static fn (int $at, array $person) => new RankedPerson($at + 1, $person['id'], $person['name'], $person['skill'], $person['games']),
+            static fn (int $at, array $person) => new RankedPerson($at + 1, $person['id'], $person['name'], $person['skill'], $person['games'], $person['vests']),
             array_keys($people),
             $people,
         );
@@ -125,10 +126,12 @@ final readonly class Ranking
                     'losses' => 0,
                     'score'  => 0,
                     'games'  => 0,
+                    'sides'  => [],
                 ];
                 $lines[$key]['names'][] = $side->name;
                 $lines[$key]['score'] += $side->score;
                 $lines[$key]['games']++;
+                $lines[$key]['sides'][] = ['code' => $game->code, 'color' => $side->color];
                 $lines[$key][$game->winner === null ? 'draws' : ($game->winner === $side->color ? 'wins' : 'losses')]++;
             }
         }
@@ -162,6 +165,7 @@ final readonly class Ranking
                 $line['losses'],
                 $line['score'],
                 $line['games'],
+                $line['sides'],
             ),
             array_keys($lines),
             $lines,

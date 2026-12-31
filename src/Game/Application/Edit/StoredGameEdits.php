@@ -12,6 +12,7 @@ use App\Game\Application\GameWriteLock;
 use App\Game\Application\Query\GameReader;
 use App\Game\Application\Query\StoredGame;
 use App\Game\Infrastructure\DibiModeNumbers;
+use App\Groups\Application\GameLinks;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
 use Closure;
 use Lsr\CQRS\CommandBus;
@@ -35,6 +36,7 @@ final readonly class StoredGameEdits
         private StoredMatchResults $matches,
         private StoredGameCaches   $caches,
         private CommandBus         $commands,
+        private GameLinks          $groupLinks,
     ) {
     }
 
@@ -56,6 +58,7 @@ final readonly class StoredGameEdits
             }
             $stored = $this->games->byCode($found) ?? throw new EditRefused(EditRefusal::GameNotFound);
             $group = $stored->game->groupId;
+            $members = GameLinks::onVests($stored->game);
             $edited = $change($stored);
             if ($edited === null) {
                 return null;
@@ -68,6 +71,7 @@ final readonly class StoredGameEdits
             $legacy['revision'] = (is_int($legacy['revision'] ?? null) ? $legacy['revision'] : 0) + 1;
             OriginalState::setLegacy($game, $legacy);
             $this->repository->save($game);
+            $this->groupLinks->edited($game, $group, $members);
             if ($edited->modeNumber !== null) {
                 $this->modeNumbers->store([(int) $game->id => $edited->modeNumber]);
             }

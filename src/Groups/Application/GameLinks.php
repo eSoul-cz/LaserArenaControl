@@ -255,6 +255,36 @@ final readonly class GameLinks
     }
 
     /**
+     * A stored game was edited: a new revision of the groups it was a game of and of those it is one now, so that what
+     * is made of their games (the message to LaserLiga) is made again. Inside the edit of the game, in its transaction.
+     *
+     * @param int|null  $from    The group of the game before the edit
+     * @param list<int> $members The people on its vests before the edit
+     */
+    public function edited(Game $game, ?int $from, array $members): void {
+        if ( ! $this->switch->enabled) {
+            return;
+        }
+        $groups = [];
+        if ($from !== null || $members !== []) {
+            $groups = $this->repository->sessionGroups($from, $members);
+        }
+        $after = self::onVests($game);
+        if ($game->groupId !== null || $after !== []) {
+            $groups = array_unique([...$groups, ...$this->repository->sessionGroups($game->groupId, $after)]);
+        }
+        sort($groups);
+        foreach ($groups as $groupId) {
+            $this->repository->bump($groupId);
+        }
+    }
+
+    /** @return list<int> The people of session groups on the vests of the game */
+    public static function onVests(Game $game): array {
+        return array_values(array_filter(array_map(static fn (Player $player) => $player->rosterMemberId, $game->players())));
+    }
+
+    /**
      * Before a new game of a session group is stored that no load of LAC says who played: its players by their names.
      */
     public function named(int $groupId, Game $game): void {

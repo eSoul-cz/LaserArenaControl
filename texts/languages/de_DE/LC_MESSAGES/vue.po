@@ -694,6 +694,11 @@ msgid "Neúplné údaje od %{since}"
 msgstr "Unvollständige Daten seit %{since}"
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Übertragung unterbrochen, der Agent hat keine Verbindung zur Konsole"
+
+#: texts/catalog/live.neon
 msgctxt "live.interrupted"
 msgid "Přenos přerušen, agent neodpovídá"
 msgstr "Übertragung unterbrochen, der Agent antwortet nicht"

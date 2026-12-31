@@ -42,6 +42,8 @@ readonly class AgentMessageHandler
     public const float LOCK_TTL_SECONDS = 30.0;
 
     private const int MAX_TEXT = 200;
+    /** What an agent says of the console's bus; one that does not listen to it says nothing. */
+    private const array BUS_STATES = ['up', 'down'];
     private const array CONSOLE_STATES = ['STANDBY', 'ARMED', 'PLAYING', 'DOWNLOAD', 'UNKNOWN'];
     private const array PHASES = ['idle', 'setup', 'entry', 'playing', 'over', 'results'];
     private const array RESULT_STATUSES = ['queued', 'uploaded', 'retry', 'rejected'];
@@ -312,7 +314,7 @@ readonly class AgentMessageHandler
 
     /**
      * @param array<string, mixed> $message
-     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, queue?: array{pending?: int, rejected?: int}}
+     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, bus?: string, queue?: array{pending?: int, rejected?: int}}
      */
     private function state(array $message): array {
         $console = is_string($message['console'] ?? null) ? $message['console'] : 'UNKNOWN';
@@ -322,6 +324,9 @@ readonly class AgentMessageHandler
         }
         if (is_string($message['phase'] ?? null) && in_array($message['phase'], self::PHASES, true)) {
             $state['phase'] = $message['phase'];
+        }
+        if (in_array($message['bus'] ?? null, self::BUS_STATES, true)) {
+            $state['bus'] = $message['bus'];
         }
         if (in_array($message['download'] ?? null, ['running', 'question'], true)) {
             $state['download'] = $message['download'];

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LivePlayer, LiveView } from './liveFeed';
-import { renderRanking } from './liveRender';
+import { renderRanking, renderWarnings } from './liveRender';
 
 const player = (vest: number, power: LivePlayer['power'] = null): LivePlayer => ({
     vest,
@@ -72,5 +72,23 @@ describe('the moving border of a stealth row', () => {
         render(player(1, { type: 'spy', since: '12:00:01', left: null }), player(2, { type: 'shield', since: '12:00:01', left: null }));
         expect(edges('P1')).toHaveLength(0);
         expect(edges('P2')).toHaveLength(0);
+    });
+});
+
+describe('the warnings of a feed that does not follow the game', () => {
+    const labels = { interrupted: 'no agent', busLost: 'no console' };
+    const said = (extra: Partial<LiveView>, silent = false): string[] => {
+        const box = document.createElement('div');
+        renderWarnings(box, { ...view(), unscored: null, ...extra }, labels, silent);
+        return [...box.children].map((line) => line.textContent!);
+    };
+
+    it('names the lost console bus, not a silent agent', () => {
+        expect(said({ interrupted: true, busLost: true })).toEqual(['no console']);
+        expect(said({ interrupted: true })).toEqual(['no agent']);
+    });
+
+    it('says the agent when the screen itself hears nothing, whatever the last view said', () => {
+        expect(said({ interrupted: true, busLost: true }, true)).toEqual(['no agent']);
     });
 });

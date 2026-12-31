@@ -43,6 +43,7 @@ final readonly class LiveGameView
      * @param string|null $unscored Why there are no scores: `rules` (not known) or a {@see LiveRules} reason
      * @param string|null $incompleteSince `H:i`: hits from then on may be missing from the counts
      * @param bool $awaitingResults The game is over and its result file is not imported yet, within the set time
+     * @param bool $busLost Why the game is not followed: the agent answers and does not hear the console's bus
      * @param array<int, string> $mines The names of the minipods by their unit, where the result file has one
      * @param list<array<string, mixed>> $lives What minipods took
      * @param list<array<string, mixed>> $pickups The last pickups of powers
@@ -78,6 +79,7 @@ final readonly class LiveGameView
         public array   $mines = [],
         public array   $lives = [],
         public array   $pickups = [],
+        public bool    $busLost = false,
     ) {
     }
 
@@ -164,6 +166,7 @@ final readonly class LiveGameView
             $before->mines,
             $before->lives,
             $before->pickups,
+            $this->busLost,
         );
     }
 
@@ -201,6 +204,7 @@ final readonly class LiveGameView
             $this->gameNumber,
             true,
             $this->awaitingResults,
+            busLost: $this->busLost,
         );
     }
 
@@ -208,6 +212,7 @@ final readonly class LiveGameView
      * @param DateTimeImmutable|null $agentSeenAt The last heartbeat of the agent of the system
      * @param int $resultsWaitSeconds How long after its end a game stays on the screens while its results are not in
      * @param array<string, int> $powerSeconds How long the timed powers last without an "off", by type
+     * @param bool $busDown The agent's last word is that it does not hear the console's bus
      */
     public static function fromState(
         LiveGameState      $state,
@@ -217,6 +222,7 @@ final readonly class LiveGameView
         int                $resultsWaitSeconds = 0,
         ?LiveModeNames     $modeNames = null,
         array              $powerSeconds = self::POWER_SECONDS,
+        bool               $busDown = false,
     ): self {
         $zone = $now->getTimezone();
         $start = self::parse($state->start, $zone);
@@ -257,6 +263,10 @@ final readonly class LiveGameView
             $stale = false;
         }
 
+        $silent = $now->getTimestamp() - $heardAt > self::INTERRUPTED_AFTER_SECONDS;
+        // Its heartbeats go on while it hears nothing of the game.
+        $busLost = $busDown && ! $silent && ! $awaitingResults && in_array($phase, ['entry', 'playing', 'over'], true);
+
         // The console and the rules give the code of the mode; without the names it stays.
         $mode = is_string($ranking['mode'] ?? null) && $ranking['mode'] !== '' ? $ranking['mode'] : $rules?->mode;
         if ($mode !== null && $modeNames !== null) {
@@ -284,12 +294,13 @@ final readonly class LiveGameView
             $state->updatedAt,
             $scores !== null ? null : ($rules->unsupported ?? 'rules'),
             $incompleteSince?->setTimezone($zone)->format('H:i'),
-            ! $awaitingResults && $now->getTimestamp() - $heardAt > self::INTERRUPTED_AFTER_SECONDS,
+            $busLost || ( ! $awaitingResults && $silent),
             $rules?->gameNumber,
             awaitingResults: $awaitingResults,
             mines: $rules->mines ?? [],
             lives: self::timed($state->lives, self::parse($state->gameStart, $zone) ?? $start, $zone),
             pickups: self::timed($state->pickups, self::parse($state->gameStart, $zone) ?? $start, $zone),
+            busLost: $busLost,
         );
     }
 
@@ -336,6 +347,7 @@ final readonly class LiveGameView
             'unscored'         => $this->unscored,
             'incompleteSince'  => $this->incompleteSince,
             'interrupted'      => $this->interrupted,
+            'busLost'          => $this->busLost,
             'gameNumber'       => $this->gameNumber,
             'hidden'           => $this->hidden,
             'frozen'           => $this->frozen,

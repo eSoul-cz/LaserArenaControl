@@ -509,10 +509,12 @@ export function renderTeams(box: HTMLElement, view: LiveView | null, labels: Liv
 
 /** The warnings of `liveWarnings()` as lines of the screen. */
 export function renderWarnings(box: HTMLElement, view: LiveView | null, labels: LiveLabels, interrupted: boolean): void {
-	const warnings = liveWarnings(view, interrupted).map((warning): [string, string] => [
-		warning.kind,
-		warning.kind === 'incomplete' ? `${labels['incomplete'] ?? ''} ${warning.since}` : labels[warning.kind] ?? '',
-	]);
+	const warnings = liveWarnings(view, interrupted).map((warning): [string, string] => {
+		if (warning.kind === 'incomplete') {
+			return [warning.kind, `${labels['incomplete'] ?? ''} ${warning.since}`];
+		}
+		return [warning.kind, labels[warning.kind === 'interrupted' && warning.bus ? 'busLost' : warning.kind] ?? ''];
+	});
 	const signature = JSON.stringify(warnings);
 	if (box.dataset.signature === signature) {
 		return;

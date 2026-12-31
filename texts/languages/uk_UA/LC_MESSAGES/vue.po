@@ -706,6 +706,11 @@ msgid "Neúplné údaje od %{since}"
 msgstr "Неповні дані з %{since}"
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Трансляцію перервано, агент не має зв’язку з консоллю"
+
+#: texts/catalog/live.neon
 msgctxt "live.interrupted"
 msgid "Přenos přerušen, agent neodpovídá"
 msgstr "Передачу перервано, агент не відповідає"

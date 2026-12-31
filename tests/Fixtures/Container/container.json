@@ -5296,6 +5296,11 @@
                 "roadrunner.iterationGuard"
             ]
         },
+        "Lsr\\Roadrunner\\Lifecycle\\ResettableInterface": [
+            [
+                "gameHighlight"
+            ]
+        ],
         "Lsr\\Roadrunner\\Lifecycle\\ServiceResetter": {
             "2": [
                 "roadrunner.reset.services"

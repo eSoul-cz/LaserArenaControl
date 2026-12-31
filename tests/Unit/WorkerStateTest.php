@@ -13,12 +13,15 @@ use App\Gate\Models\GateScreenModel;
 use App\Gate\Screens\ImageScreen;
 use App\Gate\Settings\ImageScreenType;
 use App\Gate\Settings\ImageSettings;
+use App\Services\GameHighlight\GameHighlightService;
 use Lsr\Core\Config;
+use Lsr\Roadrunner\Lifecycle\ServiceResetter;
 use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
 use Lsr\Roadrunner\Tasks\TaskDispatcherInterface;
 use Lsr\Roadrunner\Tasks\TaskPayloadInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use ReflectionProperty;
 use Spiral\RoadRunner\Jobs\Task\ReceivedTaskInterface;
 use Tests\Support\RecordingLogger;
@@ -105,6 +108,20 @@ final class WorkerStateTest extends TestCase
             StaticCache::clear();
             $container->removeService('test.workerState');
         }
+    }
+
+    #[Test]
+    public function the_players_found_for_highlights_are_forgotten_after_each_request_and_task(): void {
+        $service = App::getServiceByType(GameHighlightService::class);
+        assert($service instanceof GameHighlightService);
+        $cache = new ReflectionProperty(GameHighlightService::class, 'playerCache');
+        $cache->setValue($service, ['game' => ['name' => null]]);
+        $resetter = App::getService('roadrunner.reset.services');
+        assert($resetter instanceof ServiceResetter);
+
+        $resetter->reset(new NullLogger());
+
+        self::assertSame([], $cache->getValue($service));
     }
 
     private function imageScreen(): ImageScreen {

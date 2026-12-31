@@ -98,9 +98,7 @@ class Logs extends ApiController
         $Iterator = new RecursiveIteratorIterator($Directory);
         $Regex = new RegexIterator($Iterator, '/^.+\.(?:log|zip)/i', RegexIterator::MATCH);
         foreach ($Regex as $file) {
-            if (is_array($file)) {
-                $file = $file[0];
-            }
+            $file = (string) (is_array($file) ? $file[0] : $file);
             $fileName = str_replace(LOG_DIR, '', $file);
             if ($fileName === 'logs.zip') {
                 continue;

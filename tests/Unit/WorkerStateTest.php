@@ -149,6 +149,29 @@ final class WorkerStateTest extends TestCase
         self::assertSame([], $cache->getValue($service));
     }
 
+    #[Test]
+    public function the_archive_of_all_logs_is_a_download_too(): void {
+        $file = LOG_DIR . 'workerstate-2001-02-03.log';
+        file_put_contents($file, "one line\n");
+        try {
+            $factory = App::getServiceByType(RequestFactory::class);
+            assert($factory instanceof RequestFactory);
+            $request = $factory->fromPsrRequest(
+                new Psr17Factory()->createServerRequest('GET', 'http://localhost/api/logs/download'),
+            );
+
+            $response = new Logs()->download($request);
+
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame('application/zip', $response->getHeaderLine('Content-Type'));
+            self::assertSame('attachment; filename="logs.zip"', $response->getHeaderLine('Content-Disposition'));
+            self::assertStringStartsWith('PK', (string) $response->getBody());
+        } finally {
+            unlink($file);
+            @unlink(LOG_DIR . 'logs.zip');
+        }
+    }
+
     private function imageScreen(): ImageScreen {
         $model = new GateScreenModel();
         $model->screenSerialized = ImageScreen::getDiKey();

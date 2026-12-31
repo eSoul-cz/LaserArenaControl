@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Gate\Screens\Results;
 
-use App\Core\App;
 use App\Exceptions\GameModeNotFoundException;
 use App\Game\Application\View\GameView;
 use App\Game\Application\View\ModeView;
@@ -112,7 +111,7 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
         // Hidden by the gate's switch, or, until they are announced, by the flag a game was loaded with or by its group
         $own = ($game->getMeta()['resultsHidden'] ?? false) || $this->groups->hides($game);
         if (($own && ! $this->hiding->announced($game->code)) || $this->hiding->hides($game)) {
-            $childScreen = App::getService('gate.screens.results.hidden');
+            $childScreen = GateScreen::fresh('gate.screens.results.hidden');
             assert($childScreen instanceof ResultsHiddenScreen);
             $childScreen->setSettings($this->getSettings())->setReloadTime(null)->setGame($game)->setParams($this->params);
             $this->childScreen = $childScreen;
@@ -141,7 +140,7 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
             $screenClass = $mode->getCustomGateScreen();
             if (class_exists($screenClass)) {
                 /** @var ResultsScreenInterface&GateScreen $screen */
-                $screen = App::getService($screenClass::getDiKey());
+                $screen = GateScreen::fresh($screenClass::getDiKey());
                 return $screen;
             }
         }
@@ -150,10 +149,10 @@ class ResultsScreen extends GateScreen implements ResultsScreenInterface
         /** @var 'evo5'|'evo6'|'laserforce'|string $system */
         $system = $game::SYSTEM;
         $screen = match ($system) {
-            'evo5', 'evo6' => App::getService('gate.screens.results.lasermaxx.rankable'),
+            'evo5', 'evo6' => GateScreen::fresh('gate.screens.results.lasermaxx.rankable'),
             default => throw new Exception('Cannot find results screen for system ' . $system),
         };
-        assert($screen instanceof ResultsScreenInterface && $screen instanceof GateScreen);
+        assert($screen instanceof ResultsScreenInterface);
         return $screen;
     }
 

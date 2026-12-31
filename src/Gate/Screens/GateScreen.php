@@ -40,6 +40,16 @@ abstract class GateScreen
     }
 
     /**
+     * A screen of its own. A screen keeps what it was given (settings, game, parameters of its template) and a shared
+     * service lives as long as its worker, so whoever shows a screen builds one.
+     */
+    public static function fresh(string $key): GateScreen {
+        $screen = App::getContainer()->createService($key);
+        assert($screen instanceof GateScreen);
+        return $screen;
+    }
+
+    /**
      * Get screen name
      *
      * @return string

@@ -9,6 +9,10 @@ use App\Core\Workers\JobsWorker;
 use App\Core\Workers\SavedSettings;
 use App\GameModels\Game\PrintStyle;
 use App\GameModels\StaticCache;
+use App\Gate\Models\GateScreenModel;
+use App\Gate\Screens\ImageScreen;
+use App\Gate\Settings\ImageScreenType;
+use App\Gate\Settings\ImageSettings;
 use Lsr\Core\Config;
 use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
 use Lsr\Roadrunner\Tasks\TaskDispatcherInterface;
@@ -26,6 +30,17 @@ use Tracy\Debugger;
  */
 final class WorkerStateTest extends TestCase
 {
+    #[Test]
+    public function what_one_gate_sets_on_a_screen_does_not_reach_another_gate_showing_the_same_screen(): void {
+        $first = $this->imageScreen();
+        $first->setSettings(new ImageSettings(screenType: ImageScreenType::FULLSCREEN))->setReloadTime(42);
+
+        $second = $this->imageScreen();
+
+        self::assertEquals(new ImageSettings(), $second->getSettings());
+        self::assertNotSame(42, new ReflectionProperty($second, 'reloadTime')->getValue($second));
+    }
+
     #[Test]
     public function the_config_file_written_while_a_worker_lives_is_read_by_its_next_request(): void {
         $config = App::getInstance()->config;
@@ -90,5 +105,13 @@ final class WorkerStateTest extends TestCase
             StaticCache::clear();
             $container->removeService('test.workerState');
         }
+    }
+
+    private function imageScreen(): ImageScreen {
+        $model = new GateScreenModel();
+        $model->screenSerialized = ImageScreen::getDiKey();
+        $screen = $model->getScreen();
+        self::assertInstanceOf(ImageScreen::class, $screen);
+        return $screen;
     }
 }

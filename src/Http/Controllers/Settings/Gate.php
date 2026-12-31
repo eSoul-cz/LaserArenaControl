@@ -41,8 +41,7 @@ class Gate extends Controller
         $this->params['gates'] = GateType::getAll();
         $this->params['screens'] = [];
         foreach (App::getContainer()->findByType(GateScreen::class) as $key) {
-            /** @var GateScreen $screen */
-            $screen = App::getService($key);
+            $screen = GateScreen::fresh($key);
             $this->params['screens'][$screen::getGroup()] ??= [];
             $this->params['screens'][$screen::getGroup()][$key] = $screen;
         }
@@ -53,9 +52,7 @@ class Gate extends Controller
     }
 
     public function screenSettings(string $screen, Request $request): ResponseInterface {
-        // A screen of its own: the shared one holds the settings of whichever gate was rendered last.
-        /** @var GateScreen $screenObject */
-        $screenObject = App::getContainer()->createService($screen);
+        $screenObject = GateScreen::fresh($screen);
         $this->params['screen'] = GateScreenModel::createFromScreen($screenObject);
         $this->params['gateKey'] = $request->getGet('gateKey');
         $this->params['screenKey'] = $request->getGet('screenKey');
@@ -261,7 +258,7 @@ class Gate extends Controller
             $screenData->type !== null
             && ( ! isset($screenModel->screenSerialized) || $screenData->type !== $screenModel->screenSerialized)
         ) {
-            $screen = App::getService($screenData->type);
+            $screen = App::getContainer()->createService($screenData->type);
             if ( ! ($screen instanceof GateScreen)) {
                 throw new ValidationException('Invalid screen type: ' . $screenData->type);
             }

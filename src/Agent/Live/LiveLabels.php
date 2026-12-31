@@ -47,6 +47,7 @@ final class LiveLabels
             'winner.csgo'     => lang('Vítěze určí životy týmů, ne body. Platí výsledky po hře.', context: 'live', domain: 'gate'),
             'winner.bases'    => lang('Vítěze určí zničené základny, ne body. Platí výsledky po hře.', context: 'live', domain: 'gate'),
             'winner.survival' => lang('O vítězi rozhoduje i přežití, ne jen body. Platí výsledky po hře.', context: 'live', domain: 'gate'),
+            'busLost'         => lang('Přenos přerušen, agent nemá spojení s konzolí', context: 'live', domain: 'gate'),
             'unscored'        => lang('U této hry se body živě nepočítají', context: 'live', domain: 'gate'),
             'hitsColumn'      => lang('Zásahy', context: 'live', domain: 'gate'),
             'deathsColumn'    => lang('Zasažen', context: 'live', domain: 'gate'),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Agent\Update\AgentReleases;
 use App\Devices\ConsolePairing;
 use App\Devices\DeviceRegistry;
 use App\Devices\PairingDownload;
@@ -14,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Tests\Support\Agent\InMemoryDeviceStore;
+use Tests\Support\Agent\ReleaseFolder;
 use ZipArchive;
 
 final class ConsolePairingTest extends TestCase
@@ -21,24 +23,24 @@ final class ConsolePairingTest extends TestCase
     private const string CERTIFICATE = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ2F0\n-----END CERTIFICATE-----";
 
     private DeviceRegistry $registry;
+    private ReleaseFolder $releases;
     /** @var list<string> */
     private array $files = [];
 
     protected function setUp(): void {
         $this->registry = new DeviceRegistry(new InMemoryDeviceStore(), new MockClock('2026-12-22 10:00:00'));
+        $this->releases = ReleaseFolder::temporary();
     }
 
-    /**
-     * Never the installation's private directory: a program kept there would turn every download into an archive.
-     */
-    private function pairing(string $programFile = '', string $caFile = ''): ConsolePairing {
-        return new ConsolePairing($this->registry, $programFile, $caFile, sys_get_temp_dir() . '/no-such-directory/');
+    private function pairing(string $caFile = ''): ConsolePairing {
+        return new ConsolePairing($this->registry, new AgentReleases($this->releases->dir), $caFile);
     }
 
     protected function tearDown(): void {
         foreach ($this->files as $file) {
             unlink($file);
         }
+        $this->releases->remove();
     }
 
     private function file(string $content): string {
@@ -97,7 +99,7 @@ final class ConsolePairingTest extends TestCase
 
     #[Test]
     public function lac_over_http_is_allowed_to_the_program_in_so_many_words(): void {
-        $data = self::json($this->pairing(caFile: $this->file(self::CERTIFICATE))->pair(3, 'Sál', 'http://10.0.0.2:8080', true));
+        $data = self::json($this->pairing($this->file(self::CERTIFICATE))->pair(3, 'Sál', 'http://10.0.0.2:8080', true));
 
         self::assertTrue($data['allowInsecureHTTP']);
         self::assertSame('', $data['caCertificate'], 'no certificate without TLS');
@@ -107,46 +109,58 @@ final class ConsolePairingTest extends TestCase
     public function only_the_certificates_of_the_configured_file_leave_lac(): void {
         $ca = $this->file("-----BEGIN PRIVATE KEY-----\nc2VjcmV0\n-----END PRIVATE KEY-----\r\n" . str_replace("\n", "\r\n", self::CERTIFICATE) . "\r\n");
 
-        $data = self::json($this->pairing(caFile: $ca)->pair(3, 'Sál', 'https://lac.arena', true));
+        $data = self::json($this->pairing($ca)->pair(3, 'Sál', 'https://lac.arena', true));
 
         self::assertSame(self::CERTIFICATE . "\n", $data['caCertificate']);
     }
 
     #[Test]
     public function the_program_comes_in_one_archive_with_its_pairing_file(): void {
-        $download = $this->pairing(programFile: $this->file('MZ program'))->pair(3, 'Sál', 'https://lac.arena', true);
+        $this->releases->add('1.0.0', 'MZ program 1.0')->add('1.2.0', 'MZ program 1.2');
+        $pairing = $this->pairing();
 
+        self::assertSame('MZ program 1.2', $this->program($pairing->pair(3, 'Sál', 'https://lac.arena', true)), 'the newest');
+        // The console PC of a system gets the version chosen for it
+        $this->registry->setUpdateVersion(3, '1.0.0');
+        self::assertSame('MZ program 1.0', $this->program($pairing->pair(3, 'Sál', 'https://lac.arena', true)));
+    }
+
+    private function program(PairingDownload $download): string {
         self::assertSame('lac-agent.zip', $download->fileName);
         $zip = new ZipArchive();
         self::assertTrue($zip->open($this->file($download->content), ZipArchive::RDONLY));
-        self::assertSame('MZ program', $zip->getFromName('lac-agent.exe'));
+        $program = (string) $zip->getFromName('lac-agent.exe');
         $json = (string) $zip->getFromName('lac-agent-pairing.json');
         self::assertNotNull($this->registry->authenticate((string) json_decode($json, true)['token']));
         $zip->close();
+        return $program;
     }
 
     /**
-     * @return iterable<string, array{string, string, string}> address, CA file, program file
+     * @return iterable<string, array{string, string, bool}> address, CA file, a damaged release
      */
     public static function refused(): iterable {
-        yield 'no address' => ['', '', ''];
-        yield 'no scheme' => ['192.168.1.10', '', ''];
-        yield 'another scheme' => ['ftp://lac.arena', '', ''];
-        yield 'with a query' => ['https://lac.arena/?a=1', '', ''];
-        yield 'localhost' => ['http://localhost:8080', '', ''];
-        yield 'loopback' => ['https://127.0.0.1', '', ''];
-        yield 'a CA file that is not there' => ['https://lac.arena', '/no/such/ca.pem', ''];
-        yield 'a program that is not there' => ['https://lac.arena', '', '/no/such/lac-agent.exe'];
+        yield 'no address' => ['', '', false];
+        yield 'no scheme' => ['192.168.1.10', '', false];
+        yield 'another scheme' => ['ftp://lac.arena', '', false];
+        yield 'with a query' => ['https://lac.arena/?a=1', '', false];
+        yield 'localhost' => ['http://localhost:8080', '', false];
+        yield 'loopback' => ['https://127.0.0.1', '', false];
+        yield 'a CA file that is not there' => ['https://lac.arena', '/no/such/ca.pem', false];
+        yield 'a release that does not match its checksum' => ['https://lac.arena', '', true];
     }
 
     #[Test]
     #[DataProvider('refused')]
-    public function a_refused_request_leaves_the_connected_program_as_it_is(string $url, string $ca, string $program): void {
+    public function a_refused_request_leaves_the_connected_program_as_it_is(string $url, string $ca, bool $damaged): void {
         $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true))['token'];
         self::assertIsString($token);
 
         try {
-            $this->pairing($program, $ca)->pair(3, 'Sál', $url, true);
+            if ($damaged) {
+                $this->releases->add('1.0.0', 'MZ damaged', listed: 'MZ built');
+            }
+            $this->pairing($ca)->pair(3, 'Sál', $url, true);
             self::fail('refused');
         } catch (PairingException) {
             self::assertNotNull($this->registry->authenticate($token));

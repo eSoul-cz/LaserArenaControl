@@ -31,4 +31,6 @@ class SystemsSettingsParameters extends TemplateParameters
     public ?int $activeSystem = null;
     /** Whether the download for a console PC carries the program itself */
     public bool $programAvailable = false;
+    /** @var list<string> Versions of the console PC's program LAC holds, newest first */
+    public array $programVersions = [];
 }

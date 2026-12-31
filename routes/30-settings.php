@@ -32,6 +32,7 @@ $settings->post('systems/{id}/add-vests', [SystemsSettings::class, 'addVests']);
 $settings->post('systems/{id}/program/control', [ConsoleProgramSettings::class, 'control']);
 $settings->post('systems/{id}/program/pairing', [ConsoleProgramSettings::class, 'pairing']);
 $settings->post('systems/{id}/program/revoke', [ConsoleProgramSettings::class, 'revoke']);
+$settings->post('systems/{id}/program/version', [ConsoleProgramSettings::class, 'version']);
 
 $settings->get('vests', [Settings::class, 'vests'])->name('settings-vests');
 $settings->post('vests', [Settings::class, 'saveVests']);

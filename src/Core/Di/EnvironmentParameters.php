@@ -46,7 +46,7 @@ final class EnvironmentParameters
         'LAC_MODE_SNAPSHOT'                             => ['modeSnapshot.enabled', 'bool'],
         'LAC_MODE_MAPPING'                              => ['modeSnapshot.mappingFile', 'string'],
         'LAC_TLS_CERT'                                  => ['telemetry.certificate', 'string'],
-        'LAC_AGENT_PROGRAM'                             => ['agent.programFile', 'string'],
+        'LAC_AGENT_RELEASES'                            => ['agent.releasesDir', 'string'],
         'LAC_AGENT_CA_FILE'                             => ['agent.caFile', 'string'],
         'LAC_DOMAIN_IMPORT_SHADOW'                      => ['domainImport.shadow', 'bool'],
         'LAC_UNIFIED_GAMES'                             => ['unifiedGames.enabled', 'bool'],

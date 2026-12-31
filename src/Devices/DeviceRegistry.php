@@ -149,6 +149,22 @@ readonly class DeviceRegistry
         $this->store->setConsoleControl($agent->id, $on);
     }
 
+    /**
+     * The version of the program the system's console PC is to run; null offers it no update.
+     *
+     * @throws DeviceRegistryException Choosing a version without a registered agent
+     */
+    public function setUpdateVersion(int $systemId, ?string $version): void {
+        $agent = $this->agentForSystem($systemId);
+        if ($agent === null) {
+            if ($version !== null) {
+                throw new DeviceRegistryException(sprintf('System %d has no active agent.', $systemId));
+            }
+            return;
+        }
+        $this->store->setUpdateVersion($agent->id, $version);
+    }
+
     public function agentForSystem(int $systemId): ?Device {
         return $this->store->findActiveForSystem(DeviceType::AGENT, $systemId);
     }

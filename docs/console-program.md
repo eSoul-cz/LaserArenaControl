@@ -24,15 +24,31 @@ The download registers the program for the system and holds its only token; the 
 A new download ends the previous token and puts the system back on the previous control; the program shows as not connected until it says hello with the new one.
 *Odpojit program* revokes the token.
 
-The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC has the program's binary:
+The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC holds a release of it: the version chosen for the system, else the newest (the `386` build, which runs on every supported Windows).
 
 | Variable in `.env` | |
 |---|---|
-| `LAC_AGENT_PROGRAM` | the program to hand out, `private/lac-agent.exe` when not set; take the Windows build that fits the console PC |
+| `LAC_AGENT_RELEASES` | the folder of the program's releases, `private/lac-agent` when not set |
 | `LAC_AGENT_CA_FILE` | PEM file of the authority of LAC's certificate (or the self-signed certificate), when Windows does not trust it by itself, for example `private/lac-ca.pem`; only its certificates go into the pairing file |
 
 Both paths are as the application sees them (inside its container), relative to the application or absolute.
 Restart the application after changing them (`docker compose restart php` on an arena).
+
+## Releases and updates of the program
+
+A release is a folder named by its version that holds what `build-agent.sh` of lac-agent writes; copy that folder over as it is (on an arena `private/` is the directory mounted to the application):
+
+```
+private/lac-agent/1.1.0/lac-agent-windows-386.exe
+private/lac-agent/1.1.0/lac-agent-windows-amd64.exe
+private/lac-agent/1.1.0/SHA256SUMS
+```
+
+LAC never updates a console PC by itself.
+Choose **Verze programu na PC konzole** for a system (in the same place as the switch) and its program downloads that version, waits for a running game to end, restarts and reports to LAC.
+A version that does not reach LAC is replaced by the previous one again, and not tried a second time on that PC.
+With no version chosen nothing is offered.
+A file that does not match `SHA256SUMS` is never handed out (`logs/` says which).
 
 ## What to watch
 

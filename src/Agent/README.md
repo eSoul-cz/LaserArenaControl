@@ -29,6 +29,14 @@ php bin/console agent:revoke <agent id>
 
 The token fixes the system: `hello.system` must be the id or the name of that system, so an agent cannot speak for another one.
 
+## Self-update of the program
+
+`GET /api/agent/v0/update` and `…/update/{version}/windows-{arch}` (`AgentUpdateEndpoint`; the contract is
+`docs/protocol.md` of lac-agent, "Self-update"). The releases are folders named by their version
+(`Update\AgentReleases`, `agent.releasesDir`, default `private/lac-agent`); a file is handed out only with the checksum
+of its `SHA256SUMS`. The version a system's program is offered is `devices.update_version`, chosen by a person in the
+settings; while it is null the program is offered nothing. Choosing sends the `update` command to a connected program.
+
 ## Transport: HTTPS, not WebSocket
 
 LAC runs on stock RoadRunner PHP workers, which serve one request at a time and cannot terminate the WebSocket the draft

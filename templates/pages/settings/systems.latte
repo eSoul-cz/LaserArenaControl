@@ -30,7 +30,7 @@
 					class="tab-pane row fade system-tab {if $system->id === $activeSystem}show active{/if}"
 					id="system-{$system->id}" role="tabpanel" data-id="{$system->id}"
 					aria-labelledby="system-tab-{$system->id}">
-				{include systemSettings, $system, $vests[$system->id], $vestsGrid[$system->id], $columnCounts[$system->id], $rowCounts[$system->id], $agentStatuses[$system->id], $programAvailable}
+				{include systemSettings, $system, $vests[$system->id], $vestsGrid[$system->id], $columnCounts[$system->id], $rowCounts[$system->id], $agentStatuses[$system->id], $programAvailable, $programVersions}
 			</div>
 		</div>
 
@@ -52,6 +52,8 @@
 			<form id="program-revoke-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'revoke']}"
 				  data-confirm="{_'Opravdu odpojit program? Pro nové připojení bude potřeba nový párovací soubor.', context: 'settings'}"></form>
+			<form id="program-version-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
+				  action="{link ['settings', 'systems', $system->id, 'program', 'version']}"></form>
 		{/foreach}
 	</div>
 
@@ -91,7 +93,7 @@
 	</div>
 {/block}
 
-{define systemSettings, App\Models\System $system, App\GameModels\Vest[] $vests, App\GameModels\Vest[][] $vestsGrid, int $columnCount, int $rowCount, App\Agent\AgentStatus $agentStatus, bool $programAvailable}
+{define systemSettings, App\Models\System $system, App\GameModels\Vest[] $vests, App\GameModels\Vest[][] $vestsGrid, int $columnCount, int $rowCount, App\Agent\AgentStatus $agentStatus, bool $programAvailable, array $programVersions}
 	<h3 class="mt-3 mb-4">{_'Nastavení systému %s', context: 'settings', format: [$system->name]}</h3>
 	<div class="row">
 		<aside class="col-12 col-sm-3">
@@ -129,7 +131,7 @@
 		<main class="tab-content col-12 col-sm-9" id="system-tabs-{$system->id}">
 			<div class="tab-pane fade show active" id="system-{$system->id}-general" role="tabpanel"
 				 aria-labelledby="system-tab-{$system->id}-general">
-				{include systemSettingsGeneral, $system, $agentStatus, $programAvailable}
+				{include systemSettingsGeneral, $system, $agentStatus, $programAvailable, $programVersions}
 			</div>
 			<div class="tab-pane fade" id="system-{$system->id}-vests" role="tabpanel"
 				 aria-labelledby="system-tab-{$system->id}-vests">
@@ -143,8 +145,8 @@
 	</div>
 {/define}
 
-{define systemSettingsGeneral, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable}
-	{include consoleProgram, $system, $agentStatus, $programAvailable}
+{define systemSettingsGeneral, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable, array $programVersions}
+	{include consoleProgram, $system, $agentStatus, $programAvailable, $programVersions}
 	<div class="form-group mb-2">
 		<label class="form-label" for="system-{$system->id}-name">{_'Název systému'}:</label>
 		<input type="text" class="form-control" id="system-{$system->id}-name" name="systems[{$system->id}][name]"
@@ -294,7 +296,7 @@
 	</div>
 {/define}
 
-{define consoleProgram, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable}
+{define consoleProgram, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable, array $programVersions}
 	{* Its controls submit the forms after the settings form (`form="..."`), so the autosave does not see them. *}
 	{var $connection = $agentStatus->connection}
 	{var $registered = $agentStatus->state !== App\Agent\AgentStatus::NONE}
@@ -383,6 +385,23 @@
 							<span>{_'Na nový program lze přepnout, až bude připojený.', context: 'errors'}</span>
 						{/if}
 					</div>
+				</div>
+			{/if}
+
+			{if $registered}
+				{var $chosen = $agentStatus->device?->updateVersion}
+				<div class="mt-3 console-program-version" n:if="$programVersions !== [] || $chosen !== null">
+					<label class="form-label" for="program-version-select-{$system->id}">{_'Verze programu na PC konzole', context: 'settings'}</label>
+					<div class="input-group">
+						<select class="form-select" id="program-version-select-{$system->id}" name="version" form="program-version-{$system->id}">
+							<option value="">{_'neaktualizovat', context: 'settings'}</option>
+							{* A chosen release that was removed from LAC stays visible until another is chosen *}
+							<option n:if="$chosen !== null && !in_array($chosen, $programVersions, true)" value="{$chosen}" selected>{$chosen} – {_'soubor na LAC chybí', context: 'settings'}</option>
+							<option n:foreach="$programVersions as $version" value="{$version}" n:attr="selected: $version === $chosen">{$version}</option>
+						</select>
+						<button type="submit" form="program-version-{$system->id}" class="btn btn-outline-primary">{_'Nastavit verzi', context: 'settings'}</button>
+					</div>
+					<p class="form-text">{_'Program si vybranou verzi stáhne a spustí sám, během hry počká na její konec. Když nová verze nefunguje, vrátí se k předchozí.', context: 'settings'}</p>
 				</div>
 			{/if}
 

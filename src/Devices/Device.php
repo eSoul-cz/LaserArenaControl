@@ -22,6 +22,8 @@ final readonly class Device
         public ?DateTimeImmutable $lastSeenAt = null,
         /** An agent's device: LAC drives the console through it; off, LAC drives it without the agent. */
         public bool               $consoleControl = false,
+        /** An agent's device: the version of the program a person chose for it; null, it is offered no update. */
+        public ?string            $updateVersion = null,
     ) {
     }
 

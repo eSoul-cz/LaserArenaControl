@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
-use App\Devices\ConsolePairing;
+use App\Agent\Update\AgentReleases;
 use App\Devices\DeviceRegistry;
 use App\GameModels\Vest;
 use App\Http\Requests\Settings\CreateSystemData;
@@ -28,7 +28,7 @@ class SystemsSettings extends Controller
     public function __construct(
         private readonly Mapper $mapper,
         private readonly AgentStatusReader $agentStatus,
-        private readonly ConsolePairing $pairing,
+        private readonly AgentReleases $releases,
         private readonly DeviceRegistry $registry,
     ) {
     }
@@ -37,7 +37,8 @@ class SystemsSettings extends Controller
         $this->params = new SystemsSettingsParameters($this->params);
 
         $this->params->systems = System::getAll();
-        $this->params->programAvailable = $this->pairing->programFile() !== null;
+        $this->params->programVersions = $this->releases->versions();
+        $this->params->programAvailable = $this->params->programVersions !== [];
         // The tab a change of the console's program came from stays open (`?system=`).
         $open = (int) $request->getGet('system', 0);
         foreach ($this->params->systems as $system) {

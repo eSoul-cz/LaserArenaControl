@@ -90,6 +90,10 @@ readonly class DibiDeviceStore implements DeviceStore
         DB::update(self::TABLE, ['console_control' => $on], ['id_device = %i', $id]);
     }
 
+    public function setUpdateVersion(int $id, ?string $version): void {
+        DB::update(self::TABLE, ['update_version' => $version], ['id_device = %i', $id]);
+    }
+
     public function touchLastSeen(int $id, DateTimeImmutable $now): void {
         DB::update(self::TABLE, ['last_seen_at' => $now], ['id_device = %i', $id]);
     }
@@ -108,6 +112,7 @@ readonly class DibiDeviceStore implements DeviceStore
             $this->date($row['revoked_at']),
             $this->date($row['last_seen_at']),
             (bool) $row['console_control'],
+            $row['update_version'] === null ? null : (string) $row['update_version'],
         );
     }
 

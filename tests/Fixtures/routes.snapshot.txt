@@ -7,6 +7,8 @@ DELETE  /settings/tables/{id} -> App\Arena\Tables\Controllers\SettingsController
 DELETE  /settings/tips/{id} -> App\Http\Controllers\Settings\TipsSettings::remove [] name=
 DELETE  /settings/vests/{id} -> App\Http\Controllers\Settings\SystemsSettings::deleteVest [] name=
 GET     / -> App\Http\Controllers\NewGame::show [App\Http\Inertia\VuePageMiddleware] name=dashboard
+GET     /api/agent/v0/update -> App\Http\Controllers\Api\AgentUpdateEndpoint::manifest [] name=
+GET     /api/agent/v0/update/{version}/{platform} -> App\Http\Controllers\Api\AgentUpdateEndpoint::download [] name=
 GET     /api/agents -> App\Http\Controllers\Api\AgentStatus::list [] name=
 GET     /api/debug/glob -> App\Http\Controllers\Api\Debug::glob [] name=
 GET     /api/debug/pwd -> App\Http\Controllers\Api\Debug::pwd [] name=
@@ -191,6 +193,7 @@ POST    /settings/systems/{id}/add-vests -> App\Http\Controllers\Settings\System
 POST    /settings/systems/{id}/program/control -> App\Http\Controllers\Settings\ConsoleProgramSettings::control [] name=
 POST    /settings/systems/{id}/program/pairing -> App\Http\Controllers\Settings\ConsoleProgramSettings::pairing [] name=
 POST    /settings/systems/{id}/program/revoke -> App\Http\Controllers\Settings\ConsoleProgramSettings::revoke [] name=
+POST    /settings/systems/{id}/program/version -> App\Http\Controllers\Settings\ConsoleProgramSettings::version [] name=
 POST    /settings/tables -> App\Arena\Tables\Controllers\SettingsController::saveTables [] name=
 POST    /settings/tables/new -> App\Arena\Tables\Controllers\SettingsController::addTable [] name=
 POST    /settings/tables/{id}/delete -> App\Arena\Tables\Controllers\SettingsController::deleteTable [] name=

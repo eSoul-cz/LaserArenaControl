@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
+use App\Agent\Commands\AgentCommandService;
+use App\Agent\Commands\AgentCommandType;
+use App\Agent\Commands\AgentUnavailableException;
+use App\Agent\Update\AgentReleases;
 use App\Devices\ConsolePairing;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceRegistryException;
 use App\Devices\PairingException;
+use App\Exceptions\ConnectionTimeoutException;
 use App\Models\System;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Dto\ErrorResponse;
@@ -18,8 +23,8 @@ use Lsr\Core\Requests\Request;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * The program on a system's console PC (`lac-agent`) in the settings: which control drives the console, the pairing
- * file for a console PC and disconnecting it.
+ * The program on a system's console PC (`lac-agent`) in the settings: which control drives the console, the version
+ * it is to run, the pairing file for a console PC and disconnecting it.
  */
 class ConsoleProgramSettings extends Controller
 {
@@ -27,6 +32,8 @@ class ConsoleProgramSettings extends Controller
         private readonly DeviceRegistry    $registry,
         private readonly AgentStatusReader $status,
         private readonly ConsolePairing    $pairing,
+        private readonly AgentReleases     $releases,
+        private readonly AgentCommandService $commands,
     ) {
     }
 
@@ -80,6 +87,31 @@ class ConsoleProgramSettings extends Controller
                 'Cache-Control'       => 'no-store',
             ],
         );
+    }
+
+    /**
+     * `version`: the release the console PC is to run; empty offers it no update. The program is asked to look at once
+     * and otherwise finds the choice by itself within a few hours.
+     */
+    public function version(System $system, Request $request): ResponseInterface {
+        $version = $request->getPost('version');
+        if ( ! is_string($version) || ($version !== '' && ! in_array($version, $this->releases->versions(), true))) {
+            return $this->refuse(lang('Chyba při validaci dat'), 400);
+        }
+        $systemId = (int) $system->id;
+        try {
+            $this->registry->setUpdateVersion($systemId, $version === '' ? null : $version);
+        } catch (DeviceRegistryException $e) {
+            return $this->refuse(lang('Nejdřív program připojte.', context: 'errors'), 409, $e->getMessage());
+        }
+        if ($version !== '' && $this->status->forSystem($systemId)->isOnline()) {
+            try {
+                $this->commands->send($systemId, AgentCommandType::UPDATE, timeoutSeconds: 10);
+            } catch (AgentUnavailableException | ConnectionTimeoutException) {
+                // The choice is saved; the program asks for it again by itself.
+            }
+        }
+        return $this->respond(new SuccessResponse());
     }
 
     public function revoke(System $system): ResponseInterface {

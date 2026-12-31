@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\AgentEndpoint;
 use App\Http\Controllers\Api\AgentStatus;
+use App\Http\Controllers\Api\AgentUpdateEndpoint;
 use App\Http\Controllers\Api\Cache;
 use App\Http\Controllers\Api\Debug;
 use App\Http\Controllers\Api\Events;
@@ -44,6 +45,8 @@ $resultGroup->get('last', [Results::class, 'getLastGameFile']);
 $agentGroup = $apiGroup->group('agent')->group('v0');
 $agentGroup->post('messages', [AgentEndpoint::class, 'messages']);
 $agentGroup->post('results', [AgentEndpoint::class, 'results']);
+$agentGroup->get('update', [AgentUpdateEndpoint::class, 'manifest']);
+$agentGroup->get('update/{version}/{platform}', [AgentUpdateEndpoint::class, 'download']);
 $apiGroup->get('agents', [AgentStatus::class, 'list']);
 $apiGroup->get('live/{id}', [LiveGame::class, 'show']);
 

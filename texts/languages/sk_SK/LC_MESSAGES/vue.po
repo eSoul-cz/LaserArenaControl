@@ -656,6 +656,11 @@ msgid "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výs
 msgstr "Živé údaje sú orientačné, nie všetky zásahy dorazia. Platia výsledky po hre."
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Prenos prerušený, agent nemá spojenie s konzolou"
+
+#: texts/catalog/live.neon
 msgctxt "live.control.clock"
 msgid "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté."
 msgstr "Hodiny počítača konzoly sa od LAC líšia o %{seconds} s, časy prenosu môžu byť posunuté."

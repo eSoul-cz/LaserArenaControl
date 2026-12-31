@@ -656,6 +656,11 @@ msgid "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výs
 msgstr "Los datos en directo son orientativos, no llegan todos los aciertos. Valen los resultados finales."
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Transmisión interrumpida, el agente no tiene conexión con la consola"
+
+#: texts/catalog/live.neon
 msgctxt "live.control.clock"
 msgid "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté."
 msgstr "El reloj del PC de la consola difiere de LAC en %{seconds} s, las horas de la emisión en directo pueden estar desfasadas."

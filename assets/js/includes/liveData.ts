@@ -39,7 +39,9 @@ export function teamNumbersHidden(view: LiveView | null): boolean {
 }
 
 export type LiveWarning =
-	| { kind: 'interrupted' | 'unscored' }
+	/** `bus`: the agent answers and does not hear the console. */
+	| { kind: 'interrupted', bus: boolean }
+	| { kind: 'unscored' }
 	| { kind: 'incomplete', since: string };
 
 /**
@@ -49,7 +51,8 @@ export type LiveWarning =
 export function liveWarnings(view: LiveView | null, interrupted: boolean): LiveWarning[] {
 	const warnings: LiveWarning[] = [];
 	if (interrupted || view?.interrupted) {
-		warnings.push({kind: 'interrupted'});
+		// A screen that hears nothing itself does not know what became of the console since.
+		warnings.push({kind: 'interrupted', bus: !interrupted && (view?.busLost ?? false)});
 	}
 	if (view?.incompleteSince) {
 		warnings.push({kind: 'incomplete', since: view.incompleteSince});

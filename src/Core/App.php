@@ -41,13 +41,11 @@ class App extends \Lsr\Core\App
             return parent::run();
         }
 
-        // Before the route is found: the error pages of an unknown address are rendered without it, and a worker would
-        // still have the language of the request before.
-        $this->translations->setLang($this->getDesiredLanguageCode());
-
         if (self::getServiceByType(UnifiedGamesSwitch::class)?->enabled === true) {
             $page = self::getServiceByType(UnverifiedSwitchPage::class);
             assert($page instanceof UnverifiedSwitchPage);
+            // The page answers before the parent sets the language of the request
+            $this->translations->setLang($this->getDesiredLanguageCode());
             $blocked = $page->response($request);
             if ($blocked !== null) {
                 return $blocked;

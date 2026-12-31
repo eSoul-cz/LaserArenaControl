@@ -322,6 +322,23 @@ final class AgentMessageHandlerTest extends TestCase
     }
 
     #[Test]
+    public function the_self_test_tells_whether_token_and_system_fit_and_whether_the_program_is_heard(): void {
+        self::assertSame(
+            ['check' => 1, 'v' => 0, 'time' => '2026-12-22T10:00:00.000Z', 'systemMatches' => true, 'connected' => false],
+            $this->handler->check($this->device, 'písek'),
+        );
+        self::assertFalse($this->handler->check($this->device, 'Praha')['systemMatches']);
+        // Asking makes nobody look online.
+        self::assertNull($this->store->connection($this->device->id));
+
+        $this->hello();
+        $this->clock->modify('+30 seconds');
+        self::assertTrue($this->handler->check($this->device, '3')['connected']);
+        $this->clock->modify('+1 second');
+        self::assertFalse($this->handler->check($this->device, '3')['connected']);
+    }
+
+    #[Test]
     public function live_events_before_hello_are_refused(): void {
         $answers = $this->handler->handleBody(
             $this->device,

@@ -35,6 +35,8 @@ use Throwable;
 readonly class AgentMessageHandler
 {
     public const int PROTOCOL_VERSION = 0;
+    /** The format of the answer to the agent's self-test. */
+    private const int CHECK_FORMAT = 1;
     /** An agent that was not heard from for this many heartbeats is considered offline. */
     public const int OFFLINE_AFTER_HEARTBEATS = 2;
     public const int MAX_LINE_BYTES = 1048576;
@@ -94,6 +96,33 @@ readonly class AgentMessageHandler
 
     public function heartbeatSeconds(): int {
         return $this->heartbeatSeconds;
+    }
+
+    /**
+     * What `GET /api/agent/v0/check` answers to the agent's self-test: whether the token and the system fit together and
+     * whether the program that runs with the token is heard. It only reads: no session is opened or ended, no command
+     * is taken and the connection is not marked as heard.
+     *
+     * @param string $system What the agent sends as `hello.system`
+     * @return array{check: int, v: int, time: string, systemMatches: bool, connected: bool}
+     */
+    public function check(Device $device, string $system): array {
+        $seen = $device->systemId === null ? null : $this->store->connection($device->id)?->lastSeenAt;
+        $now = $this->clock->now();
+        return [
+            'check'         => self::CHECK_FORMAT,
+            'v'             => self::PROTOCOL_VERSION,
+            'time'          => $this->time($now),
+            'systemMatches' => $this->isOwnSystem($device, $system),
+            'connected'     => $seen !== null
+                && $now->getTimestamp() - $seen->getTimestamp() <= self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds,
+        ];
+    }
+
+    /** Whether the name is the id or the name of the system the device was registered for. */
+    private function isOwnSystem(Device $device, string $system): bool {
+        $known = $device->systemId === null ? null : $this->systems->find($device->systemId);
+        return $known !== null && in_array(mb_strtolower($system), array_map(mb_strtolower(...), $known->identifiers()), true);
     }
 
     /**
@@ -264,12 +293,7 @@ readonly class AgentMessageHandler
             return $this->error(AgentErrorCode::UNSUPPORTED_VERSION, 'This LAC speaks protocol version 0.');
         }
         $system = $message['system'] ?? null;
-        $known = $device->systemId === null ? null : $this->systems->find($device->systemId);
-        if (
-            $known === null
-            || ! is_string($system)
-            || ! in_array(mb_strtolower($system), array_map(mb_strtolower(...), $known->identifiers()), true)
-        ) {
+        if ( ! is_string($system) || ! $this->isOwnSystem($device, $system)) {
             return $this->error(AgentErrorCode::INVALID, 'This token does not belong to that system.');
         }
 

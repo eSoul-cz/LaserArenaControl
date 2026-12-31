@@ -47,6 +47,11 @@ state with an older one. A call with a missing, malformed, rotated-away or revok
 `ping`) every `heartbeatSeconds`; there is no connection to close. LAC counts every message as a sign of life and shows
 the agent offline when it was silent for twice the heartbeat (`agent.heartbeatSeconds`, default 15).
 
+`GET /api/agent/v0/check?system=<hello.system>` with the same token is the agent's self-test beside the running program: it
+answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello` makes) and `connected` (the program with this
+token was heard within twice the heartbeat). It only reads: it opens no session, takes no queued command and does not count
+as a sign of life. An older LAC answers `404`.
+
 ## Commands to the agent (LAC-34)
 
 `load`, `loadStart`, `start`, `end`, `status`, `retryDownload`, `cancelDownload` (and `update`) are sent by

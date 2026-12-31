@@ -107,15 +107,18 @@ readonly class AgentMessageHandler
      * @return array{check: int, v: int, time: string, systemMatches: bool, connected: bool}
      */
     public function check(Device $device, string $system): array {
-        $seen = $device->systemId === null ? null : $this->store->connection($device->id)?->lastSeenAt;
+        $connection = $device->systemId === null ? null : $this->store->connection($device->id);
         $now = $this->clock->now();
         return [
             'check'         => self::CHECK_FORMAT,
             'v'             => self::PROTOCOL_VERSION,
             'time'          => $this->time($now),
             'systemMatches' => $this->isOwnSystem($device, $system),
-            'connected'     => $seen !== null
-                && $now->getTimestamp() - $seen->getTimestamp() <= self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds,
+            // As the UI's "online": a session of a token replaced since is of a program that can no longer call.
+            'connected'     => $connection !== null
+                && $connection->tokenRotatedAt === $device->rotatedAt?->getTimestamp()
+                && $now->getTimestamp() - $connection->lastSeenAt->getTimestamp()
+                <= self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds,
         ];
     }
 

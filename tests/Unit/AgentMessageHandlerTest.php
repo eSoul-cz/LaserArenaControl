@@ -339,6 +339,18 @@ final class AgentMessageHandlerTest extends TestCase
     }
 
     #[Test]
+    public function the_self_test_does_not_count_a_session_of_a_replaced_token(): void {
+        $this->hello();
+        self::assertTrue($this->handler->check($this->device, '3')['connected']);
+        $this->clock->modify('+1 second');
+
+        $device = (new DeviceRegistry($this->devices, $this->clock))->rotate($this->device->id)->device;
+
+        // The program that opened the session can no longer call.
+        self::assertFalse($this->handler->check($device, '3')['connected']);
+    }
+
+    #[Test]
     public function live_events_before_hello_are_refused(): void {
         $answers = $this->handler->handleBody(
             $this->device,

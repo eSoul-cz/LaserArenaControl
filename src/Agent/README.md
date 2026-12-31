@@ -55,7 +55,7 @@ the agent offline when it was silent for twice the heartbeat (`agent.heartbeatSe
 
 `GET /api/agent/v0/check?system=<hello.system>` with the same token is the agent's self-test beside the running program: it
 answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello` makes) and `connected` (the program with this
-token was heard within twice the heartbeat). It only reads: it opens no session, takes no queued command and does not count
+token was heard within twice the heartbeat, in a session opened with the current token). It only reads: it opens no session, takes no queued command and does not count
 as a sign of life. An older LAC answers `404`.
 
 ## Commands to the agent (LAC-34)

@@ -1134,6 +1134,10 @@
             "type": "App\\Cron\\GroupPhoneJob",
             "tags": []
         },
+        "cron.groupSync": {
+            "type": "App\\Cron\\GroupSyncJob",
+            "tags": []
+        },
         "cron.ligaOutbox": {
             "type": "App\\Cron\\LigaOutboxJob",
             "tags": []
@@ -1620,6 +1624,18 @@
         },
         "groups.switch": {
             "type": "App\\Groups\\Application\\SessionGroupsSwitch",
+            "tags": []
+        },
+        "groups.sync": {
+            "type": "App\\Groups\\Application\\GroupSync",
+            "tags": []
+        },
+        "groups.syncMessage": {
+            "type": "App\\Groups\\Application\\GroupSyncMessage",
+            "tags": []
+        },
+        "groups.syncRepository": {
+            "type": "App\\Groups\\Infrastructure\\GroupSyncRepository",
             "tags": []
         },
         "groups.tabletAccounts": {
@@ -2280,6 +2296,10 @@
                 "lsr": true,
                 "scheduler": true
             }
+        },
+        "scheduler.job.02d60c34f6f899fb9f181ccece7eed17": {
+            "type": "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider",
+            "tags": []
         },
         "scheduler.job.2996f9d8db00d25c8af17eb20bed611a": {
             "type": "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider",
@@ -3248,6 +3268,7 @@
                 "cron.gamesPrecache",
                 "cron.gamesSync",
                 "cron.groupPhone",
+                "cron.groupSync",
                 "cron.ligaOutbox",
                 "cron.ligaPlayerSync",
                 "cron.liveEventsCleanup",
@@ -3269,6 +3290,11 @@
         "App\\Cron\\GroupPhoneJob": [
             [
                 "cron.groupPhone"
+            ]
+        ],
+        "App\\Cron\\GroupSyncJob": [
+            [
+                "cron.groupSync"
             ]
         ],
         "App\\Cron\\LigaOutboxJob": [
@@ -3831,6 +3857,16 @@
                 "groups.hiding"
             ]
         ],
+        "App\\Groups\\Application\\GroupSync": [
+            [
+                "groups.sync"
+            ]
+        ],
+        "App\\Groups\\Application\\GroupSyncMessage": [
+            [
+                "groups.syncMessage"
+            ]
+        ],
         "App\\Groups\\Application\\GroupTakeover": [
             [
                 "groups.takeover"
@@ -3994,6 +4030,11 @@
         "App\\Groups\\Infrastructure\\GroupRepository": [
             [
                 "groups.repository"
+            ]
+        ],
+        "App\\Groups\\Infrastructure\\GroupSyncRepository": [
+            [
+                "groups.syncRepository"
             ]
         ],
         "App\\Groups\\Infrastructure\\JoinRepository": [
@@ -5422,6 +5463,7 @@
         },
         "Lsr\\Scheduler\\Internal\\SchedulerJobMessageProvider": {
             "2": [
+                "scheduler.job.02d60c34f6f899fb9f181ccece7eed17",
                 "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
@@ -5440,6 +5482,7 @@
                 "cron.gamesPrecache",
                 "cron.gamesSync",
                 "cron.groupPhone",
+                "cron.groupSync",
                 "cron.ligaOutbox",
                 "cron.ligaPlayerSync",
                 "cron.liveEventsCleanup",
@@ -5712,6 +5755,7 @@
         ],
         "Stringable": {
             "2": [
+                "scheduler.job.02d60c34f6f899fb9f181ccece7eed17",
                 "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",
@@ -6104,6 +6148,7 @@
         },
         "Symfony\\Component\\Scheduler\\Trigger\\MessageProviderInterface": {
             "2": [
+                "scheduler.job.02d60c34f6f899fb9f181ccece7eed17",
                 "scheduler.job.2996f9d8db00d25c8af17eb20bed611a",
                 "scheduler.job.4bce0cf2f722bb082ba1d07f90083e94",
                 "scheduler.job.6ed520f80a92b109fab4e0a84de7ee11",

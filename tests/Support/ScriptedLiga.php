@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Core\App;
+use App\Groups\Application\GroupSync;
 use App\Groups\Application\PhoneJoin;
 use App\Groups\Application\TabletAccounts;
 use App\Services\LaserLiga\LigaApi;
@@ -27,6 +28,9 @@ final class ScriptedLiga
 {
     /** @var list<array{0:int,1:mixed}> */
     public array $answers = [];
+
+    /** @var list<string> The bodies of all requests as they were sent */
+    public array $bodies = [];
 
     /** @var list<array{method:string,path:string,body:mixed,key:string}> */
     public array $requests = [];
@@ -69,6 +73,7 @@ final class ScriptedLiga
 
     private function handle(RequestInterface $request): PromiseInterface {
         $body = (string) $request->getBody();
+        $this->bodies[] = $body;
         $this->requests[] = [
             'method' => $request->getMethod(),
             'path'   => substr($request->getUri()->getPath(), strlen('/api/')),
@@ -86,7 +91,7 @@ final class ScriptedLiga
         $container->removeService('liga');
         $container->addService('liga', $api);
         LigaApi::$instance = $api;
-        foreach ([PlayerProvider::class, TabletAccounts::class, PhoneJoin::class] as $class) {
+        foreach ([PlayerProvider::class, TabletAccounts::class, PhoneJoin::class, GroupSync::class] as $class) {
             foreach ($container->findByType($class) as $name) {
                 $container->removeService($name);
             }

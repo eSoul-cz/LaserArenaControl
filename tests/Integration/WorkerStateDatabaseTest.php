@@ -6,6 +6,8 @@ namespace Tests\Integration;
 
 use App\Competition\Models\League;
 use App\Core\App;
+use App\Core\Info;
+use App\Http\Controllers\Api\Gates;
 use Lsr\Interfaces\RequestInterface;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\Test;
@@ -73,6 +75,31 @@ final class WorkerStateDatabaseTest extends TestCase
         } finally {
             $league->delete();
         }
+    }
+
+    #[Test]
+    public function the_gates_are_asked_at_the_addresses_saved_now(): void {
+        $this->requireDisposableDatabase();
+        $saved = Info::get('gates_ips', []);
+        Info::set('gates_ips', []);
+        // The shared controller of a worker, built while no address was saved; the router answers with a copy of it
+        $gates = new Gates();
+        try {
+            Info::set('gates_ips', ['127.0.0.1']);
+            $copy = clone $gates;
+            $copy->init($this->workerRequest('POST', '/api/gates/start'));
+            // Nothing answers as a gate at this address, and the socket says so with a warning too
+            set_error_handler(static fn (): bool => true);
+            try {
+                $response = $copy->start();
+            } finally {
+                restore_error_handler();
+            }
+        } finally {
+            Info::set('gates_ips', $saved);
+        }
+
+        self::assertSame(500, $response->getStatusCode(), 'No gate was asked.');
     }
 
     private function page(string $method, string $path, string $language): RequestInterface {

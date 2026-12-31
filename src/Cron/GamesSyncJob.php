@@ -25,8 +25,13 @@ final readonly class GamesSyncJob extends CronJob
     protected function execute(): void {
         $this->metrics->add('cron_job_started', 1, [$this->metricLabel()]);
         ob_start();
-        SyncService::syncGames($this->limit, $this->timeout);
-        Telemetry::logger(LOG_DIR, 'cron')->debug('Games sync done' . PHP_EOL . ob_get_clean());
+        try {
+            SyncService::syncGames($this->limit, $this->timeout);
+        } finally {
+            // Also of a failed sync: the scheduler lives on, and each buffer left open would hold what follows.
+            $output = (string) ob_get_clean();
+        }
+        Telemetry::logger(LOG_DIR, 'cron')->debug('Games sync done' . PHP_EOL . $output);
         $this->metrics->add('cron_job_ok', 1, [$this->metricLabel()]);
     }
 }

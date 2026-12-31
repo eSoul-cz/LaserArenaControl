@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Cron\CronJob;
+use App\Cron\GamesSyncJob;
 use App\GameModels\Game\PrintStyle;
 use App\GameModels\StaticCache;
 use DateTimeImmutable;
@@ -59,6 +60,26 @@ final class CronJobTest extends TestCase
 
         $log = (string) file_get_contents(LOG_DIR . 'cron-' . date('Y-m-d') . '.log');
         self::assertStringContainsString('metrics down', $log);
+    }
+
+    #[Test]
+    public function a_failed_games_sync_leaves_no_output_buffer_open(): void {
+        $counted = [];
+        $metrics = $this->createStub(Metrics::class);
+        $metrics->method('add')->willReturnCallback(static function (string $name) use (&$counted): void {
+            $counted[] = $name;
+        });
+        $level = ob_get_level();
+
+        // Without a database the sync fails; the scheduler lives on and must not collect buffers.
+        new GamesSyncJob($metrics)->run(new SchedulerJobContext('sync', new DateTimeImmutable(), null));
+
+        $left = ob_get_level() - $level;
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+        self::assertContains('cron_job_error', $counted);
+        self::assertSame(0, $left);
     }
 
     #[Test]

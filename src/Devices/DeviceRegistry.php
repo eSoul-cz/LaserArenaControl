@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Devices;
 
+use Closure;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
@@ -67,17 +68,22 @@ readonly class DeviceRegistry
      * Issue a new token for the device; the old one stops working. An agent that drove the console stops doing so:
      * it has to be given the new token first, and a person switches the control back.
      *
+     * @param (Closure(string): void)|null $deliver Gets the new token before it replaces the old one: when it fails,
+     *                                              the old token stays
+     *
      * @throws DeviceRegistryException
      */
-    public function rotate(int $id): IssuedToken {
+    public function rotate(int $id, ?Closure $deliver = null): IssuedToken {
         $device = $this->store->find($id);
         if ($device === null || $device->isRevoked()) {
             throw new DeviceRegistryException(sprintf('Device #%d does not exist or is revoked.', $id));
         }
         $secret = $this->newSecret();
+        if ($deliver !== null) {
+            $deliver($id . '.' . $secret);
+        }
         $now = $this->clock->now();
         $this->store->replaceTokenHash($id, hash('sha256', $secret), $now);
-        $this->store->setConsoleControl($id, false);
         $device = $this->store->find($id) ?? $device;
 
         return new IssuedToken($device, $id . '.' . $secret);

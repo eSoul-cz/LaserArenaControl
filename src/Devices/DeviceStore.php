@@ -30,6 +30,9 @@ interface DeviceStore
      */
     public function all(?DeviceType $type = null, bool $includeRevoked = false): array;
 
+    /**
+     * A new token starts with the console control off ({@see Device::$consoleControl}); both change together or neither.
+     */
     public function replaceTokenHash(int $id, string $tokenHash, DateTimeImmutable $now): void;
 
     public function revoke(int $id, DateTimeImmutable $now): void;

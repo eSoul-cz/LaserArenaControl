@@ -51,7 +51,7 @@ final class InMemoryDeviceStore implements DeviceStore
     public function replaceTokenHash(int $id, string $tokenHash, DateTimeImmutable $now): void {
         $d = $this->devices[$id];
         $this->hashes[$id] = $tokenHash;
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $now, $d->revokedAt, $d->lastSeenAt, $d->consoleControl);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $now, $d->revokedAt, $d->lastSeenAt);
     }
 
     public function revoke(int $id, DateTimeImmutable $now): void {

@@ -79,7 +79,7 @@ readonly class DibiDeviceStore implements DeviceStore
     }
 
     public function replaceTokenHash(int $id, string $tokenHash, DateTimeImmutable $now): void {
-        DB::update(self::TABLE, ['token_hash' => $tokenHash, 'rotated_at' => $now], ['id_device = %i', $id]);
+        DB::update(self::TABLE, ['token_hash' => $tokenHash, 'rotated_at' => $now, 'console_control' => false], ['id_device = %i', $id]);
     }
 
     public function revoke(int $id, DateTimeImmutable $now): void {

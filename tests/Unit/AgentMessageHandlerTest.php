@@ -308,4 +308,20 @@ final class AgentMessageHandlerTest extends TestCase
 
         self::assertTrue($reader->forSystem(3)->toArray()['control']);
     }
+
+    #[Test]
+    public function a_session_of_a_replaced_token_is_not_online(): void {
+        $registry = new DeviceRegistry($this->devices, $this->clock);
+        $reader = new AgentStatusReader($registry, $this->store, $this->clock, heartbeatSeconds: 15);
+        $this->hello();
+
+        // In the same second, as a script does it; the old program's poll may still mark the session as seen.
+        $this->device = $registry->rotate($this->device->id)->device;
+        $this->handler->touch($this->device);
+
+        self::assertSame(AgentStatus::OFFLINE, $reader->forSystem(3)->state);
+
+        $this->hello();
+        self::assertSame(AgentStatus::ONLINE, $reader->forSystem(3)->state, 'the program with the new token said hello');
+    }
 }

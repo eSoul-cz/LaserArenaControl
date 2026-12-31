@@ -27,6 +27,8 @@ class SystemsSettingsParameters extends TemplateParameters
     public array $rowCounts = [];
     /** @var array<int, AgentStatus> The agent connection state by system id */
     public array $agentStatuses = [];
+    /** @var array<int, bool> Whether the version chosen for the system, not installed yet, cannot be handed out */
+    public array $damagedChoices = [];
     /** Id of the system whose tab is open */
     public ?int $activeSystem = null;
     /** Whether the download for a console PC carries the program itself */

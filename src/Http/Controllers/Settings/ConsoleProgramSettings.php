@@ -99,6 +99,14 @@ class ConsoleProgramSettings extends Controller
             return $this->refuse(lang('Chyba při validaci dat'), 400);
         }
         $systemId = (int) $system->id;
+        // A file LAC would not hand out is refused here, where a person sees it: the program's own request fails silently.
+        $architecture = $this->status->forSystem($systemId)->programArchitecture() ?? AgentReleases::DEFAULT_ARCHITECTURE;
+        if ($version !== '' && $this->releases->file($version, $architecture) === null) {
+            return $this->refuse(
+                sprintf(lang('Soubor programu verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem.', context: 'errors'), $version),
+                409,
+            );
+        }
         try {
             $this->registry->setUpdateVersion($systemId, $version === '' ? null : $version);
         } catch (DeviceRegistryException $e) {

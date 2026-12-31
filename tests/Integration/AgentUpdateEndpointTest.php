@@ -107,7 +107,8 @@ final class AgentUpdateEndpointTest extends TestCase
 
     #[Test]
     public function a_file_that_does_not_match_its_checksum_is_never_handed_out(): void {
-        $this->choose(self::DAMAGED);
+        // Damaged after it was chosen: a damaged one cannot be chosen.
+        $this->registry->setUpdateVersion(self::SYSTEM_ID, self::DAMAGED);
 
         self::assertSame(409, $this->manifest()->getStatusCode());
         self::assertSame(404, $this->get('/api/agent/v0/update/' . self::DAMAGED . '/windows-386')->getStatusCode());
@@ -136,5 +137,50 @@ final class AgentUpdateEndpointTest extends TestCase
             headers: ['Accept' => 'text/html', 'X-Requested-With' => null],
         )->getBody();
         self::assertMatchesRegularExpression('~<option value="' . preg_quote(self::VERSION) . '" selected~', $page);
+    }
+
+    #[Test]
+    public function a_damaged_release_cannot_be_chosen(): void {
+        $response = $this->choose(self::DAMAGED);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString(self::DAMAGED, json_decode((string) $response->getBody(), true)['title']);
+        self::assertNull($this->registry->agentForSystem(self::SYSTEM_ID)?->updateVersion);
+    }
+
+    #[Test]
+    public function the_settings_say_whether_the_chosen_version_runs(): void {
+        $this->hello('1.0.0');
+        self::assertStringContainsString('Program běží ve verzi 1.0.0. Dokud žádnou nevyberete', $this->page());
+
+        $this->choose(self::VERSION);
+        self::assertStringContainsString('Program zatím běží ve verzi 1.0.0, vybraná je ' . self::VERSION, $this->page());
+
+        $this->hello(self::VERSION);
+        self::assertStringContainsString('Program běží ve vybrané verzi ' . self::VERSION, $this->page());
+
+        $this->registry->setUpdateVersion(self::SYSTEM_ID, self::DAMAGED);
+        self::assertStringContainsString('Soubor vybrané verze ' . self::DAMAGED . ' na LAC chybí', $this->page());
+    }
+
+    private function hello(string $version): void {
+        $response = InProcessClient::send(
+            'POST',
+            '/api/agent/v0/messages',
+            json_encode(
+                ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'agent' => 'lac-agent ' . $version . ' windows/386 go1.27.5', 'run' => 'u' . $version],
+                JSON_THROW_ON_ERROR,
+            ) . "\n",
+            ['X-Device-Token' => $this->agent->token, 'Content-Type' => 'application/x-ndjson'],
+        );
+        self::assertStringContainsString('"welcome"', (string) $response->getBody());
+    }
+
+    private function page(): string {
+        return (string) InProcessClient::send(
+            'GET',
+            '/settings/systems?system=' . self::SYSTEM_ID,
+            headers: ['Accept' => 'text/html', 'X-Requested-With' => null],
+        )->getBody();
     }
 }

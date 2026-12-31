@@ -21,6 +21,7 @@ import './AppLivePanel.css';
  * The operator's card of the live game, bottom right: the agent's connection, the phase, the clock, the teams, the
  * ranking and how much of the feed was lost. Shown only for a system with an agent or a feed. It starts folded on every
  * screen, also during a game, and stays as the operator left it for as long as the page lives.
+ * A program on the console PC that drives the console and is not connected is said unfolded, above the card's fold.
  * Keys pressed inside it are not the page's shortcuts.
  */
 const props = defineProps<{
@@ -28,6 +29,12 @@ const props = defineProps<{
     agentName?: string;
     snapshot: LiveSnapshot | null;
     teams: readonly TeamDef[];
+    /** The program drives this system's console and is not connected. */
+    programLost?: boolean;
+    /** Where the control can be switched back. */
+    settingsUrl?: string;
+    /** Seconds the console PC's clock differs from LAC's, when more than it may. */
+    clockSkew?: number | null;
 }>();
 const folded = defineModel<boolean>('folded', { default: true });
 
@@ -60,9 +67,10 @@ function phaseText(): string {
     if (phase === 'results') return langText('live.phase.results');
     return langText('live.phase.none');
 }
+// The warning of a lost program is an alert of its own.
 watch(
     () => props.agentState,
-    (state) => (state === 'offline' || state === 'failed') && announce(`${langText('live.title')}: ${agentText()}`),
+    (state) => (state === 'offline' || state === 'failed') && !props.programLost && announce(`${langText('live.title')}: ${agentText()}`),
 );
 
 // A finished or forgotten game is not "interrupted", only one on the screen.
@@ -124,9 +132,21 @@ const count = (value: number | null | undefined) => value ?? '–';
                 <i class="fa-solid" :class="folded ? 'fa-angle-up' : 'fa-angle-down'" aria-hidden="true"></i>
             </button>
         </h2>
+        <div v-if="programLost" class="app-live-panel__lost" role="alert">
+            <p>
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                <strong>{{ langText('live.control.lost') }}</strong>
+            </p>
+            <p>{{ langText('live.control.lostHint') }}</p>
+            <a v-if="settingsUrl" :href="settingsUrl">{{ langText('live.control.settings') }}</a>
+        </div>
         <AppFold :open="!folded">
             <div :id="`${id}-body`" class="app-live-panel__body">
                 <p v-if="agentName" class="app-live-panel__agent-name">{{ agentName }}</p>
+                <p v-if="clockSkew" class="app-live-panel__clock-skew">
+                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
+                    {{ langText('live.control.clock', { seconds: String(Math.abs(clockSkew)) }) }}
+                </p>
                 <div class="app-live-panel__now">
                     <span class="app-live-panel__phase" :data-phase="view?.phase ?? 'none'">{{ phaseText() }}</span>
                     <p v-if="clock" class="app-live-panel__clock">

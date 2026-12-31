@@ -79,11 +79,15 @@ readonly class DibiDeviceStore implements DeviceStore
     }
 
     public function replaceTokenHash(int $id, string $tokenHash, DateTimeImmutable $now): void {
-        DB::update(self::TABLE, ['token_hash' => $tokenHash, 'rotated_at' => $now], ['id_device = %i', $id]);
+        DB::update(self::TABLE, ['token_hash' => $tokenHash, 'rotated_at' => $now, 'console_control' => false], ['id_device = %i', $id]);
     }
 
     public function revoke(int $id, DateTimeImmutable $now): void {
         DB::update(self::TABLE, ['revoked_at' => $now], ['id_device = %i AND revoked_at IS NULL', $id]);
+    }
+
+    public function setConsoleControl(int $id, bool $on): void {
+        DB::update(self::TABLE, ['console_control' => $on], ['id_device = %i', $id]);
     }
 
     public function touchLastSeen(int $id, DateTimeImmutable $now): void {
@@ -103,6 +107,7 @@ readonly class DibiDeviceStore implements DeviceStore
             $this->date($row['rotated_at']),
             $this->date($row['revoked_at']),
             $this->date($row['last_seen_at']),
+            (bool) $row['console_control'],
         );
     }
 

@@ -20,6 +20,8 @@ final readonly class Device
         public ?DateTimeImmutable $rotatedAt = null,
         public ?DateTimeImmutable $revokedAt = null,
         public ?DateTimeImmutable $lastSeenAt = null,
+        /** An agent's device: LAC drives the console through it; off, LAC drives it without the agent. */
+        public bool               $consoleControl = false,
     ) {
     }
 

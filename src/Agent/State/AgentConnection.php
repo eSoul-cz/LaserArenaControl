@@ -22,6 +22,8 @@ final readonly class AgentConnection
      * @param list<string> $capabilities
      * @param ConsoleState|null $state The last `state` message, as the agent sent it; `armedSince` is LAC's own
      * @param ResultState|null $lastResult The last `result` message
+     * @param int|null $tokenRotatedAt When the token the session was opened with replaced an earlier one (Unix time);
+     *                                 null for a device's first token
      */
     public function __construct(
         public string            $session,
@@ -35,6 +37,7 @@ final readonly class AgentConnection
         public ?array            $state = null,
         public ?DateTimeImmutable $stateAt = null,
         public ?array            $lastResult = null,
+        public ?int              $tokenRotatedAt = null,
     ) {
     }
 
@@ -51,6 +54,7 @@ final readonly class AgentConnection
             $this->state,
             $this->stateAt,
             $this->lastResult,
+            $this->tokenRotatedAt,
         );
     }
 
@@ -70,6 +74,7 @@ final readonly class AgentConnection
             $state,
             $at,
             $this->lastResult,
+            $this->tokenRotatedAt,
         );
     }
 
@@ -89,6 +94,7 @@ final readonly class AgentConnection
             $this->state,
             $this->stateAt,
             $result,
+            $this->tokenRotatedAt,
         );
     }
 
@@ -97,17 +103,18 @@ final readonly class AgentConnection
      */
     public function toArray(): array {
         return [
-            'session'      => $this->session,
-            'agent'        => $this->agent,
-            'machine'      => $this->machine,
-            'run'          => $this->run,
-            'console'      => $this->console,
-            'capabilities' => $this->capabilities,
-            'connectedAt'  => $this->connectedAt->format(DATE_ATOM),
-            'lastSeenAt'   => $this->lastSeenAt->format(DATE_ATOM),
-            'state'        => $this->state,
-            'stateAt'      => $this->stateAt?->format(DATE_ATOM),
-            'lastResult'   => $this->lastResult,
+            'session'        => $this->session,
+            'agent'          => $this->agent,
+            'machine'        => $this->machine,
+            'run'            => $this->run,
+            'console'        => $this->console,
+            'capabilities'   => $this->capabilities,
+            'connectedAt'    => $this->connectedAt->format(DATE_ATOM),
+            'lastSeenAt'     => $this->lastSeenAt->format(DATE_ATOM),
+            'state'          => $this->state,
+            'stateAt'        => $this->stateAt?->format(DATE_ATOM),
+            'lastResult'     => $this->lastResult,
+            'tokenRotatedAt' => $this->tokenRotatedAt,
         ];
     }
 
@@ -134,6 +141,7 @@ final readonly class AgentConnection
             $state,
             isset($data['stateAt']) ? new DateTimeImmutable((string) $data['stateAt']) : null,
             $result,
+            isset($data['tokenRotatedAt']) ? (int) $data['tokenRotatedAt'] : null,
         );
     }
 }

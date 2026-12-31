@@ -14,6 +14,10 @@ interface AgentState {
     system: { id: number };
     state: 'none' | 'offline' | 'online';
     agent: string | null;
+    /** The program drives this system's console. */
+    control: boolean;
+    /** Seconds the console PC's clock differs from LAC's, when more than it may. */
+    clockSkew: number | null;
 }
 
 /** The feed's topic on the same hub as the arena's events (`LiveUpdate::topic()`). */
@@ -78,6 +82,9 @@ export function useLivePanel(systemId: number, eventsUrl: string) {
 
     const agentState = computed(() => (failed.value ? ('failed' as const) : (agent.value?.state ?? 'none')));
     const agentName = computed(() => agent.value?.agent ?? '');
+    const programLost = computed(() => agent.value?.control === true && agent.value.state === 'offline');
+    const clockSkew = computed(() => agent.value?.clockSkew ?? null);
+    const settingsUrl = `/settings/systems?system=${systemId}`;
 
-    return { agentState, agentName, snapshot };
+    return { agentState, agentName, snapshot, programLost, clockSkew, settingsUrl };
 }

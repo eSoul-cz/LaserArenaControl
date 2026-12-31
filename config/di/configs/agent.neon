@@ -2,6 +2,10 @@ parameters:
 	agent:
 		# How often the LaserMaxx PC agent reports (`welcome.heartbeatSeconds`); it is offline after twice as long.
 		heartbeatSeconds: 15
+		# The program's binary handed out with a pairing file (LAC_AGENT_PROGRAM); empty: private/lac-agent.exe.
+		programFile: ''
+		# The certificate authority of LAC's certificate, put in the pairing file (LAC_AGENT_CA_FILE); empty: none.
+		caFile: ''
 services:
 	deviceStore: App\Devices\DibiDeviceStore
 	deviceRegistry: App\Devices\DeviceRegistry
@@ -24,6 +28,7 @@ services:
 	agent.resultUploader: App\Agent\Results\AgentResultUploader
 	agent.commands.queue: App\Agent\Commands\RedisAgentCommandQueue
 	agent.commands: App\Agent\Commands\AgentCommandService
+	console.pairing: App\Devices\ConsolePairing(programFile: %agent.programFile%, caFile: %agent.caFile%)
 	console.gameLoadFile: App\Tools\Console\GameLoadFileReader
 	console.gateways: App\Tools\Console\ConsoleGatewayFactory
 	packs.repository: App\Packs\PackRepository

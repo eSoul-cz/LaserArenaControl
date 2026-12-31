@@ -18,10 +18,8 @@ use App\Devices\DeviceType;
 use App\Devices\IssuedToken;
 use App\Http\Controllers\GameControl;
 use App\Models\System;
-use App\Services\FeatureConfig;
 use App\Tools\Console\ConsoleGatewayFactory;
 use App\Tools\Console\GameLoadFileReader;
-use Lsr\Core\Config;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +34,8 @@ use Tests\Support\InProcessClient;
 
 /**
  * The command API (LAC-34) through the real application and Redis: commands reach the agent in the answer of its long
- * poll, its replies reach the caller, and `GameControl` drives the console through the agent when the feature is on.
+ * poll, its replies reach the caller, and `GameControl` drives the console through the agent when the system is switched
+ * to it.
  *
  * Needs the database installed (`bin/console install`) and Redis; run with `composer test:integration`.
  */
@@ -263,14 +262,15 @@ final class AgentCommandsTest extends TestCase
     }
 
     #[Test]
-    public function game_control_drives_the_console_through_the_agent_when_the_feature_is_on(): void {
+    public function game_control_drives_the_console_through_the_agent_when_switched_to_it(): void {
         $this->hello();
         $this->send(['type' => 'state', 'console' => 'ARMED']);
         $fake = new InMemoryAgentCommandQueue();
         $fake->answer = static fn (AgentCommand $c): AgentReply => $c->type === AgentCommandType::END
             ? new AgentReply($c->id, false, 'busy', 'the console is downloading')
             : new AgentReply($c->id, true);
-        $this->useGateways(true, $fake);
+        $this->useGateways($fake);
+        $this->switchToAgent(true);
 
         $status = InProcessClient::send('GET', '/control/status/' . self::SYSTEM_ID);
         self::assertSame(200, $status->getStatusCode());
@@ -289,41 +289,58 @@ final class AgentCommandsTest extends TestCase
         $stop = InProcessClient::send('POST', '/control/stop/' . self::SYSTEM_ID);
         self::assertSame(500, $stop->getStatusCode());
         self::assertStringContainsString('busy: the console is downloading', (string) $stop->getBody());
+
+        // Back to the old control, at the next request: nothing more goes to the agent.
+        $this->switchToAgent(false);
+        $pushed = count($fake->pushed);
+        $old = InProcessClient::send('POST', '/control/start/' . self::SYSTEM_ID);
+        self::assertStringContainsString('LaserMaxx IP is not defined', (string) $old->getBody());
+        self::assertCount($pushed, $fake->pushed);
     }
 
     #[Test]
-    public function an_offline_agent_is_a_503_and_the_default_path_does_not_touch_the_agent(): void {
+    public function an_offline_agent_is_a_503_that_names_the_program_and_not_the_old_control(): void {
         // No hello: registered, never connected.
         $fake = new InMemoryAgentCommandQueue();
-        $this->useGateways(true, $fake);
+        $this->useGateways($fake);
+        $this->switchToAgent(true);
 
         $offline = InProcessClient::send('POST', '/control/start/' . self::SYSTEM_ID);
         self::assertSame(503, $offline->getStatusCode());
+        self::assertStringNotContainsString('LaserMaxxControl', (string) $offline->getBody());
+        self::assertStringContainsString('programem na počítači konzole', json_decode((string) $offline->getBody(), true, flags: JSON_THROW_ON_ERROR)['title']);
         self::assertSame([], $fake->pushed);
+    }
 
-        // The feature off: the TCP path, which this system has no IP for (nothing is sent to the agent).
-        $this->useGateways(false, $fake);
+    #[Test]
+    public function the_default_path_does_not_touch_a_registered_agent(): void {
+        $this->hello();
+        $fake = new InMemoryAgentCommandQueue();
+        $this->useGateways($fake);
+
+        // Never switched: the TCP path, which this system has no IP for (nothing is sent to the agent).
         $default = InProcessClient::send('POST', '/control/start/' . self::SYSTEM_ID);
         self::assertSame(500, $default->getStatusCode());
         self::assertStringContainsString('LaserMaxx IP is not defined', (string) $default->getBody());
         self::assertSame([], $fake->pushed);
     }
 
-    private function useGateways(bool $feature, AgentCommandQueue $queue): void {
+    private function switchToAgent(bool $on): void {
+        App::getServiceByType(DeviceRegistry::class)?->setConsoleControl(self::SYSTEM_ID, $on);
+    }
+
+    private function useGateways(AgentCommandQueue $queue): void {
         $container = App::getContainer();
         $registry = App::getServiceByType(DeviceRegistry::class);
         $reader = App::getServiceByType(AgentStatusReader::class);
         self::assertInstanceOf(DeviceRegistry::class, $registry);
         self::assertInstanceOf(AgentStatusReader::class, $reader);
-        $config = $this->createStub(Config::class);
-        $config->method('getConfig')->willReturn($feature ? ['FEATURE_AGENTCONTROL' => 'true'] : []);
         $loadFile = new class extends GameLoadFileReader {
             public function read(System $system): ?string {
                 return "SITE{1,2,EVO-5 MAXX}#\n";
             }
         };
         $factory = new ConsoleGatewayFactory(
-            new FeatureConfig($config),
             $registry,
             new AgentCommandService($registry, $reader, $queue),
             $reader,

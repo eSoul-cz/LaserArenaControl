@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
+use App\Devices\ConsolePairing;
+use App\Devices\DeviceRegistry;
 use App\GameModels\Vest;
 use App\Http\Requests\Settings\CreateSystemData;
 use App\Http\Requests\Settings\SaveSystemsData;
@@ -26,13 +28,18 @@ class SystemsSettings extends Controller
     public function __construct(
         private readonly Mapper $mapper,
         private readonly AgentStatusReader $agentStatus,
+        private readonly ConsolePairing $pairing,
+        private readonly DeviceRegistry $registry,
     ) {
     }
 
-    public function show(): ResponseInterface {
+    public function show(Request $request): ResponseInterface {
         $this->params = new SystemsSettingsParameters($this->params);
 
         $this->params->systems = System::getAll();
+        $this->params->programAvailable = $this->pairing->programFile() !== null;
+        // The tab a change of the console's program came from stays open (`?system=`).
+        $open = (int) $request->getGet('system', 0);
         foreach ($this->params->systems as $system) {
             /** @var int $systemId */
             $systemId = $system->id;
@@ -41,6 +48,9 @@ class SystemsSettings extends Controller
             $this->params->columnCounts[$systemId] = $system->columnCount;
             $this->params->rowCounts[$systemId] = $system->rowCount;
             $this->params->agentStatuses[$systemId] = $this->agentStatus->forSystem($systemId);
+            if ($this->params->activeSystem === null || $systemId === $open) {
+                $this->params->activeSystem = $systemId;
+            }
         }
 
         foreach (Vest::getAll() as $vest) {
@@ -160,6 +170,10 @@ class SystemsSettings extends Controller
                 );
             }
             $system->clearCache();
+            // A console the program cannot drive is not left switched to it.
+            if ( ! $system->type->controllableByProgram()) {
+                $this->registry->setConsoleControl((int) $system->id, false);
+            }
         }
 
         foreach ($data->vests as $id => $vestData) {

@@ -8,7 +8,6 @@ use App\Core\BuildInfo;
 use App\Devices\DeviceType;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Infrastructure\LegacyModeMappingFile;
-use App\Services\FeatureConfig;
 use Composer\InstalledVersions;
 use DateTimeImmutable;
 use Dibi\Exception;
@@ -42,7 +41,6 @@ final readonly class CutoverPreflight
         private Connection         $db,
         private ArenaModeMapping   $modes,
         private ResultFiles        $resultFiles,
-        private FeatureConfig      $features,
         private UnifiedGamesSwitch $unified,
         private CutoverState       $state,
         private CutoverBaseline    $baseline,
@@ -380,9 +378,6 @@ final readonly class CutoverPreflight
      * @throws Exception
      */
     private function agents(CutoverReport $report, array $tables): void {
-        if ( ! $this->features->isFeatureEnabled('agentcontrol')) {
-            return;
-        }
         $agents = in_array('devices', $tables, true)
             ? QueryRows::fetch(
                 $this->db,
@@ -390,16 +385,9 @@ final readonly class CutoverPreflight
                 DeviceType::AGENT->value,
             )[0]->int('agents')
             : 0;
-        if ($agents === 0) {
-            $report->warn(
-                static fn (): string => lang(
-                    'Ovládání přes agenta je zapnuté, ale žádný agent nemá token. Po převodu spusťte „bin/console agent:register“ a token zadejte do agenta.',
-                    context: 'cutover',
-                ),
-            );
-            return;
+        if ($agents > 0) {
+            $report->ok(static fn (): string => sprintf(lang('PC agenti s tokenem: %d', context: 'cutover'), $agents));
         }
-        $report->ok(static fn (): string => sprintf(lang('PC agenti s tokenem: %d', context: 'cutover'), $agents));
     }
 
     /**

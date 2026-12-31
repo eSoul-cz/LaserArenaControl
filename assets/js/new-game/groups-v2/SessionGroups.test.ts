@@ -11,6 +11,7 @@ import { useArchiving } from './useArchiving';
 import { useGroupStore } from './useGroupStore';
 import { useVestPeople } from './useVestPeople';
 
+vi.mock('@/design-system/ui/announce', async (original) => ({ ...(await original()), announce: vi.fn() }));
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
 await loadTexts(['sessionGroups', 'shell', 'game', 'setup', 'dialogs']);
 

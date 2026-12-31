@@ -9,6 +9,7 @@ import GamesPart from './GamesPart.vue';
 import { useGroupStore } from './useGroupStore';
 import { useVestPeople } from './useVestPeople';
 
+vi.mock('@/design-system/ui/announce', async (original) => ({ ...(await original()), announce: vi.fn() }));
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
 await loadTexts(['sessionGroups', 'setup', 'shell', 'game']);
 

@@ -6,6 +6,7 @@ namespace Tests\Support\Agent;
 
 use App\Agent\Live\LiveRules;
 use App\Agent\Live\LiveRulesSource;
+use DateTimeImmutable;
 
 final class FixedLiveRules implements LiveRulesSource
 {
@@ -13,6 +14,9 @@ final class FixedLiveRules implements LiveRulesSource
     public string $version = '1';
     /** The game's time given with the last read. */
     public ?string $gameTime = null;
+    /** @var array{file: string, start: string}|null The running game of the results folder */
+    public ?array $running = null;
+    public int $searches = 0;
 
     public function __construct(public ?LiveRules $rules) {
     }
@@ -25,6 +29,11 @@ final class FixedLiveRules implements LiveRulesSource
         $this->reads++;
         $this->gameTime = $gameTime;
         return $this->rules;
+    }
+
+    public function runningGame(int $systemId, DateTimeImmutable $at): ?array {
+        $this->searches++;
+        return $this->running;
     }
 
     /**

@@ -160,16 +160,30 @@ final readonly class LiveRules
      */
     public static function startedAt(string $contents): ?DateTimeImmutable {
         $lines = self::lines($contents);
-        foreach ([$lines['GAME'][0][2] ?? '', $lines['TIMING'][0][3] ?? ''] as $value) {
-            // The console writes 2000-01-01 for "not yet".
-            $date = strlen($value) === 14 && ! str_starts_with($value, '2000')
-                ? DateTimeImmutable::createFromFormat('YmdHis', $value)
-                : false;
-            if ($date !== false) {
-                return $date;
-            }
-        }
-        return null;
+        return self::date($lines['GAME'][0][2] ?? '') ?? self::date($lines['TIMING'][0][3] ?? '');
+    }
+
+    /**
+     * Since when the game of the file is played (from its entry when the console wrote no start of play), and whether
+     * its results have been downloaded. The planned end stands in the file from the start on, so it tells nothing.
+     *
+     * @return array{start: DateTimeImmutable, finished: bool}|null Null while it has not started
+     */
+    public static function played(string $contents): ?array {
+        $lines = self::lines($contents);
+        $start = self::date($lines['TIMING'][0][3] ?? '') ?? self::date($lines['GAME'][0][2] ?? '');
+        return $start === null ? null : [
+            'start'    => $start,
+            'finished' => self::date($lines['GAME'][0][3] ?? '') !== null,
+        ];
+    }
+
+    /** A date of the file; the console writes 2000-01-01 for "not yet". */
+    private static function date(string $value): ?DateTimeImmutable {
+        $date = strlen($value) === 14 && ! str_starts_with($value, '2000')
+            ? DateTimeImmutable::createFromFormat('YmdHis', $value)
+            : false;
+        return $date === false ? null : $date;
     }
 
     /**

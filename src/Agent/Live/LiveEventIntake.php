@@ -26,6 +26,10 @@ use Throwable;
  * write of one system runs under a lock, and the state, the game states and the event lists are written in one
  * transaction ({@see LiveStateStore::commit()}): a repeat either sees all of a batch or none of it.
  *
+ * A game heard only from its middle is completed from what LAC has: an agent that joined it late learns no result file, so
+ * the running one is found in the results folder, and what was kept of the game ({@see LiveHistory}) is counted again
+ * after the live state was lost or the agent restarted. Such counts stay marked incomplete.
+ *
  * It holds no state of its own, so it is safe in a long-running worker.
  */
 readonly class LiveEventIntake
@@ -38,6 +42,8 @@ readonly class LiveEventIntake
     public const int MAX_FAILED_READS = 10;
     /** The start in a result file and the one the feed reports of the same game are at most this far apart. */
     public const int SAME_GAME_START_SECONDS = 300;
+    /** The results folder is searched for the running game again only this long after a search that found none. */
+    public const int SEARCH_AGAIN_SECONDS = 10;
 
     public function __construct(
         private LiveStateStore     $store,
@@ -49,6 +55,7 @@ readonly class LiveEventIntake
         private ?EventService      $events = null,
         private ?LiveSystemDirectory $systems = null,
         private ?GameTimelines       $timelines = null,
+        private ?LiveHistory         $history = null,
     ) {
     }
 
@@ -74,11 +81,12 @@ readonly class LiveEventIntake
         // leaves the batch to be sent again instead of half done.
         $minutes = $this->hiddenEnd?->minutes() ?? 0;
         $files = $this->readRules($systemId, $run, $events);
+        $running = $this->findRunning($systemId, $run, $events);
 
         $lock = $this->locks->createLock('live-intake-' . $systemId, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
-            [$updates, $started, $late] = $this->apply($systemId, $run, $events, $files, $minutes);
+            [$updates, $started, $late] = $this->apply($systemId, $run, $events, $files, $minutes, $running);
         } finally {
             $lock->release();
         }
@@ -218,12 +226,92 @@ readonly class LiveEventIntake
     }
 
     /**
+     * The file of a game the agent joined while it was running, searched for until it is found.
+     *
+     * @param list<LiveEvent> $events
+     * @return array{gameSeq: int, version: string, found: array{file: string, start: string}|null, rules: LiveRules|null}|null
+     *         Null when the batch brings no such game or it is not to be searched for now
+     */
+    private function findRunning(int $systemId, string $run, array $events): ?array {
+        if ($this->rules === null) {
+            return null;
+        }
+        $heard = null;
+        foreach ($events as $event) {
+            if ($event->event !== 'peers' && $event->partial && ($event->game ?? '') === '' && $event->gameSeq !== null) {
+                $heard = $event;
+            }
+        }
+        if ($heard === null || $heard->gameSeq === null) {
+            return null;
+        }
+        $system = $this->store->system($systemId);
+        $known = $system?->run === $run ? $this->store->game($systemId, $run, $heard->gameSeq) : null;
+        if ($known?->game !== null || $known?->rules !== null) {
+            return null;
+        }
+        // Remembered of the searches: `search#failures#time of the last`.
+        [, $failures, $last] = explode('#', $known->rulesVersion ?? '') + [1 => 0, 2 => 0];
+        $now = $this->clock->now()->getTimestamp();
+        if ((int) $failures >= self::MAX_FAILED_READS || $now - (int) $last < self::SEARCH_AGAIN_SECONDS) {
+            return null;
+        }
+
+        $time = is_string($heard->data['at'] ?? null) ? $heard->data['at'] : $heard->at;
+        $at = LiveGameView::parse($time, $this->clock->now()->getTimezone());
+        if ($at === null) {
+            return null;
+        }
+        $found = $this->rules->runningGame($systemId, $at);
+        $rules = $found === null ? null : $this->rules->rulesFor($systemId, $found['file'], $found['start']);
+        return [
+            'gameSeq' => $heard->gameSeq,
+            'version' => $rules === null
+                ? 'search#' . ((int) $failures + 1) . '#' . $now
+                : (string) $this->rules->version($systemId, (string) $found['file']),
+            'found'   => $rules === null ? null : $found,
+            'rules'   => $rules,
+        ];
+    }
+
+    /**
+     * The state counted again from the kept events of the game, when they tell more than it holds: of this run before
+     * `$next`, and of the runs before it. Events may be missing between them and `$next`, so the counts are marked
+     * incomplete.
+     */
+    private function recalled(LiveGameState $game, LiveEvent $next, string $now): LiveGameState {
+        if ($this->history === null) {
+            return $game;
+        }
+        $start = LiveGameView::parse($game->gameStart, $this->clock->now()->getTimezone());
+        $earlier = $game->game === null || $start === null
+            ? []
+            : $this->history->ofOtherRuns($game->systemId, $game->run, $game->game, $start);
+        $own = $this->history->ofGame($game->systemId, $game->run, $game->gameSeq, $next->seq);
+        if ($earlier === [] && $own === []) {
+            return $game;
+        }
+
+        $state = $game->uncounted();
+        foreach ($earlier as $event) {
+            $state = $state->apply($event, $now);
+        }
+        $state = $state->renumbered();
+        foreach ($own as $event) {
+            $state = $state->apply($event, $now);
+        }
+        $last = $own === [] ? $earlier[count($earlier) - 1] : $own[count($own) - 1];
+        return $state->withMissed(is_string($last->data['at'] ?? null) ? $last->data['at'] : $last->at);
+    }
+
+    /**
      * @param list<LiveEvent> $events
      * @param array<string, array{string, LiveRules|null}> $files
+     * @param array{gameSeq: int, version: string, found: array{file: string, start: string}|null, rules: LiveRules|null}|null $search
      * @return array{list<LiveUpdate>, bool, list<int>} One update per new event, whether a game has just started to be
      *                                             played, and the games of the feed whose events were kept
      */
-    private function apply(int $systemId, string $run, array $events, array $files, int $minutes): array {
+    private function apply(int $systemId, string $run, array $events, array $files, int $minutes, ?array $search): array {
         $now = $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
         $system = $this->store->system($systemId);
         if ($system === null || $system->run !== $run) {
@@ -277,7 +365,26 @@ readonly class LiveEventIntake
                 $updates[] = new LiveUpdate($systemId, $run, null, $event, $replayed);
                 continue;
             }
-            $game = $games[$gameSeq] ?? $this->store->game($systemId, $run, $gameSeq) ?? new LiveGameState($systemId, $run, $gameSeq);
+            $game = $games[$gameSeq] ?? $this->store->game($systemId, $run, $gameSeq);
+            $phaseBefore = $game?->phase;
+            if ($game === null) {
+                $game = new LiveGameState($systemId, $run, $gameSeq);
+                // Heard from its middle and nothing stored: the state may be lost with the store.
+                if ( ! LiveGameState::opens($event)) {
+                    $game = $this->recalled($game, $event, $now);
+                }
+            }
+            if ($search !== null && $search['gameSeq'] === $gameSeq && $game->game === null) {
+                $game = $search['found'] === null
+                    ? $game->searched($search['version'])
+                    : $this->recalled(
+                        $game->found($search['found']['file'], $search['found']['start'])
+                            ->withRules($search['rules']?->toArray(), $search['version']),
+                        $event,
+                        $now,
+                    );
+                $search = null;
+            }
             // Joined while it was being played (the agent restarted): it ends when the game seen before was to end.
             if (
                 $game->lastSeq === 0 && $game->plannedEnd === null && $runningUntil !== null
@@ -297,7 +404,7 @@ readonly class LiveEventIntake
             if ($current === null || $gameSeq > $current) {
                 $current = $gameSeq;
             }
-            if ( ! $replayed && $gameSeq === $current && $game->phase !== 'playing' && $games[$gameSeq]->phase === 'playing') {
+            if ( ! $replayed && $gameSeq === $current && $phaseBefore !== 'playing' && $games[$gameSeq]->phase === 'playing') {
                 $started = true;
             }
             if ($event->event !== 'ranking') {

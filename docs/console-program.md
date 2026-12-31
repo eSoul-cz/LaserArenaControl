@@ -12,6 +12,11 @@ Keep LaserMaxxControl installed and running on the console PC: it is the way bac
 A newly registered program and a rotated token start on the previous control.
 The protocol and the tokens are described in [src/Agent/README.md](../src/Agent/README.md).
 
+## What to watch
+
+The settings show whether the program is connected, how many results wait or were refused, the last result and a difference of more than 2 s between the clocks of the two computers.
+With the new program chosen and not connected, the new game page says so without being opened.
+
 ## Going back to an earlier LAC release
 
 A release without the switch drives a console through the program only with `FEATURE_AGENTCONTROL=true` in `.env`.

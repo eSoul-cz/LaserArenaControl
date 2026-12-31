@@ -656,6 +656,26 @@ msgid "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výs
 msgstr "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výsledky po hře."
 
 #: texts/catalog/live.neon
+msgctxt "live.control.clock"
+msgid "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté."
+msgstr "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté."
+
+#: texts/catalog/live.neon
+msgctxt "live.control.lost"
+msgid "Nový program na PC konzole není připojený"
+msgstr "Nový program na PC konzole není připojený"
+
+#: texts/catalog/live.neon
+msgctxt "live.control.lostHint"
+msgid "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání."
+msgstr "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání."
+
+#: texts/catalog/live.neon
+msgctxt "live.control.settings"
+msgid "Nastavení ovládání"
+msgstr "Nastavení ovládání"
+
+#: texts/catalog/live.neon
 msgctxt "live.deathsColumn"
 msgid "Zasažen"
 msgstr "Zasažen"

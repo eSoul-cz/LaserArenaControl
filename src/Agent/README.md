@@ -242,7 +242,8 @@ ever blocks a game.
 
 `GET /api/agents` lists every system with the state of its agent: `none` (no agent registered), `offline` (registered, not
 heard from for twice the heartbeat, or never), `online`, with the agent version, the console state and phase, the game,
-the queue the agent reports and the last result. The settings page of a system shows the same in one line. The state is in
+the queue the agent reports and the last result. The settings page of a system shows the same, and `control` (the agent drives the console) and `clockSkew`
+(seconds, when the clocks differ by more than 2 s) are in the answer too. The state is in
 Redis (`lac:agent:<device id>:connection`, kept 7 days), shared by every worker.
 
 ## Answers to the open questions of the protocol draft

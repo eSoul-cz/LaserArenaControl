@@ -293,10 +293,18 @@
 	{var $registered = $agentStatus->state !== App\Agent\AgentStatus::NONE}
 	{var $online = $agentStatus->state === App\Agent\AgentStatus::ONLINE}
 	{var $drives = $agentStatus->drivesConsole()}
+	{var $skew = $agentStatus->clockSkew()}
 	<section class="card text-start mb-4 console-program" data-agent-state="{$agentStatus->state}"
 			 aria-labelledby="console-program-{$system->id}">
 		<div class="card-body">
 			<h4 class="card-title h5" id="console-program-{$system->id}">{_'Program na PC konzole', context: 'settings'}</h4>
+			<div class="alert alert-danger" role="alert" n:if="$drives && !$online">
+				<strong>{_'Konzole se ovládá novým programem, ale ten není připojený.', context: 'settings'}</strong>
+				{_'Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání.', context: 'settings'}
+			</div>
+			<div class="alert alert-warning" role="alert" n:if="$skew !== null">
+				{_'Hodiny počítače konzole se od LAC liší o %d s. Časy v živém přenosu mohou být posunuté. Nastavte na obou počítačích čas podle internetu.', context: 'settings', format: [abs($skew)]}
+			</div>
 			<p class="mb-2 agent-status">
 				{if $online}
 					<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
@@ -314,6 +322,35 @@
 					<span class="badge text-bg-secondary">{_'není registrován', context: 'settings'}</span>
 				{/if}
 			</p>
+			<ul class="list-inline small mb-3 console-program-results" n:if="$connection !== null">
+				<li class="list-inline-item me-3">
+					{_'Výsledky čekající na odeslání:', context: 'settings'}
+					<strong>{$connection->state['queue']['pending'] ?? '–'}</strong>
+				</li>
+				<li class="list-inline-item me-3">
+					{_'Odmítnuté soubory:', context: 'settings'}
+					{var $rejected = $connection->state['queue']['rejected'] ?? null}
+					<strong n:class="$rejected > 0 ? text-danger">{$rejected ?? '–'}</strong>
+				</li>
+				<li class="list-inline-item">
+					{_'Poslední výsledek:', context: 'settings'}
+					{var $result = $connection->lastResult}
+					{if $result === null}
+						<strong>–</strong>
+					{else}
+						<strong>{$result['file']}</strong>,
+						{switch $result['status']}
+							{case 'uploaded'}{_'odeslán', context: 'settings'}
+							{case 'queued'}{_'čeká na odeslání', context: 'settings'}
+							{case 'retry'}<span class="text-danger">{_'odeslání se opakuje', context: 'settings'}</span>
+							{case 'rejected'}<span class="text-danger">{_'odmítnut', context: 'settings'}</span>
+							{default}{$result['status']}
+						{/switch}
+						{if $agentStatus->lastResultAt() !== null}({$agentStatus->lastResultAt()|date:'j. n. Y H:i:s'}){/if}
+						<span class="text-muted" n:if="isset($result['error'])">{$result['error']}</span>
+					{/if}
+				</li>
+			</ul>
 
 			{if $registered}
 				<div class="console-program-control">

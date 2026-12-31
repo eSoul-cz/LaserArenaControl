@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Exceptions\ConnectionException;
-use App\Exceptions\ConnectionTimeoutException;
 use App\Groups\Application\GameLinks;
 use App\Models\System;
+use App\Tools\Console\AgentConsoleGateway;
 use App\Tools\Console\ConsoleGateway;
 use App\Tools\Console\ConsoleGatewayFactory;
 use Exception;
@@ -78,7 +78,7 @@ class GameControl extends Controller
         try {
             $response = $gateway->status();
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         if (in_array($response, ['PLAYING', 'DOWNLOAD', 'DOWNLOADING'], true)) {
             return $this->respond(new SuccessResponse(values: ['status' => $response]));
@@ -86,32 +86,48 @@ class GameControl extends Controller
         try {
             $response = $gateway->load($modeName);
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['loadSafe']);
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         return $this->respond(new SuccessResponse());
     }
 
     /**
-     * @param  Exception|ConnectionTimeoutException  $e
-     * @return ResponseInterface
+     * The console could not be reached: the message names the program that drives this system now, for the person to
+     * check.
      */
-    private function lmxControlConnectionError(Exception|ConnectionTimeoutException $e): ResponseInterface {
+    private function connectionError(ConsoleGateway $gateway, Exception $e): ResponseInterface {
+        $message = $gateway instanceof AgentConsoleGateway
+            ? lang(
+                'Nepodařilo se spojit s programem na počítači konzole. Zkontrolujte, že je počítač zapnutý a program běží, nebo v Nastavení LG systémů přepněte na dosavadní ovládání.',
+                context: 'errors',
+            )
+            : lang(
+                'Nepodařilo se připojit k aplikaci LaserMaxxControl. Zkontrolujte, že je spuštěná a dostupná.',
+                context: 'errors',
+            );
         return $this->respond(
             new ErrorResponse(
-                lang(
-                    'Nepodařilo se připojit k aplikaci LaserMaxxControl. Zkontrolujte, že je spuštěná a dostupná.',
-                    context: 'errors',
-                ),
+                $message,
                 type: ErrorType::INTERNAL,
                 detail: $e->getMessage(),
                 exception: $e,
             ),
             503,
         );
+    }
+
+    /**
+     * The console's program was reached and did not do what was asked.
+     */
+    private function commandFailed(ConsoleGateway $gateway, string $response): ResponseInterface {
+        $message = $gateway instanceof AgentConsoleGateway
+            ? lang('Program na počítači konzole příkaz neprovedl.', context: 'errors')
+            : 'API call failed';
+        return $this->respond(new ErrorResponse($message, detail: $response), 500);
     }
 
     public function load(Request $request, ?System $system = null): ResponseInterface {
@@ -129,11 +145,11 @@ class GameControl extends Controller
         try {
             $response = $gateway->load($modeName);
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['load']);
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         return $this->respond(new SuccessResponse());
     }
@@ -148,7 +164,7 @@ class GameControl extends Controller
         try {
             $response = $gateway->status();
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         if (in_array($response, ['PLAYING', 'DOWNLOAD', 'DOWNLOADING'], true)) {
             return $this->respond(new SuccessResponse(values: ['status' => $response]));
@@ -169,19 +185,19 @@ class GameControl extends Controller
             try {
                 $response = $gateway->loadStart($modeName);
             } catch (ConnectionException $e) {
-                return $this->lmxControlConnectionError($e);
+                return $this->connectionError($gateway, $e);
             }
             $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['loadStart']);
         } else {
             try {
                 $response = $gateway->start();
             } catch (ConnectionException $e) {
-                return $this->lmxControlConnectionError($e);
+                return $this->connectionError($gateway, $e);
             }
             $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['start']);
         }
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         return $this->respond(new SuccessResponse());
     }
@@ -196,11 +212,11 @@ class GameControl extends Controller
         try {
             $response = $gateway->start();
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['start']);
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         return $this->respond(new SuccessResponse());
     }
@@ -215,11 +231,11 @@ class GameControl extends Controller
         try {
             $response = $gateway->end();
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['end']);
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         // Only now, with the command at the console: nothing of the groups keeps a stop from it
         $systemId = ($system ?? System::getDefault())?->id;
@@ -238,11 +254,11 @@ class GameControl extends Controller
         try {
             $response = $gateway->retryDownload();
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['retryDownload']);
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         return $this->respond(new SuccessResponse());
     }
@@ -256,11 +272,11 @@ class GameControl extends Controller
         try {
             $response = $gateway->cancelDownload();
         } catch (ConnectionException $e) {
-            return $this->lmxControlConnectionError($e);
+            return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['cancelDownload']);
         if ($response !== 'ok') {
-            return $this->respond(new ErrorResponse('API call failed', detail: $response), 500);
+            return $this->commandFailed($gateway, $response);
         }
         return $this->respond(new SuccessResponse());
     }

@@ -6,6 +6,11 @@ live:
 		offline: 'Odpojen'
 		none: 'Bez agenta'
 		failed: 'Živá data nejsou dostupná'
+	control:
+		lost: 'Nový program na PC konzole není připojený'
+		lostHint: 'Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání.'
+		settings: 'Nastavení ovládání'
+		clock: 'Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté.'
 	phase:
 		idle: 'Konzole je volná'
 		setup: 'Příprava hry'

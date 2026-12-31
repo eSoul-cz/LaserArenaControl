@@ -108,6 +108,21 @@ export const HraDlouha: Story = {
             }),
     }),
 };
+export const ProgramNepripojen: Story = {
+    name: 'Nový program není připojený',
+    render: () => ({
+        setup: () => () =>
+            h(AppLivePanel, {
+                agentState: 'offline',
+                agentName: 'lac-agent 1.0.0',
+                snapshot: null,
+                teams,
+                programLost: true,
+                settingsUrl: '#',
+                clockSkew: -42,
+            }),
+    }),
+};
 export const Tmavy: Story = {
     name: 'Tmavý',
     render: () => ({ setup: () => () => darkPage(() => stack([panel('online', () => snapshot()), panel('offline', long)])) }),

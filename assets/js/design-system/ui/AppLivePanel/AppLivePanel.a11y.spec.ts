@@ -49,7 +49,15 @@ test('AppLivePanel › starts folded also during a game and opens on a press', a
     await expect(page.locator('.app-live-panel__body')).toBeVisible();
 });
 
-for (const story of ['hra', 'hra-dlouha']) {
+test('AppLivePanel › a lost program is said while folded, with the way to the settings', async ({ page }) => {
+    await openStory(page, 'lac-nová-hra-applivepanel--program-nepripojen');
+    await expect(page.locator('.app-live-panel__body')).toBeHidden();
+    await expect(page.locator('.app-live-panel').getByRole('alert')).toContainText('Nový program na PC konzole není připojený');
+    await expect(page.getByRole('link', { name: 'Nastavení ovládání' })).toBeVisible();
+    await expectNoAxeViolations(page, 'live panel, lost program');
+});
+
+for (const story of ['hra', 'hra-dlouha', 'program-nepripojen']) {
     test(`AppLivePanel › ${story}: nothing sticks out from 320 px up`, async ({ page }) => {
         await openStory(page, `lac-nová-hra-applivepanel--${story}`);
         await expectInWindowAtAll(page, '.app-live-panel', story);

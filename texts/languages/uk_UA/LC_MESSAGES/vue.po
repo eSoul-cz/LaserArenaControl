@@ -656,6 +656,26 @@ msgid "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výs
 msgstr "Живі дані орієнтовні, доходять не всі влучання. Дійсні результати після гри."
 
 #: texts/catalog/live.neon
+msgctxt "live.control.clock"
+msgid "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté."
+msgstr "Годинник ПК консолі відрізняється від LAC на %{seconds} с, час прямої трансляції може бути зміщений."
+
+#: texts/catalog/live.neon
+msgctxt "live.control.lost"
+msgid "Nový program na PC konzole není připojený"
+msgstr "Нова програма на ПК консолі не підключена"
+
+#: texts/catalog/live.neon
+msgctxt "live.control.lostHint"
+msgid "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání."
+msgstr "Зараз гру не можна ні завантажити, ні запустити з LAC. Переконайтеся, що ПК консолі увімкнений і програма працює, або поверніться до попереднього керування."
+
+#: texts/catalog/live.neon
+msgctxt "live.control.settings"
+msgid "Nastavení ovládání"
+msgstr "Налаштування керування"
+
+#: texts/catalog/live.neon
 msgctxt "live.deathsColumn"
 msgid "Zasažen"
 msgstr "Уражень"

@@ -299,7 +299,7 @@ final class AgentCommandsTest extends TestCase
     }
 
     #[Test]
-    public function an_offline_agent_is_a_503(): void {
+    public function an_offline_agent_is_a_503_that_names_the_program_and_not_the_old_control(): void {
         // No hello: registered, never connected.
         $fake = new InMemoryAgentCommandQueue();
         $this->useGateways($fake);
@@ -307,6 +307,8 @@ final class AgentCommandsTest extends TestCase
 
         $offline = InProcessClient::send('POST', '/control/start/' . self::SYSTEM_ID);
         self::assertSame(503, $offline->getStatusCode());
+        self::assertStringNotContainsString('LaserMaxxControl', (string) $offline->getBody());
+        self::assertStringContainsString('programem na počítači konzole', json_decode((string) $offline->getBody(), true, flags: JSON_THROW_ON_ERROR)['title']);
         self::assertSame([], $fake->pushed);
     }
 

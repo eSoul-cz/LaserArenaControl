@@ -279,6 +279,26 @@ final class AgentMessageHandlerTest extends TestCase
     }
 
     #[Test]
+    public function a_clock_of_the_console_pc_more_than_two_seconds_off_is_reported_while_it_is_online(): void {
+        $reader = new AgentStatusReader(new DeviceRegistry($this->devices, $this->clock), $this->store, $this->clock, heartbeatSeconds: 15);
+        $this->hello();
+        $skew = function (string $sentAt) use ($reader): mixed {
+            $this->handler->handleBody($this->device, self::line(['type' => 'state', 'at' => $sentAt, 'console' => 'STANDBY']));
+            return $reader->forSystem(3)->toArray()['clockSkew'];
+        };
+
+        // LAC's clock says 10:00:00.
+        self::assertNull($skew('2026-12-22T09:59:58.000Z'), 'two seconds are the delay of a message');
+        self::assertSame(3, $skew('2026-12-22T09:59:57.400Z'), 'the console PC is behind');
+        self::assertSame(-60, $skew('2026-12-22T10:01:00.000Z'), 'and ahead');
+        self::assertNull($skew('not a time'));
+
+        $skew('2026-12-22T09:00:00.000Z');
+        $this->clock->sleep(31);
+        self::assertNull($reader->forSystem(3)->toArray()['clockSkew'], 'an old difference of a silent PC says nothing');
+    }
+
+    #[Test]
     public function the_status_says_whether_the_program_drives_the_console(): void {
         $registry = new DeviceRegistry($this->devices, $this->clock);
         $reader = new AgentStatusReader($registry, $this->store, $this->clock, heartbeatSeconds: 15);

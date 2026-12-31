@@ -17,6 +17,12 @@ final readonly class AgentStatus
     public const string OFFLINE = 'offline';
     public const string ONLINE = 'online';
 
+    /**
+     * The clocks of LAC and of the console PC may seem to differ by this much: a message takes a moment, and both times
+     * are read to whole seconds.
+     */
+    public const int CLOCK_TOLERANCE_SECONDS = 2;
+
     public function __construct(
         public string            $state,
         public ?Device           $device = null,
@@ -37,6 +43,33 @@ final readonly class AgentStatus
     }
 
     /**
+     * How many seconds the clock of the console PC is behind LAC's (ahead: negative), as its last `state` showed it;
+     * null within the tolerance, and when the agent is not connected.
+     */
+    public function clockSkew(): ?int {
+        $sent = $this->connection?->state['at'] ?? null;
+        $received = $this->connection?->stateAt;
+        if ( ! $this->isOnline() || $received === null || ! is_string($sent)) {
+            return null;
+        }
+        $sentAt = strtotime($sent);
+        if ($sentAt === false) {
+            return null;
+        }
+        $skew = $received->getTimestamp() - $sentAt;
+        return abs($skew) > self::CLOCK_TOLERANCE_SECONDS ? $skew : null;
+    }
+
+    /**
+     * When the last result file was reported, in LAC's time zone.
+     */
+    public function lastResultAt(): ?DateTimeImmutable {
+        $at = $this->connection?->lastResult['at'] ?? null;
+        $timestamp = is_string($at) ? strtotime($at) : false;
+        return $timestamp === false ? null : (new DateTimeImmutable())->setTimestamp($timestamp);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array {
@@ -54,6 +87,7 @@ final readonly class AgentStatus
             'queue'          => $console['queue'] ?? null,
             'lastResult'     => $this->connection?->lastResult,
             'control'        => $this->drivesConsole(),
+            'clockSkew'      => $this->clockSkew(),
         ];
     }
 }

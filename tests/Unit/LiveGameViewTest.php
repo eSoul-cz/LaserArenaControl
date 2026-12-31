@@ -8,6 +8,7 @@ use App\Agent\Live\LiveEvent;
 use App\Agent\Live\LiveEventIntake;
 use App\Agent\Live\LiveGames;
 use App\Agent\Live\LiveGameView;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +52,13 @@ final class LiveGameViewTest extends TestCase
     private function views(int $systemId = 1, string $type = 'evo6'): ?LiveGameView {
         return new LiveGames($this->store, new FixedLiveSystemDirectory([$systemId => $type]), $this->clock)
             ->forSystem($systemId, $type);
+    }
+
+    #[Test]
+    public function the_console_clock_keeps_the_fraction_of_a_second(): void {
+        $now = new DateTimeImmutable('2026-12-31 19:14:00.900000');
+        self::assertSame('19:09:00.900000', LiveGameView::consoleNow($now, 300)->format('H:i:s.u'));
+        self::assertSame('19:14:05.900000', LiveGameView::consoleNow($now, -5)->format('H:i:s.u'));
     }
 
     #[Test]

@@ -10,6 +10,8 @@ live:
 		lost: 'Nový program na PC konzole není připojený'
 		lostHint: 'Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání.'
 		settings: 'Nastavení ovládání'
+		conflict: 'Se stejným připojením běží dva programy'
+		conflictHint: 'LAC poslouchá jen ten na počítači %{machine}. Ten druhý ukončete, nebo v nastavení stáhněte nové připojení, starý tím přestane platit.'
 		clock: 'Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté.'
 	phase:
 		idle: 'Konzole je volná'

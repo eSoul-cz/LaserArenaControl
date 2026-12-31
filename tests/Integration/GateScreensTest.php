@@ -203,7 +203,9 @@ final class GateScreensTest extends TestCase
         yield 'idle' => ['idle', 'gate.screens.timer', 'default'];
         yield 'a game loaded' => ['loaded', 'gate.screens.vests', 'game_loaded'];
         yield 'a game running, no live feed' => ['running', 'gate.screens.timer', 'default'];
-        yield 'a game that ended two seconds ago still counts as running' => ['ending', 'gate.screens.timer', 'default'];
+        // A game is stored only once the time after its end has passed, so a stored one that ends later by the clocks here
+        // was stored by the import of a console PC whose clock is ahead: it is over.
+        yield 'a stored game whose end the console\'s clock puts seconds ago' => ['ending', 'gate.screens.vest_gun_after_game', 'game_ended'];
         yield 'a game just finished' => ['just-finished', 'gate.screens.vest_gun_after_game', 'game_ended'];
         yield 'a game finished a minute ago' => ['finished', 'gate.screens.results', 'game_ended'];
         yield 'a game finished five minutes ago' => ['long-finished', 'gate.screens.timer', 'default'];
@@ -392,7 +394,7 @@ final class GateScreensTest extends TestCase
             return $nothing;
         }
         $ago = match ($state) {
-            // A game is finished only when the time after its end, set in the game, has passed.
+            // Within the time after its end, set in the game: a stored game is finished anyway.
             'ending'        => '-2 seconds',
             'just-finished' => '-10 seconds',
             'finished'      => '-1 minute',

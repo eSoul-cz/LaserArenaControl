@@ -58,6 +58,13 @@ answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello`
 token was heard within twice the heartbeat, in a session opened with the current token). It only reads: it opens no session, takes no queued command and does not count
 as a sign of life. An older LAC answers `404`.
 
+**Two programs with one token.** The agent names its run in `X-Agent-Run` on every request. A request of a run whose
+session a newer `hello` took over means both programs are running: while the newer one is heard from, the older one's
+messages and polls are answered with nothing (its state and hits do not mix into the current game, and no command reaches
+it), and `GET /api/agents` says `conflict: {machine, other}`, which the new game page shows as a warning. Once the newer
+one is silent for twice the heartbeat, the older one is told to say `hello` again and takes over. A program that names no
+run is taken as before. Result uploads are accepted from either: the same content is imported once.
+
 ## Commands to the agent (LAC-34)
 
 `load`, `loadStart`, `start`, `end`, `status`, `retryDownload`, `cancelDownload` (and `update`) are sent by
@@ -264,7 +271,8 @@ ever blocks a game.
 `GET /api/agents` lists every system with the state of its agent: `none` (no agent registered), `offline` (registered, not
 heard from for twice the heartbeat, or never), `online`, with the agent version, the console state and phase, the game,
 the queue the agent reports and the last result. The settings page of a system shows the same, and `control` (the agent drives the console) and `clockSkew`
-(seconds, when the clocks differ by more than 2 s) are in the answer too. The state is in
+(seconds, when the clocks differ by more than 2 s) are in the answer too. The live view and the hidden end count a game's time by the console PC's clock: the
+difference is taken off LAC's time, so a clock set wrong shifts neither the countdown nor the moment the end is hidden. The state is in
 Redis (`lac:agent:<device id>:connection`, kept 7 days), shared by every worker.
 
 ## Answers to the open questions of the protocol draft

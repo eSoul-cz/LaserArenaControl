@@ -28,6 +28,8 @@ final readonly class AgentStatus
         public ?Device           $device = null,
         public ?AgentConnection  $connection = null,
         public ?DateTimeImmutable $lastSeenAt = null,
+        /** @var array{machine: string, other: string}|null Set while a second program uses the same token */
+        public ?array             $conflict = null,
     ) {
     }
 
@@ -47,17 +49,11 @@ final readonly class AgentStatus
      * null within the tolerance, and when the agent is not connected.
      */
     public function clockSkew(): ?int {
-        $sent = $this->connection?->state['at'] ?? null;
-        $received = $this->connection?->stateAt;
-        if ( ! $this->isOnline() || $received === null || ! is_string($sent)) {
+        if ( ! $this->isOnline()) {
             return null;
         }
-        $sentAt = strtotime($sent);
-        if ($sentAt === false) {
-            return null;
-        }
-        $skew = $received->getTimestamp() - $sentAt;
-        return abs($skew) > self::CLOCK_TOLERANCE_SECONDS ? $skew : null;
+        $skew = $this->connection?->clockOffset() ?? 0;
+        return $skew === 0 ? null : $skew;
     }
 
     /**
@@ -88,6 +84,7 @@ final readonly class AgentStatus
             'lastResult'     => $this->connection?->lastResult,
             'control'        => $this->drivesConsole(),
             'clockSkew'      => $this->clockSkew(),
+            'conflict'       => $this->conflict,
         ];
     }
 }

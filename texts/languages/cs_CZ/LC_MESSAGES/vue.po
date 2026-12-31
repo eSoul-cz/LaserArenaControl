@@ -666,6 +666,16 @@ msgid "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenos
 msgstr "Hodiny počítače konzole se od LAC liší o %{seconds} s, časy přenosu mohou být posunuté."
 
 #: texts/catalog/live.neon
+msgctxt "live.control.conflict"
+msgid "Se stejným připojením běží dva programy"
+msgstr "Se stejným připojením běží dva programy"
+
+#: texts/catalog/live.neon
+msgctxt "live.control.conflictHint"
+msgid "LAC poslouchá jen ten na počítači %{machine}. Ten druhý ukončete, nebo v nastavení stáhněte nové připojení, starý tím přestane platit."
+msgstr "LAC poslouchá jen ten na počítači %{machine}. Ten druhý ukončete, nebo v nastavení stáhněte nové připojení, starý tím přestane platit."
+
+#: texts/catalog/live.neon
 msgctxt "live.control.lost"
 msgid "Nový program na PC konzole není připojený"
 msgstr "Nový program na PC konzole není připojený"

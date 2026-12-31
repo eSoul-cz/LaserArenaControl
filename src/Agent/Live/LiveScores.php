@@ -31,8 +31,37 @@ final class LiveScores
      */
     public const int FIRST_MINE = 53;
 
+    /** So many hits of numbers the game does not have are a stray of the radio, more are another game's rules. */
+    private const int STRAY_HITS = 3;
+
     public static function isMine(int $unit): bool {
         return $unit >= self::FIRST_MINE;
+    }
+
+    /**
+     * The hits without those of numbers the game does not have: the radio brings a wrong one now and then. Null when
+     * there are too many of them for that, more than one in ten: the rules are then not this game's.
+     *
+     * @param array<int, array<int, int>> $matrix Hits by shooter and target vest
+     * @return array<int, array<int, int>>|null
+     */
+    public static function ofTheGame(LiveRules $rules, array $matrix): ?array {
+        $kept = [];
+        $all = $stray = 0;
+        foreach ($matrix as $shooter => $targets) {
+            foreach ($targets as $target => $count) {
+                $all += $count;
+                if (
+                    (self::isMine($shooter) || isset($rules->players[$shooter]))
+                    && (self::isMine($target) || isset($rules->players[$target]))
+                ) {
+                    $kept[$shooter][$target] = $count;
+                } else {
+                    $stray += $count;
+                }
+            }
+        }
+        return $stray > max(self::STRAY_HITS, intdiv($all, 10)) ? null : $kept;
     }
 
     /**
@@ -82,14 +111,11 @@ final class LiveScores
      *         a solo game), or null when the game's score cannot be computed
      */
     public static function scores(LiveRules $rules, array $matrix, array $pickups = []): ?array {
-        if ($rules->unsupported !== null) {
+        $matrix = $rules->unsupported === null ? self::ofTheGame($rules, $matrix) : null;
+        if ($matrix === null) {
             return null;
         }
         $counts = self::counts($matrix, $rules);
-        // A vest the game does not have: the rules are not the rules of this game.
-        if (array_diff_key($counts, $rules->players) !== []) {
-            return null;
-        }
 
         $game = new Game(
             System::Evo6,

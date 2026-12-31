@@ -249,14 +249,16 @@ final readonly class LiveGameView
         if ($rules !== null && ! $rules->agreesWith($ranked)) {
             $rules = null;
         }
+        // A stray number of the radio is nobody: not in the counts, not among the players.
+        $matrix = $rules === null ? $state->hitMatrix : LiveScores::ofTheGame($rules, $state->hitMatrix) ?? $state->hitMatrix;
         $scores = $rules === null
             ? null
-            : LiveScores::scores($rules, $state->hitMatrix, array_map(static fn (array $power): int => $power['count'], $state->powers));
+            : LiveScores::scores($rules, $matrix, array_map(static fn (array $power): int => $power['count'], $state->powers));
         // Nobody is out once the game is not being played, or its end is not known to be still ahead.
         $running = $phase === 'playing' && ! $state->ended && ! $stale;
         $down = $running ? self::down($state->downedAt, $rules, $now) : [];
         $powers = $running ? self::activePowers($state->powers, $state->downedAt, $state->pods, $now, $powerSeconds) : [];
-        $players = self::players($ranked, $rules, $state->hitMatrix, $scores['players'] ?? null, $state->streaks, $down, $powers);
+        $players = self::players($ranked, $rules, $matrix, $scores['players'] ?? null, $state->streaks, $down, $powers);
         $incompleteSince = self::parse($state->incompleteSince, $zone);
         $teams = [];
         $lives = self::timed($state->lives, self::parse($state->gameStart, $zone) ?? $start, $zone);

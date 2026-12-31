@@ -86,7 +86,17 @@ final class LiveScoresTest extends TestCase
     }
 
     #[Test]
-    public function a_vest_the_game_does_not_have_leaves_it_without_a_score(): void {
-        self::assertNull(LiveScores::scores(FixedLiveRules::teams(), [1 => [9 => 1]]));
+    public function a_stray_vest_number_does_not_take_the_scores_away(): void {
+        $scores = LiveScores::scores(FixedLiveRules::teams(), [1 => [3 => 20, 9 => 1], 41 => [2 => 1]]);
+
+        // As if the two hits of the numbers nobody wears had never been heard.
+        self::assertSame(LiveScores::scores(FixedLiveRules::teams(), [1 => [3 => 20]]), $scores);
+        self::assertSame(2000, $scores['players'][1]);
+    }
+
+    #[Test]
+    public function many_hits_of_vests_the_game_does_not_have_leave_it_without_a_score(): void {
+        // Another game's rules: half of what is heard is of players it does not know.
+        self::assertNull(LiveScores::scores(FixedLiveRules::teams(), [1 => [3 => 5], 9 => [10 => 5]]));
     }
 }

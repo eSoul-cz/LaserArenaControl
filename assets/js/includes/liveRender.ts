@@ -308,16 +308,20 @@ function fillRow(
 ): void {
 	const cell = (name: string) => row.element.querySelector<HTMLElement>(`.live-rank-${name}`)!;
 	const position = cell('position');
-	const team = `team-${view.systemType}-${player.team}`;
+	const team = player.team === null ? null : `team-${view.systemType}-${player.team}`;
 	// The staff panel shows the team in the box of the position; the gate colours the name, as its results do.
-	setClass(position, gate ? 'live-rank-position' : `live-rank-position text-bg-${team}`);
+	setClass(position, gate || team === null ? 'live-rank-position' : `live-rank-position text-bg-${team}`);
 	setText(position, `${player.position ?? index + 1}${gate ? '.' : ''}`);
 	const name = cell('name');
-	setClass(name, gate ? `live-rank-name text-${team}` : 'live-rank-name');
+	setClass(name, gate && team !== null ? `live-rank-name text-${team}` : 'live-rank-name');
 	const shown = playerName(player);
 	setText(name, shown);
 	name.style.setProperty('--length', String(shown.length));
-	row.element.style.setProperty('--pack', `var(--team-${view.systemType}-${player.team})`);
+	if (team === null) {
+		row.element.style.removeProperty('--pack');
+	} else {
+		row.element.style.setProperty('--pack', `var(--${team})`);
+	}
 
 	// A finished game has no running streak.
 	const streak = view.phase === 'playing' && player.streak >= STREAK_SHOWN ? player.streak : 0;
@@ -586,7 +590,8 @@ export function renderHits(
 		const player = names.get(vest);
 		const element = document.createElement('span');
 		element.className = 'live-hit-player';
-		const teamIndex = player?.team ?? team;
+		// A hit says the team of its target even where the game hides them.
+		const teamIndex = view?.teamsHidden ? null : player?.team ?? team;
 		if (teamIndex !== null && view) {
 			element.classList.add(`text-team-${view.systemType}-${teamIndex}`);
 		}

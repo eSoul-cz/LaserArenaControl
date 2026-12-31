@@ -266,7 +266,7 @@ final readonly class LiveGameState
     private function teammates(int $first, int $second): bool {
         $rules = $this->rules === null ? null : LiveRules::fromArray($this->rules);
         // The same rules the screen takes: it drops ones that disagree with the console's ranking.
-        if ($rules !== null && $rules->agreesWith((array) ($this->ranking['players'] ?? []))) {
+        if ($rules !== null && ! $rules->teamsHidden && $rules->agreesWith((array) ($this->ranking['players'] ?? []))) {
             return ! $rules->solo && isset($rules->players[$first], $rules->players[$second])
                 && $rules->players[$first]['team'] === $rules->players[$second]['team'];
         }

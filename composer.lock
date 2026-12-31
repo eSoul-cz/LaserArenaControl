@@ -4,7 +4,7 @@
     "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
     "This file is @generated automatically"
   ],
-  "content-hash": "4c9506936add2d7dea1def1f867895c0",
+  "content-hash": "58d18283255972b4e12d5a654f0516f8",
   "packages": [
     {
       "name": "ayesh/php-timer",
@@ -1590,16 +1590,16 @@
     },
     {
       "name": "lsr/core",
-      "version": "0.7.7",
+      "version": "0.7.8",
       "source": {
         "type": "git",
         "url": "https://github.com/Heroyt/lsr-core.git",
-        "reference": "0307a5a6c424dc82b3a42a29d5541aacab609d4b"
+        "reference": "a17880e8097a54d3701a0f1d24f7e568c22c2e5d"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/Heroyt/lsr-core/zipball/0307a5a6c424dc82b3a42a29d5541aacab609d4b",
-        "reference": "0307a5a6c424dc82b3a42a29d5541aacab609d4b",
+        "url": "https://api.github.com/repos/Heroyt/lsr-core/zipball/a17880e8097a54d3701a0f1d24f7e568c22c2e5d",
+        "reference": "a17880e8097a54d3701a0f1d24f7e568c22c2e5d",
         "shasum": ""
       },
       "require": {
@@ -1685,10 +1685,10 @@
       ],
       "description": "Laser framework core.",
       "support": {
-        "source": "https://github.com/Heroyt/lsr-core/tree/v0.7.7",
+        "source": "https://github.com/Heroyt/lsr-core/tree/v0.7.8",
         "issues": "https://github.com/Heroyt/lsr-core/issues"
       },
-      "time": "2026-12-26T10:55:16+00:00"
+      "time": "2026-12-31T21:36:18+00:00"
     },
     {
       "name": "lsr/cqrs",
@@ -1774,16 +1774,16 @@
     },
     {
       "name": "lsr/db",
-      "version": "0.3.20",
+      "version": "0.3.21",
       "source": {
         "type": "git",
         "url": "https://github.com/Heroyt/lsr-db.git",
-        "reference": "153c7228d1f82016ff2ccdbb2e4ff9f0eeff7bb5"
+        "reference": "2bf81c3c7e721b25841a93bef65c13e630a8bc92"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/Heroyt/lsr-db/zipball/153c7228d1f82016ff2ccdbb2e4ff9f0eeff7bb5",
-        "reference": "153c7228d1f82016ff2ccdbb2e4ff9f0eeff7bb5",
+        "url": "https://api.github.com/repos/Heroyt/lsr-db/zipball/2bf81c3c7e721b25841a93bef65c13e630a8bc92",
+        "reference": "2bf81c3c7e721b25841a93bef65c13e630a8bc92",
         "shasum": ""
       },
       "require": {
@@ -1853,10 +1853,10 @@
       ],
       "description": "Laser framework core - DB",
       "support": {
-        "source": "https://github.com/Heroyt/lsr-db/tree/v0.3.20",
+        "source": "https://github.com/Heroyt/lsr-db/tree/v0.3.21",
         "issues": "https://github.com/Heroyt/lsr-db/issues"
       },
-      "time": "2026-12-21T23:12:50+00:00"
+      "time": "2026-12-31T21:35:33+00:00"
     },
     {
       "name": "lsr/helpers",
@@ -2745,16 +2745,16 @@
     },
     {
       "name": "lsr/roadrunner",
-      "version": "0.1.24",
+      "version": "0.1.25",
       "source": {
         "type": "git",
         "url": "https://github.com/Heroyt/lsr-roadrunner.git",
-        "reference": "4a6864e6d02d18ef3f484cc3baa87d99587dde52"
+        "reference": "b4c759b06803bb9c0a025968744402452ce9cd52"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/Heroyt/lsr-roadrunner/zipball/4a6864e6d02d18ef3f484cc3baa87d99587dde52",
-        "reference": "4a6864e6d02d18ef3f484cc3baa87d99587dde52",
+        "url": "https://api.github.com/repos/Heroyt/lsr-roadrunner/zipball/b4c759b06803bb9c0a025968744402452ce9cd52",
+        "reference": "b4c759b06803bb9c0a025968744402452ce9cd52",
         "shasum": ""
       },
       "require": {
@@ -2840,10 +2840,10 @@
       ],
       "description": "Laser framework roadrunner connection.",
       "support": {
-        "source": "https://github.com/Heroyt/lsr-roadrunner/tree/v0.1.24",
+        "source": "https://github.com/Heroyt/lsr-roadrunner/tree/v0.1.25",
         "issues": "https://github.com/Heroyt/lsr-roadrunner/issues"
       },
-      "time": "2026-12-26T10:57:21+00:00"
+      "time": "2026-12-31T21:36:00+00:00"
     },
     {
       "name": "lsr/routing",

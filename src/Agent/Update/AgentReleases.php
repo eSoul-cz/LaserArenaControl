@@ -20,12 +20,14 @@ final readonly class AgentReleases
     private const string CHECKSUMS = 'SHA256SUMS';
 
     private string $dir;
+    private bool $configured;
 
     /**
      * @param string $dir The folder of the releases, relative to the application or absolute; empty for
      *                    `private/lac-agent`
      */
     public function __construct(string $dir = '') {
+        $this->configured = $dir !== '';
         $dir = $dir === '' ? PRIVATE_DIR . 'lac-agent' : $dir;
         $this->dir = rtrim(str_starts_with($dir, '/') ? $dir : ROOT . $dir, '/') . '/';
     }
@@ -39,6 +41,13 @@ final readonly class AgentReleases
         return $chosen !== null
             && $chosen !== $status->programVersion()
             && $this->file($chosen, $status->programArchitecture() ?? self::DEFAULT_ARCHITECTURE) === null;
+    }
+
+    /**
+     * Whether LAC_AGENT_RELEASES names a folder that cannot be read. The default one may well not be there.
+     */
+    public function isSetFolderUnreadable(): bool {
+        return $this->configured && ! (is_dir($this->dir) && is_readable($this->dir));
     }
 
     /**

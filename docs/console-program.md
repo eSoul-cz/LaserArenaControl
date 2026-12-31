@@ -28,7 +28,7 @@ The download is the pairing file `lac-agent-pairing.json`, or an archive of it w
 
 | Variable in `.env` | |
 |---|---|
-| `LAC_AGENT_RELEASES` | the folder of the program's releases, `private/lac-agent` when not set |
+| `LAC_AGENT_RELEASES` | the folder of the program's releases, `private/lac-agent` when not set; when set and not readable, the download is refused |
 | `LAC_AGENT_CA_FILE` | PEM file of the authority of LAC's certificate (or the self-signed certificate), when Windows does not trust it by itself, for example `private/lac-ca.pem`; only its certificates go into the pairing file |
 
 Both paths are as the application sees them (inside its container), relative to the application or absolute.

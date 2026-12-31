@@ -56,6 +56,11 @@ readonly class ConsolePairing
         // Everything that can be refused is refused before a token is issued: issuing one ends the old one.
         [$url, $secure] = $this->checkUrl($lacUrl);
         $ca = $secure ? $this->caCertificate() : '';
+        if ($this->releases->isSetFolderUnreadable()) {
+            throw new PairingException(
+                lang('Složku s vydáními programu z nastavení LAC_AGENT_RELEASES se nepodařilo přečíst.', context: 'errors'),
+            );
+        }
         $version = $this->programVersion($systemId);
         $program = $version === null ? null : $this->releases->file($version);
         if ($version !== null && $program === null) {

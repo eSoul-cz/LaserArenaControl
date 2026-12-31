@@ -168,6 +168,20 @@ final class ConsolePairingTest extends TestCase
     }
 
     #[Test]
+    public function a_release_folder_set_wrong_is_said_and_leaves_the_old_token(): void {
+        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true))['token'];
+        self::assertIsString($token);
+
+        try {
+            new ConsolePairing($this->registry, new AgentReleases('/no/such/releases'))->pair(3, 'Sál', 'https://lac.arena', true);
+            self::fail('refused');
+        } catch (PairingException $e) {
+            self::assertStringContainsString('LAC_AGENT_RELEASES', $e->getMessage());
+            self::assertNotNull($this->registry->authenticate($token));
+        }
+    }
+
+    #[Test]
     public function a_console_the_program_cannot_drive_is_only_listened_to(): void {
         self::assertSame(['control' => false], self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', false))['options']);
     }

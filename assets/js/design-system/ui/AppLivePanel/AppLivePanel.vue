@@ -73,11 +73,6 @@ watch(
     (state) => (state === 'offline' || state === 'failed') && !props.programLost && announce(`${langText('live.title')}: ${agentText()}`),
 );
 
-const winnerText = (by: 'csgo' | 'bases' | 'survival') => {
-    if (by === 'csgo') return langText('live.winner.csgo');
-    return by === 'bases' ? langText('live.winner.bases') : langText('live.winner.survival');
-};
-
 // A finished or forgotten game is not "interrupted", only one on the screen.
 const warnings = computed(() => liveWarnings(view.value?.shown ? view.value : null, false));
 const standings = computed(() => teamStandings(view.value));
@@ -166,7 +161,6 @@ const count = (value: number | null | undefined) => value ?? '–';
                         <template v-else-if="warning.kind === 'interrupted'">{{
                             warning.bus ? langText('live.busLost') : langText('live.interrupted')
                         }}</template>
-                        <template v-else-if="warning.kind === 'winner'">{{ winnerText(warning.by) }}</template>
                         <template v-else>{{ langText('live.unscored') }}</template>
                     </li>
                 </ul>

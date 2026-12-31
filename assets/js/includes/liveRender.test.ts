@@ -111,13 +111,3 @@ describe('a game with hidden teams', () => {
         expect(coloured(list)).toEqual([]);
     });
 });
-
-describe('a mode the points do not decide', () => {
-    it('says under the ranking what decides it', () => {
-        const box = document.createElement('div');
-        renderWarnings(box, { ...view(player(1)), unscored: null, winner: 'bases' }, { 'winner.bases': 'bases decide' }, false);
-        expect([...box.children].map((line) => [line.className, line.textContent])).toEqual([
-            ['live-warning live-warning-winner', 'bases decide'],
-        ]);
-    });
-});

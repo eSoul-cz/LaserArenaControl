@@ -45,7 +45,6 @@ final readonly class LiveGameView
      * @param bool $awaitingResults The game is over and its result file is not imported yet, within the set time
      * @param bool $busLost Why the game is not followed: the agent answers and does not hear the console's bus
      * @param bool $teamsHidden The teams are secret or change during the game: no player has one and there are no totals
-     * @param string|null $winner What decides the winner where the points do not ({@see LiveRules::decidedBy()})
      * @param array<int, string> $mines The names of the minipods by their unit, where the result file has one
      * @param list<array<string, mixed>> $lives What minipods took
      * @param list<array<string, mixed>> $pickups The last pickups of powers
@@ -83,7 +82,6 @@ final readonly class LiveGameView
         public array   $pickups = [],
         public bool    $busLost = false,
         public bool    $teamsHidden = false,
-        public ?string $winner = null,
     ) {
     }
 
@@ -172,7 +170,6 @@ final readonly class LiveGameView
             $before->pickups,
             $this->busLost,
             $before->teamsHidden,
-            $before->winner,
         );
     }
 
@@ -212,7 +209,6 @@ final readonly class LiveGameView
             $this->awaitingResults,
             busLost: $this->busLost,
             teamsHidden: $this->teamsHidden,
-            winner: $this->winner,
         );
     }
 
@@ -290,7 +286,6 @@ final readonly class LiveGameView
 
         // The console and the rules give the code of the mode; without the names it stays.
         $mode = is_string($ranking['mode'] ?? null) && $ranking['mode'] !== '' ? $ranking['mode'] : $rules?->mode;
-        $winner = $mode === null ? null : LiveRules::decidedBy($mode);
         if ($mode !== null && $modeNames !== null) {
             $mode = $modeNames->name($mode);
         }
@@ -324,7 +319,6 @@ final readonly class LiveGameView
             pickups: self::timed($state->pickups, self::parse($state->gameStart, $zone) ?? $start, $zone),
             busLost: $busLost,
             teamsHidden: $teamsHidden,
-            winner: $winner,
         );
     }
 
@@ -373,7 +367,6 @@ final readonly class LiveGameView
             'interrupted'      => $this->interrupted,
             'busLost'          => $this->busLost,
             'teamsHidden'      => $this->teamsHidden,
-            'winner'           => $this->winner,
             'gameNumber'       => $this->gameNumber,
             'hidden'           => $this->hidden,
             'frozen'           => $this->frozen,

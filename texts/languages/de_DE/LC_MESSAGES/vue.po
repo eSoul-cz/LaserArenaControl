@@ -798,21 +798,6 @@ msgctxt "live.unscored"
 msgid "U této hry se body živě nepočítají"
 msgstr "Bei diesem Spiel gibt es keine Live-Punkte"
 
-#: texts/catalog/live.neon
-msgctxt "live.winner.bases"
-msgid "Vítěze určí zničené základny, ne body"
-msgstr "Über den Sieger entscheiden die zerstörten Basen, nicht die Punkte"
-
-#: texts/catalog/live.neon
-msgctxt "live.winner.csgo"
-msgid "Vítěze určí životy týmů, ne body"
-msgstr "Über den Sieger entscheiden die Leben der Teams, nicht die Punkte"
-
-#: texts/catalog/live.neon
-msgctxt "live.winner.survival"
-msgid "O vítězi rozhoduje i přežití, ne jen body"
-msgstr "Über den Sieger entscheidet auch das Überleben, nicht nur die Punkte"
-
 #: texts/catalog/packs.neon
 msgctxt "packs.batteryHistory"
 msgid "Průběh baterie: %{levels}"

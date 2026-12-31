@@ -181,14 +181,6 @@
 		color: var(--white-forced);
 	}
 
-	// Not a fault of the feed: it reads as the quiet line it stands in for.
-	.live-warning-winner {
-		background-color: transparent;
-		color: inherit;
-		font-weight: normal;
-		padding: 0;
-	}
-
 	// The box of the hidden end.
 	.live-surprise {
 		align-items: center;

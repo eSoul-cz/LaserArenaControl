@@ -172,8 +172,6 @@ transport) reads `GET /api/live/{system id}`, at once when the hub pushes an upd
   the rules are taken for another game's and there is no score.
 - **Hidden and switching teams** (`teamsHidden`: the colour game "Barvičky", switching teams): no player has a team, there are
   no team totals and nothing is drawn in a team's colour. The API's `game` and `events` still carry what the console said.
-- **Winner not decided by points** (`winner`: `csgo`, `bases`, `survival`, told by the name of the mode): both screens say
-  under the ranking what decides it.
 - **Powers** (`power` events, from the console's log: the bus says nothing of them): one per pack, a new one replaces the old. A shield
   lasts until the next hit on its pack or its "off"; spy and stealth 30 s, blast 20 s when no "off" comes (`LIVE_SPY_SECONDS`,
   `LIVE_STEALTH_SECONDS`, `LIVE_BLAST_SECONDS`). Every "on" adds `SCORING[16]` to the live score, except a team's pickup

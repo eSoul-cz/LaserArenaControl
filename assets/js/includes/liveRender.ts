@@ -517,9 +517,6 @@ export function renderWarnings(box: HTMLElement, view: LiveView | null, labels: 
 		if (warning.kind === 'incomplete') {
 			return [warning.kind, `${labels['incomplete'] ?? ''} ${warning.since}`];
 		}
-		if (warning.kind === 'winner') {
-			return [warning.kind, labels[`winner.${warning.by}`] ?? ''];
-		}
 		return [warning.kind, labels[warning.kind === 'interrupted' && warning.bus ? 'busLost' : warning.kind] ?? ''];
 	});
 	const signature = JSON.stringify(warnings);

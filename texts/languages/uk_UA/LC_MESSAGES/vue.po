@@ -810,21 +810,6 @@ msgctxt "live.unscored"
 msgid "U této hry se body živě nepočítají"
 msgstr "Для цієї гри бали наживо не рахуються"
 
-#: texts/catalog/live.neon
-msgctxt "live.winner.bases"
-msgid "Vítěze určí zničené základny, ne body"
-msgstr "Переможця визначають знищені бази, а не бали"
-
-#: texts/catalog/live.neon
-msgctxt "live.winner.csgo"
-msgid "Vítěze určí životy týmů, ne body"
-msgstr "Переможця визначають життя команд, а не бали"
-
-#: texts/catalog/live.neon
-msgctxt "live.winner.survival"
-msgid "O vítězi rozhoduje i přežití, ne jen body"
-msgstr "Переможця визначає також виживання, а не лише бали"
-
 #: texts/catalog/packs.neon
 msgctxt "packs.batteryHistory"
 msgid "Průběh baterie: %{levels}"

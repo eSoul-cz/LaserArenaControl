@@ -97,6 +97,22 @@ final readonly class LiveEvent
         ];
     }
 
+    /** The same event as of a game whose result file the agent did not name. */
+    public function of(string $game, ?string $gameStart): self {
+        return new self(
+            $this->seq,
+            $this->event,
+            $this->data,
+            $this->at,
+            $this->gameSeq,
+            $game,
+            $this->gameStart ?? $gameStart,
+            $this->partial,
+            $this->dropped,
+            $this->merged,
+        );
+    }
+
     /**
      * @param array<string, mixed> $row
      */

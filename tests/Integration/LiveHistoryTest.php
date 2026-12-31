@@ -53,13 +53,15 @@ final class LiveHistoryTest extends TestCase
             1 => [self::hit(1, 1, '0259.game', '2026-12-01T10:00:00')],
         ], $now);
         $this->archive->keep(self::SYSTEM_ID, 'second', [1 => [self::hit(2, 1, null, null), self::hit(3, 1, null, null)]], $now);
+        // A run that found the file only after its first event: the whole of its game belongs to it.
+        $this->archive->keep(self::SYSTEM_ID, 'third', [1 => [self::hit(7, 1, null, null), self::hit(8, 1, '0259.game', '2026-12-22T19:00:00')]], $now);
 
         $own = $this->history->ofGame(self::SYSTEM_ID, 'second', 1, 3);
         self::assertSame([2], array_column($own, 'seq'));
         self::assertSame(['at' => '2026-12-22T19:02:00', 'shooter' => 1, 'target' => 3], $own[0]->data);
 
         $earlier = $this->history->ofOtherRuns(self::SYSTEM_ID, 'second', '0259.game', new DateTimeImmutable('2026-12-22T19:00:02'));
-        self::assertSame([5, 6], array_column($earlier, 'seq'));
-        self::assertSame(['0259.game', '0259.game'], array_column($earlier, 'game'));
+        self::assertSame([5, 6, 7, 8], array_column($earlier, 'seq'));
+        self::assertSame(['0259.game'], array_values(array_unique(array_column($earlier, 'game'))));
     }
 }

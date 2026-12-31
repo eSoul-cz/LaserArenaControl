@@ -194,6 +194,18 @@ final class LiveLateStartTest extends TestCase
         self::assertSame(['0259.game', 1, '2026-12-22T19:01:00'], [$game->game, $game->hits, $game->gameStart]);
     }
 
+    #[Test]
+    public function what_a_restarted_agent_hears_is_kept_with_the_file_found_for_it(): void {
+        $this->rules->running = ['file' => '0259.game', 'start' => '2026-12-22T19:00:00'];
+
+        $this->intake->accept(1, 'second', [self::joined(1), self::hit(2, 2, 4, partial: true)]);
+
+        // The agent names no file: a third run finds the second one's hits by the file LAC found.
+        $kept = $this->store->events(1, 'second', 1);
+        self::assertSame(['0259.game', '0259.game'], array_column($kept, 'game'));
+        self::assertSame(['2026-12-22T19:00:00', '2026-12-22T19:00:00'], array_column($kept, 'gameStart'));
+    }
+
     /**
      * A result file of a game as the console has it: its planned end stands in it from the start, the time of the
      * download only once the game is over and the packs were read.

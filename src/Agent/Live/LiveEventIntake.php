@@ -28,7 +28,8 @@ use Throwable;
  *
  * A game heard only from its middle is completed from what LAC has: an agent that joined it late learns no result file, so
  * the running one is found in the results folder, and what was kept of the game ({@see LiveHistory}) is counted again
- * after the live state was lost or the agent restarted. Such counts stay marked incomplete.
+ * after the live state was lost or the agent restarted. Such counts stay marked incomplete. Events of such a game are
+ * kept with the file found, so that a further restart finds them.
  *
  * It holds no state of its own, so it is safe in a long-running worker.
  */
@@ -432,7 +433,11 @@ readonly class LiveEventIntake
                 $started = true;
             }
             if ($event->event !== 'ranking') {
-                $ring[$gameSeq][] = $event;
+                $found = $games[$gameSeq]->game;
+                // An agent that joined late names no file: kept with the one found, a later run finds the event.
+                $ring[$gameSeq][] = $event->game === null && $found !== null
+                    ? $event->of($found, $games[$gameSeq]->gameStart)
+                    : $event;
             }
             $updates[] = new LiveUpdate($systemId, $run, $gameSeq, $event, $replayed);
         }

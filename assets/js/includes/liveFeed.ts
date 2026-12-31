@@ -77,6 +77,8 @@ export interface LiveView {
 	incompleteSince: string | null,
 	/** The agent has not been heard from for a while */
 	interrupted: boolean,
+	/** Interrupted because the agent does not hear the console */
+	busLost?: boolean,
 	gameNumber: number | null,
 	/** The hidden end of the game: only the clock and the team names, or the frozen picture from before it */
 	hidden: boolean,

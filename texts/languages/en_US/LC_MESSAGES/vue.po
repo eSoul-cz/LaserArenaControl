@@ -674,6 +674,11 @@ msgid "Neúplné údaje od %{since}"
 msgstr "Incomplete data since %{since}"
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Feed interrupted, the agent has no connection to the console"
+
+#: texts/catalog/live.neon
 msgctxt "live.interrupted"
 msgid "Přenos přerušen, agent neodpovídá"
 msgstr "Feed interrupted, the agent does not answer"

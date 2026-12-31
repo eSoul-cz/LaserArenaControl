@@ -23,6 +23,7 @@ live:
 	scoreColumn: 'Body'
 	teamHits: 'Zásahy: %{count}'
 	interrupted: 'Přenos přerušen, agent neodpovídá'
+	busLost: 'Přenos přerušen, agent nemá spojení s konzolí'
 	incomplete: 'Neúplné údaje od %{since}'
 	unscored: 'U této hry se body živě nepočítají'
 	approx: 'Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výsledky po hře.'

@@ -10,6 +10,8 @@ use App\Agent\AgentSystem;
 use App\Agent\Commands\AgentCommand;
 use App\Agent\Commands\AgentCommandType;
 use App\Agent\Live\LiveEventIntake;
+use App\Agent\Live\LiveGames;
+use App\Agent\Live\LiveGameView;
 use App\Agent\Protocol\AgentMessageHandler;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
@@ -20,6 +22,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Tests\Support\Agent\FixedAgentSystems;
+use Tests\Support\Agent\FixedLiveSystemDirectory;
 use Tests\Support\Agent\InMemoryAgentCommandQueue;
 use Tests\Support\Agent\InMemoryAgentStateStore;
 use Tests\Support\Agent\InMemoryDeviceStore;
@@ -245,6 +248,77 @@ final class AgentMessageHandlerTest extends TestCase
 
         self::assertSame(1, $this->live->game(3, '6f1c', 1)?->hits);
         self::assertNull($this->live->game(3, 'second-run', 1));
+    }
+
+    /** The live screen of the system as the gate sees it, with the agent's connection. */
+    private function liveView(): ?LiveGameView {
+        $reader = new AgentStatusReader(new DeviceRegistry($this->devices, $this->clock), $this->store, $this->clock, heartbeatSeconds: 15);
+        return new LiveGames($this->live, new FixedLiveSystemDirectory([3 => 'evo6']), $this->clock, $reader)
+            ->forSystem(3, 'evo6');
+    }
+
+    /** An agent that hears its console: a running game with one hit. */
+    private function running(): void {
+        $this->hello();
+        $this->handler->handleBody(
+            $this->device,
+            self::line(['type' => 'state', 'console' => 'PLAYING', 'bus' => 'up'])
+            . self::line(['type' => 'liveEvent', 'seq' => 1, 'gameSeq' => 1, 'game' => '0259.game', 'event' => 'phase', 'data' => ['phase' => 'playing', 'at' => '2026-12-22T11:00:00']])
+            . self::line(['type' => 'liveEvent', 'seq' => 2, 'gameSeq' => 1, 'game' => '0259.game', 'event' => 'hit', 'data' => ['t' => 4, 'shooter' => 1, 'target' => 2, 'at' => '2026-12-22T11:00:04']]),
+        );
+    }
+
+    #[Test]
+    public function a_lost_console_bus_interrupts_the_game_on_the_screen_until_it_is_back(): void {
+        $this->running();
+        self::assertFalse($this->liveView()?->interrupted);
+
+        $this->handler->handleBody($this->device, self::line(['type' => 'state', 'console' => 'UNKNOWN', 'bus' => 'down']));
+
+        $view = $this->liveView();
+        self::assertTrue($view?->interrupted);
+        self::assertTrue($view->busLost);
+        self::assertNull($view->incompleteSince);
+
+        // Back, with nothing hit yet: the agent says the game is partial with the peers of the bus.
+        $this->handler->handleBody(
+            $this->device,
+            self::line(['type' => 'state', 'console' => 'PLAYING', 'bus' => 'up'])
+            . self::line(['type' => 'liveEvent', 'seq' => 3, 'gameSeq' => 1, 'game' => '0259.game', 'partial' => true, 'event' => 'peers', 'data' => ['peers' => []]]),
+        );
+
+        $view = $this->liveView();
+        self::assertFalse($view?->interrupted);
+        self::assertFalse($view->busLost);
+        self::assertSame('11:00', $view->incompleteSince);
+    }
+
+    #[Test]
+    public function a_silent_agent_is_not_blamed_on_the_bus(): void {
+        $this->running();
+        $this->handler->handleBody($this->device, self::line(['type' => 'state', 'console' => 'UNKNOWN', 'bus' => 'down']));
+        $this->clock->modify('+2 minutes');
+
+        $view = $this->liveView();
+        self::assertTrue($view?->interrupted);
+        self::assertFalse($view->busLost);
+    }
+
+    #[Test]
+    public function an_agent_that_does_not_say_how_its_bus_is_changes_nothing(): void {
+        $this->running();
+
+        // What an older agent sends while it has lost its bus: only the console it cannot tell.
+        $this->handler->handleBody(
+            $this->device,
+            self::line(['type' => 'state', 'console' => 'UNKNOWN'])
+            . self::line(['type' => 'liveEvent', 'seq' => 3, 'gameSeq' => 1, 'game' => '0259.game', 'event' => 'peers', 'data' => ['peers' => []]]),
+        );
+
+        $view = $this->liveView();
+        self::assertFalse($view?->interrupted);
+        self::assertFalse($view->busLost);
+        self::assertNull($view->incompleteSince);
     }
 
     #[Test]

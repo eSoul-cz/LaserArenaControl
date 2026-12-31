@@ -261,9 +261,10 @@ readonly class LiveEventIntake
             if ($event->event === 'peers') {
                 $list = $event->data['peers'] ?? [];
                 $peers = is_array($list) ? array_slice(array_values($list), 0, 50) : [];
-                // What was lost before it may have been hits of the running game.
+                // What was lost before it may have been hits of the running game. So may what the agent did not hear:
+                // after a lost console bus it says `partial` with the peers, before the next hit.
                 $running = $current === null ? null : $games[$current] ?? $this->store->game($systemId, $run, $current);
-                if ($missed && $running !== null) {
+                if (($missed || ($event->partial && $event->gameSeq === $current)) && $running !== null) {
                     $games[$current] = $running->withMissed($event->at);
                 }
                 $updates[] = new LiveUpdate($systemId, $run, null, $event, $replayed);

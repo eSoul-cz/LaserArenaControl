@@ -138,7 +138,9 @@ const count = (value: number | null | undefined) => value ?? '–';
                     <li v-for="warning in warnings" :key="warning.kind" :data-kind="warning.kind">
                         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                         <template v-if="warning.kind === 'incomplete'">{{ langText('live.incomplete', { since: warning.since }) }}</template>
-                        <template v-else-if="warning.kind === 'interrupted'">{{ langText('live.interrupted') }}</template>
+                        <template v-else-if="warning.kind === 'interrupted'">{{
+                            warning.bus ? langText('live.busLost') : langText('live.interrupted')
+                        }}</template>
                         <template v-else>{{ langText('live.unscored') }}</template>
                     </li>
                 </ul>

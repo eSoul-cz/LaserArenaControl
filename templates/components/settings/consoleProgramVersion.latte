@@ -1,0 +1,32 @@
+{varType App\Agent\AgentStatus $agentStatus}
+{varType bool $damagedChoice}
+
+{var $chosen = $agentStatus->device?->updateVersion}
+{var $running = $agentStatus->programVersion()}
+{var $online = $agentStatus->state === App\Agent\AgentStatus::ONLINE}
+{var $failure = $agentStatus->connection?->updateFailed}
+{var $failed = $chosen !== null && $chosen !== $running && ($failure['version'] ?? null) === $chosen}
+{* What runs, and for a version not installed yet, when it will be; `data-pending` while that may change by itself *}
+<div class="console-program-version-state mt-2" data-agent="{$agentStatus->connection?->agent}" n:attr="data-pending: $chosen !== null && $chosen !== $running && !$failed && !$damagedChoice ? '1' : null">
+	{if $failed}
+		<div class="alert alert-danger mb-2" role="alert">
+			<strong>{_'Verze %s se nepodařila spustit, běží dál %s. Program ji znovu nezkusí, vyberte jinou verzi.', context: 'settings', format: [$chosen, $running ?? '–']}</strong>
+			{if ($failure['reason'] ?? null) === 'unhealthy'}
+				{_'Nová verze se včas nespojila s LAC.', context: 'settings'}
+			{elseif ($failure['reason'] ?? null) === 'restarts'}
+				{_'Nová verze se opakovaně ukončila dřív, než se spojila s LAC.', context: 'settings'}
+			{/if}
+		</div>
+	{elseif $damagedChoice}
+		<div class="alert alert-danger mb-2">{_'Soubor vybrané verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem, program ji nedostane a zůstává u té, kterou má. Nahrajte vydání na LAC znovu, nebo vyberte jinou verzi.', context: 'settings', format: [$chosen]}</div>
+	{elseif $chosen !== null && $chosen === $running}
+		<p class="text-success mb-2">{_'Program běží ve vybrané verzi %s.', context: 'settings', format: [$chosen]}</p>
+	{elseif $chosen !== null && $online && $running !== null}
+		<div class="alert alert-info mb-2">{_'Program zatím běží ve verzi %s, vybraná je %s. Stáhne si ji sám: obvykle hned, při hře až po jejím konci, nejpozději do 6 hodin. Když zůstane u staré, nová verze na tomto počítači nefungovala.', context: 'settings', format: [$running, $chosen]}</div>
+	{elseif $chosen !== null}
+		<div class="alert alert-info mb-2">{_'Vybranou verzi %s si program stáhne, až bude připojený: po spuštění počítače asi do minuty, jinak nejpozději do 6 hodin.', context: 'settings', format: [$chosen]}</div>
+	{elseif $running !== null}
+		<p class="mb-2">{_'Program běží ve verzi %s. Dokud žádnou nevyberete, LAC ho neaktualizuje.', context: 'settings', format: [$running]}</p>
+	{/if}
+</div>
+<p class="form-text" n:if="$chosen === null || $chosen === $running">{_'Program si vybranou verzi stáhne a spustí sám, během hry počká na její konec. Když nová verze nefunguje, vrátí se k předchozí.', context: 'settings'}</p>

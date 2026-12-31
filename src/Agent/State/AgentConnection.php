@@ -7,14 +7,15 @@ namespace App\Agent\State;
 use DateTimeImmutable;
 
 /**
- * What LAC knows about the agent of one device: who it is (from `hello`), what the console does (the last `state`)
- * and what became of the last result file. Kept short-lived in Redis, shared by every RoadRunner worker.
+ * What LAC knows about the agent of one device: who it is (from `hello`), what the console does (the last `state`),
+ * the update the program rolled back and what became of the last result file. Kept short-lived in Redis, shared by every RoadRunner worker.
  *
  * @phpstan-type ConsoleState array{
  *     at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string,
  *     bus?: string, queue?: array{pending?: int, rejected?: int}, armedSince?: int
  * }
  * @phpstan-type ResultState array{at?: string, file: string, hash: string, status: string, error?: string}
+ * @phpstan-type UpdateFailure array{version: string, reason?: string}
  */
 final readonly class AgentConnection
 {
@@ -24,6 +25,7 @@ final readonly class AgentConnection
      * @param ResultState|null $lastResult The last `result` message
      * @param int|null $tokenRotatedAt When the token the session was opened with replaced an earlier one (Unix time);
      *                                 null for a device's first token
+     * @param UpdateFailure|null $updateFailed The version the program rolled back and does not install again
      */
     public function __construct(
         public string            $session,
@@ -38,6 +40,7 @@ final readonly class AgentConnection
         public ?DateTimeImmutable $stateAt = null,
         public ?array            $lastResult = null,
         public ?int              $tokenRotatedAt = null,
+        public ?array            $updateFailed = null,
     ) {
     }
 
@@ -55,13 +58,15 @@ final readonly class AgentConnection
             $this->stateAt,
             $this->lastResult,
             $this->tokenRotatedAt,
+            $this->updateFailed,
         );
     }
 
     /**
      * @param ConsoleState $state
+     * @param UpdateFailure|null $updateFailed Null keeps what is known
      */
-    public function withState(array $state, DateTimeImmutable $at): self {
+    public function withState(array $state, DateTimeImmutable $at, ?array $updateFailed = null): self {
         return new self(
             $this->session,
             $this->agent,
@@ -75,6 +80,7 @@ final readonly class AgentConnection
             $at,
             $this->lastResult,
             $this->tokenRotatedAt,
+            $updateFailed ?? $this->updateFailed,
         );
     }
 
@@ -95,6 +101,7 @@ final readonly class AgentConnection
             $this->stateAt,
             $result,
             $this->tokenRotatedAt,
+            $this->updateFailed,
         );
     }
 
@@ -115,6 +122,7 @@ final readonly class AgentConnection
             'stateAt'        => $this->stateAt?->format(DATE_ATOM),
             'lastResult'     => $this->lastResult,
             'tokenRotatedAt' => $this->tokenRotatedAt,
+            'updateFailed'   => $this->updateFailed,
         ];
     }
 
@@ -129,6 +137,9 @@ final readonly class AgentConnection
         /** @var ResultState|null $result */
         $result = isset($data['lastResult']) && is_array($data['lastResult']) ? $data['lastResult'] : null;
 
+        /** @var UpdateFailure|null $updateFailed */
+        $updateFailed = isset($data['updateFailed']) && is_array($data['updateFailed']) ? $data['updateFailed'] : null;
+
         return new self(
             (string) ($data['session'] ?? ''),
             (string) ($data['agent'] ?? ''),
@@ -142,6 +153,7 @@ final readonly class AgentConnection
             isset($data['stateAt']) ? new DateTimeImmutable((string) $data['stateAt']) : null,
             $result,
             isset($data['tokenRotatedAt']) ? (int) $data['tokenRotatedAt'] : null,
+            $updateFailed,
         );
     }
 }

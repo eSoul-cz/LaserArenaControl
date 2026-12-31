@@ -163,12 +163,40 @@ final class AgentUpdateEndpointTest extends TestCase
         self::assertStringContainsString('Soubor vybrané verze ' . self::DAMAGED . ' na LAC chybí', $this->page());
     }
 
-    private function hello(string $version): void {
+    #[Test]
+    public function a_version_the_program_rolled_back_is_said_to_have_failed(): void {
+        $this->choose(self::VERSION);
+        $this->hello('1.0.0');
+        self::assertStringContainsString('data-pending', $this->versionState(), 'the card asks again while it waits');
+
+        $this->hello('1.0.0', ['version' => self::VERSION, 'reason' => 'restarts']);
+
+        foreach ([$this->page(), $this->versionState()] as $html) {
+            self::assertStringContainsString('Verze ' . self::VERSION . ' se nepodařila spustit, běží dál 1.0.0', $html);
+            self::assertStringContainsString('opakovaně ukončila', $html);
+            self::assertStringNotContainsString('data-pending', $html, 'nothing changes without another choice');
+        }
+    }
+
+    private function versionState(): string {
+        $response = InProcessClient::send(
+            'GET',
+            '/settings/systems/' . self::SYSTEM_ID . '/program/version',
+            headers: ['Accept' => 'text/html'],
+        );
+        self::assertSame(200, $response->getStatusCode());
+        return (string) $response->getBody();
+    }
+
+    /**
+     * @param array{version: string, reason: string}|null $failed
+     */
+    private function hello(string $version, ?array $failed = null): void {
         $response = InProcessClient::send(
             'POST',
             '/api/agent/v0/messages',
             json_encode(
-                ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'agent' => 'lac-agent ' . $version . ' windows/386 go1.27.5', 'run' => 'u' . $version],
+                ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'agent' => 'lac-agent ' . $version . ' windows/386 go1.27.5', 'run' => 'u' . $version] + ($failed === null ? [] : ['updateFailed' => $failed]),
                 JSON_THROW_ON_ERROR,
             ) . "\n",
             ['X-Device-Token' => $this->agent->token, 'Content-Type' => 'application/x-ndjson'],

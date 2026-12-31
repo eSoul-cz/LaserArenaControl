@@ -50,11 +50,7 @@ class SystemsSettings extends Controller
             $this->params->rowCounts[$systemId] = $system->rowCount;
             $status = $this->agentStatus->forSystem($systemId);
             $this->params->agentStatuses[$systemId] = $status;
-            // Only a version still to be installed is checked: hashing a release at every page load is not free.
-            $chosen = $status->device?->updateVersion;
-            $this->params->damagedChoices[$systemId] = $chosen !== null
-                && $chosen !== $status->programVersion()
-                && $this->releases->file($chosen, $status->programArchitecture() ?? AgentReleases::DEFAULT_ARCHITECTURE) === null;
+            $this->params->damagedChoices[$systemId] = $this->releases->cannotHandOutChoice($status);
             if ($this->params->activeSystem === null || $systemId === $open) {
                 $this->params->activeSystem = $systemId;
             }

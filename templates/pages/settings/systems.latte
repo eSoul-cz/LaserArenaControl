@@ -320,7 +320,7 @@
 					<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
 					{if $connection !== null}
 						<span class="text-muted">
-							{$connection->agent}{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {$connection->state['console']}{/if}{if isset($connection->state['phase'])} ({$connection->state['phase']}){/if}
+							<span class="console-program-agent">{$connection->agent}</span>{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {$connection->state['console']}{/if}{if isset($connection->state['phase'])} ({$connection->state['phase']}){/if}
 						</span>
 					{/if}
 				{elseif $registered}
@@ -401,22 +401,9 @@
 						</select>
 						<button type="submit" form="program-version-{$system->id}" class="btn btn-outline-primary">{_'Nastavit verzi', context: 'settings'}</button>
 					</div>
-					{var $running = $agentStatus->programVersion()}
-					{* What runs, and for a version not installed yet, when it will be *}
-					<div class="console-program-version-state mt-2">
-						{if $damagedChoice}
-							<div class="alert alert-danger mb-2">{_'Soubor vybrané verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem, program ji nedostane a zůstává u té, kterou má. Nahrajte vydání na LAC znovu, nebo vyberte jinou verzi.', context: 'settings', format: [$chosen]}</div>
-						{elseif $chosen !== null && $chosen === $running}
-							<p class="text-success mb-2">{_'Program běží ve vybrané verzi %s.', context: 'settings', format: [$chosen]}</p>
-						{elseif $chosen !== null && $online && $running !== null}
-							<div class="alert alert-info mb-2">{_'Program zatím běží ve verzi %s, vybraná je %s. Stáhne si ji sám: obvykle hned, při hře až po jejím konci, nejpozději do 6 hodin. Stav uvidíte po obnovení stránky. Když zůstane u staré, nová verze na tomto počítači nefungovala.', context: 'settings', format: [$running, $chosen]}</div>
-						{elseif $chosen !== null}
-							<div class="alert alert-info mb-2">{_'Vybranou verzi %s si program stáhne, až bude připojený: po spuštění počítače asi do minuty, jinak nejpozději do 6 hodin.', context: 'settings', format: [$chosen]}</div>
-						{elseif $running !== null}
-							<p class="mb-2">{_'Program běží ve verzi %s. Dokud žádnou nevyberete, LAC ho neaktualizuje.', context: 'settings', format: [$running]}</p>
-						{/if}
+					<div data-console-version="{link ['settings', 'systems', $system->id, 'program', 'version']}">
+						{include '../../components/settings/consoleProgramVersion.latte', agentStatus: $agentStatus, damagedChoice: $damagedChoice}
 					</div>
-					<p class="form-text" n:if="$chosen === null || $chosen === $running">{_'Program si vybranou verzi stáhne a spustí sám, během hry počká na její konec. Když nová verze nefunguje, vrátí se k předchozí.', context: 'settings'}</p>
 				</div>
 			{/if}
 

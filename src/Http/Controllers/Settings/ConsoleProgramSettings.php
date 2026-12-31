@@ -122,6 +122,16 @@ class ConsoleProgramSettings extends Controller
         return $this->respond(new SuccessResponse());
     }
 
+    /**
+     * What runs and what became of the chosen version, as the card shows it: it asks while it waits for the program.
+     */
+    public function versionState(System $system): ResponseInterface {
+        $status = $this->status->forSystem((int) $system->id);
+        $this->params['agentStatus'] = $status;
+        $this->params['damagedChoice'] = $this->releases->cannotHandOutChoice($status);
+        return $this->view('components/settings/consoleProgramVersion');
+    }
+
     public function revoke(System $system): ResponseInterface {
         $agent = $this->registry->agentForSystem((int) $system->id);
         if ($agent !== null) {

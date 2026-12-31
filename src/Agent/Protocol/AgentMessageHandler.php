@@ -217,7 +217,10 @@ readonly class AgentMessageHandler
                     $same = $wasArmed && ( ! isset($was['game'], $state['game']) || $was['game'] === $state['game']);
                     $state['armedSince'] = $same ? $was['armedSince'] ?? $now->getTimestamp() : $now->getTimestamp();
                 }
-                $this->store->saveConnection($device->id, $connection->withState($state, $now));
+                $this->store->saveConnection(
+                    $device->id,
+                    $connection->withState($state, $now, $this->updateFailure($message['updateFailed'] ?? null)),
+                );
                 // Armed or counting down, and now standing by: the game was given up, and no file of the console says so.
                 // The agent also stands by between cancelling the armed game and loading the next one, which LAC has sent
                 // by then: only what was there when the console turned armed is given up.
@@ -327,6 +330,7 @@ readonly class AgentMessageHandler
                 $now,
                 $now,
                 tokenRotatedAt: $device->rotatedAt?->getTimestamp(),
+                updateFailed: $this->updateFailure($message['updateFailed'] ?? null),
             ),
         );
 
@@ -373,6 +377,20 @@ readonly class AgentMessageHandler
             $state['queue'] = $queue;
         }
         return $state;
+    }
+
+    /**
+     * @return array{version: string, reason?: string}|null
+     */
+    private function updateFailure(mixed $value): ?array {
+        if ( ! is_array($value) || ($version = $this->text($value['version'] ?? null)) === null) {
+            return null;
+        }
+        $failure = ['version' => $version];
+        if (in_array($value['reason'] ?? null, ['unhealthy', 'restarts'], true)) {
+            $failure['reason'] = $value['reason'];
+        }
+        return $failure;
     }
 
     /**

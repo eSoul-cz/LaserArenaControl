@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Agent\Update;
 
+use App\Agent\AgentStatus;
+
 /**
  * The releases of the LaserMaxx PC program (lac-agent) that this LAC can hand out: one folder per version, holding what
  * `build-agent.sh` of lac-agent writes (`lac-agent-windows-386.exe`, `lac-agent-windows-amd64.exe`, `SHA256SUMS`). The
@@ -26,6 +28,17 @@ final readonly class AgentReleases
     public function __construct(string $dir = '') {
         $dir = $dir === '' ? PRIVATE_DIR . 'lac-agent' : $dir;
         $this->dir = rtrim(str_starts_with($dir, '/') ? $dir : ROOT . $dir, '/') . '/';
+    }
+
+    /**
+     * Whether the version chosen for a system, not running there yet, cannot be handed out. Only then is the file
+     * checked: hashing a release at every page load is not free.
+     */
+    public function cannotHandOutChoice(AgentStatus $status): bool {
+        $chosen = $status->device?->updateVersion;
+        return $chosen !== null
+            && $chosen !== $status->programVersion()
+            && $this->file($chosen, $status->programArchitecture() ?? self::DEFAULT_ARCHITECTURE) === null;
     }
 
     /**

@@ -13,15 +13,14 @@ use App\Agent\Live\LiveEventIntake;
 use App\Agent\Protocol\AgentMessageHandler;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
+use App\Devices\DeviceRegistryException;
 use App\Devices\DeviceType;
 use App\Models\System;
 use App\Models\SystemType;
-use App\Services\FeatureConfig;
 use App\Tools\Console\AgentConsoleGateway;
 use App\Tools\Console\ConsoleGatewayFactory;
 use App\Tools\Console\GameLoadFileReader;
 use App\Tools\Console\LmxTcpConsoleGateway;
-use Lsr\Core\Config;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -91,16 +90,8 @@ final class ConsoleGatewayTest extends TestCase
         return $this->loadFile;
     }
 
-    private function factory(bool $feature): ConsoleGatewayFactory {
-        $config = $this->createStub(Config::class);
-        $config->method('getConfig')->willReturn($feature ? ['FEATURE_AGENTCONTROL' => 'true'] : []);
-        return new ConsoleGatewayFactory(
-            new FeatureConfig($config),
-            $this->registry,
-            $this->commands,
-            $this->status,
-            new GameLoadFileReader(),
-        );
+    private function factory(): ConsoleGatewayFactory {
+        return new ConsoleGatewayFactory($this->registry, $this->commands, $this->status, new GameLoadFileReader());
     }
 
     #[Test]
@@ -197,25 +188,52 @@ final class ConsoleGatewayTest extends TestCase
     }
 
     #[Test]
-    public function the_tcp_control_app_stays_the_default(): void {
+    public function a_connected_program_does_not_drive_the_console_until_switched_on(): void {
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $this->factory()->forSystem($this->system), 'no agent registered');
+
         $this->registerAndConnect();
 
-        self::assertInstanceOf(LmxTcpConsoleGateway::class, $this->factory(false)->forSystem($this->system));
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $this->factory()->forSystem($this->system));
     }
 
     #[Test]
-    public function the_agent_is_used_only_with_the_feature_on_and_an_agent_registered_for_the_system(): void {
-        self::assertInstanceOf(LmxTcpConsoleGateway::class, $this->factory(true)->forSystem($this->system), 'no agent registered');
-
+    public function the_switch_holds_from_the_next_request_both_ways(): void {
         $this->registerAndConnect();
-        self::assertInstanceOf(AgentConsoleGateway::class, $this->factory(true)->forSystem($this->system));
+        $factory = $this->factory();
+
+        $this->registry->setConsoleControl(3, true);
+        self::assertInstanceOf(AgentConsoleGateway::class, $factory->forSystem($this->system));
+
+        $this->registry->setConsoleControl(3, false);
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $factory->forSystem($this->system));
+    }
+
+    #[Test]
+    public function a_new_token_or_a_new_program_starts_on_the_old_control(): void {
+        $this->registerAndConnect();
+        $this->registry->setConsoleControl(3, true);
+
+        $this->registry->rotate($this->device->id);
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $this->factory()->forSystem($this->system), 'rotated');
+
+        $this->registry->setConsoleControl(3, true);
+        $this->registry->revoke($this->device->id);
+        $this->registry->register(DeviceType::AGENT, 'second program', 3);
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $this->factory()->forSystem($this->system), 'registered anew');
+    }
+
+    #[Test]
+    public function the_program_cannot_be_switched_on_without_a_registered_one(): void {
+        $this->registry->setConsoleControl(3, false);
+
+        $this->expectException(DeviceRegistryException::class);
+        $this->registry->setConsoleControl(3, true);
     }
 
     #[Test]
     public function a_system_with_neither_an_agent_nor_an_ip_has_no_gateway(): void {
         $this->system->systemIp = '';
 
-        self::assertNull($this->factory(true)->forSystem($this->system));
-        self::assertNull($this->factory(false)->forSystem($this->system));
+        self::assertNull($this->factory()->forSystem($this->system));
     }
 }

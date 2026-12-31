@@ -56,12 +56,17 @@ final class InMemoryDeviceStore implements DeviceStore
 
     public function revoke(int $id, DateTimeImmutable $now): void {
         $d = $this->devices[$id];
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $now, $d->lastSeenAt);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $now, $d->lastSeenAt, $d->consoleControl);
+    }
+
+    public function setConsoleControl(int $id, bool $on): void {
+        $d = $this->devices[$id];
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $d->lastSeenAt, $on);
     }
 
     public function touchLastSeen(int $id, DateTimeImmutable $now): void {
         $d = $this->devices[$id];
         $this->touches++;
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $now);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $now, $d->consoleControl);
     }
 }

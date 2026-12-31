@@ -297,6 +297,7 @@ readonly class AgentMessageHandler
                 $capabilities,
                 $now,
                 $now,
+                tokenRotatedAt: $device->rotatedAt?->getTimestamp(),
             ),
         );
 

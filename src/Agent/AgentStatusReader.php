@@ -55,8 +55,10 @@ readonly class AgentStatusReader
     public function forDevice(Device $device): AgentStatus {
         $connection = $this->store->connection($device->id);
         $lastSeen = $connection?->lastSeenAt;
-        $online = $lastSeen !== null
-            && $this->clock->now()->getTimestamp() - $lastSeen->getTimestamp()
+        // A session opened with a token that was replaced since belongs to a program that can no longer call.
+        $online = $connection !== null
+            && $connection->tokenRotatedAt === $device->rotatedAt?->getTimestamp()
+            && $this->clock->now()->getTimestamp() - $connection->lastSeenAt->getTimestamp()
             <= AgentMessageHandler::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds;
 
         return new AgentStatus(

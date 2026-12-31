@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\App;
+use App\Http\Controllers\Settings\ConsoleProgramSettings;
 use App\Http\Controllers\Settings\Gate;
 use App\Http\Controllers\Settings\Modes;
 use App\Http\Controllers\Settings\Music;
@@ -28,6 +29,9 @@ $settings->get('systems', [SystemsSettings::class, 'show'])->name('settings-syst
 $settings->post('systems', [SystemsSettings::class, 'save']);
 $settings->post('systems/create', [SystemsSettings::class, 'create']);
 $settings->post('systems/{id}/add-vests', [SystemsSettings::class, 'addVests']);
+$settings->post('systems/{id}/program/control', [ConsoleProgramSettings::class, 'control']);
+$settings->post('systems/{id}/program/pairing', [ConsoleProgramSettings::class, 'pairing']);
+$settings->post('systems/{id}/program/revoke', [ConsoleProgramSettings::class, 'revoke']);
 
 $settings->get('vests', [Settings::class, 'vests'])->name('settings-vests');
 $settings->post('vests', [Settings::class, 'saveVests']);

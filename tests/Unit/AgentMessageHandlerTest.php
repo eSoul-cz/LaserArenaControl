@@ -277,4 +277,51 @@ final class AgentMessageHandlerTest extends TestCase
         self::assertSame(AgentStatus::OFFLINE, $status->state);
         self::assertSame('lac-agent 0.1.0', $status->toArray()['agent'], 'the last known facts stay for the UI');
     }
+
+    #[Test]
+    public function a_clock_of_the_console_pc_more_than_two_seconds_off_is_reported_while_it_is_online(): void {
+        $reader = new AgentStatusReader(new DeviceRegistry($this->devices, $this->clock), $this->store, $this->clock, heartbeatSeconds: 15);
+        $this->hello();
+        $skew = function (string $sentAt) use ($reader): mixed {
+            $this->handler->handleBody($this->device, self::line(['type' => 'state', 'at' => $sentAt, 'console' => 'STANDBY']));
+            return $reader->forSystem(3)->toArray()['clockSkew'];
+        };
+
+        // LAC's clock says 10:00:00.
+        self::assertNull($skew('2026-12-22T09:59:58.000Z'), 'two seconds are the delay of a message');
+        self::assertSame(3, $skew('2026-12-22T09:59:57.400Z'), 'the console PC is behind');
+        self::assertSame(-60, $skew('2026-12-22T10:01:00.000Z'), 'and ahead');
+        self::assertNull($skew('not a time'));
+
+        $skew('2026-12-22T09:00:00.000Z');
+        $this->clock->sleep(31);
+        self::assertNull($reader->forSystem(3)->toArray()['clockSkew'], 'an old difference of a silent PC says nothing');
+    }
+
+    #[Test]
+    public function the_status_says_whether_the_program_drives_the_console(): void {
+        $registry = new DeviceRegistry($this->devices, $this->clock);
+        $reader = new AgentStatusReader($registry, $this->store, $this->clock, heartbeatSeconds: 15);
+        self::assertFalse($reader->forSystem(3)->toArray()['control']);
+
+        $registry->setConsoleControl(3, true);
+
+        self::assertTrue($reader->forSystem(3)->toArray()['control']);
+    }
+
+    #[Test]
+    public function a_session_of_a_replaced_token_is_not_online(): void {
+        $registry = new DeviceRegistry($this->devices, $this->clock);
+        $reader = new AgentStatusReader($registry, $this->store, $this->clock, heartbeatSeconds: 15);
+        $this->hello();
+
+        // In the same second, as a script does it; the old program's poll may still mark the session as seen.
+        $this->device = $registry->rotate($this->device->id)->device;
+        $this->handler->touch($this->device);
+
+        self::assertSame(AgentStatus::OFFLINE, $reader->forSystem(3)->state);
+
+        $this->hello();
+        self::assertSame(AgentStatus::ONLINE, $reader->forSystem(3)->state, 'the program with the new token said hello');
+    }
 }

@@ -456,6 +456,9 @@ function cornerState() {
             v-model:folded="liveFolded"
             :agent-state="live.agentState.value"
             :agent-name="live.agentName.value"
+            :program-lost="live.programLost.value"
+            :clock-skew="live.clockSkew.value"
+            :settings-url="live.settingsUrl"
             :snapshot="live.snapshot.value"
             :teams="teams"
         />

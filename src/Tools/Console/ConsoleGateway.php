@@ -8,7 +8,7 @@ use App\Exceptions\ConnectionException;
 
 /**
  * How `GameControl` drives the LaserMaxx console of one system: the commands of `LMXController`, whichever way they
- * reach the console (the TCP control app today, the PC agent behind the `agentcontrol` feature).
+ * reach the console (the TCP control app, or the program on the console PC where a system is switched to it).
  *
  * An answer is `ok` when the console did what was asked, otherwise the text it gave, as `LMXController` returned it.
  */

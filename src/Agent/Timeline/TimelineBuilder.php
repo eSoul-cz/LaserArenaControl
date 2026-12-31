@@ -284,11 +284,16 @@ final class TimelineBuilder
         }
         $special = is_int($data['special'] ?? null) ? $data['special'] : 0;
         $late = ($data['late'] ?? false) === true;
+        // Kept as told: the team a player ends a game in does not say which it was in when hit
+        $team = $data['targetTeam'] ?? null;
+        $team = is_int($team) && $team >= 0 && $team <= 65535 ? $team : null;
         if ($shooter >= HitEvent::FIRST_UNIT && $target < HitEvent::FIRST_UNIT) {
-            return static fn (int $seq, int $t): GameEvent => new ChangeEvent($seq, $t, EventType::PodHit, $target, code: $shooter, data: $late ? ['late' => true] : null);
+            $extras = ($late ? ['late' => true] : []) + ($team === null ? [] : ['targetTeam' => $team]);
+
+            return static fn (int $seq, int $t): GameEvent => new ChangeEvent($seq, $t, EventType::PodHit, $target, code: $shooter, data: $extras === [] ? null : $extras);
         }
 
-        return static fn (int $seq, int $t): GameEvent => new HitEvent($seq, $t, $shooter, $target, $special, $late);
+        return static fn (int $seq, int $t): GameEvent => new HitEvent($seq, $t, $shooter, $target, $special, $late, $team);
     }
 
     /**

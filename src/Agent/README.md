@@ -158,7 +158,8 @@ What the live state forgets after 6 hours is kept for every game (`App\Agent\Tim
 - **Rows**: a hit by a mine (unit 53 to 60) is a `podHit` of the pack, a hit on a mine a `hit` with the unit as target; a
   `late` hit counts but has no usable time; every minipod of `pods` is a `pod` row; a `noShots` of a pack that had already
   hit another is a `status` row (no shots yet: the pack dropped out), one before its first hit is no row. Vests without a result keep their
-  events. Nothing derived (scores, lead changes) is stored.
+  events. Nothing derived (scores, lead changes) is stored. A hit, and a `podHit`, keeps the team its target was in
+  (`targetTeam`).
 - **Cleanup**: the job `liveEventsCleanup` removes kept events after 30 days and logs how many fitted no imported game.
   The timelines stay.
 

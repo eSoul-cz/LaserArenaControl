@@ -222,6 +222,17 @@ final class TimelineBuilderTest extends TestCase
         self::assertFalse(TimelineBuilder::isOf([$hit(1, '2026-12-23T21:00:00.000Z', '2026-12-23T22:00:00')], $start, $end));
     }
 
+    #[Test]
+    public function a_pack_a_mine_hit_keeps_the_team_it_was_in(): void {
+        self::assertSame(
+            [[58, 3, ['targetTeam' => 2]]],
+            array_map(
+                static fn (array $row): array => [$row['code'], $row['vest'], $row['data']],
+                self::rows([self::event(1, 'hit', ['shooter' => 58, 'target' => 3, 'targetTeam' => 2])]),
+            ),
+        );
+    }
+
     /**
      * @param list<KeptEvent> $events
      * @return list<array<string, mixed>>

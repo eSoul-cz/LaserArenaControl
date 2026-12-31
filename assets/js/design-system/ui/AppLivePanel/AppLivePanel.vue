@@ -78,7 +78,7 @@ const warnings = computed(() => liveWarnings(view.value?.shown ? view.value : nu
 const standings = computed(() => teamStandings(view.value));
 const numbersHidden = computed(() => teamNumbersHidden(view.value));
 const players = computed(() => view.value?.players ?? []);
-const teamStyle = (key: number) => {
+const teamStyle = (key: number | null) => {
     const team = props.teams.find((item) => item.key === key);
     return team ? { '--team-color': team.color, '--team-text': team.textColor } : undefined;
 };
@@ -158,7 +158,9 @@ const count = (value: number | null | undefined) => value ?? '–';
                     <li v-for="warning in warnings" :key="warning.kind" :data-kind="warning.kind">
                         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                         <template v-if="warning.kind === 'incomplete'">{{ langText('live.incomplete', { since: warning.since }) }}</template>
-                        <template v-else-if="warning.kind === 'interrupted'">{{ langText('live.interrupted') }}</template>
+                        <template v-else-if="warning.kind === 'interrupted'">{{
+                            warning.bus ? langText('live.busLost') : langText('live.interrupted')
+                        }}</template>
                         <template v-else>{{ langText('live.unscored') }}</template>
                     </li>
                 </ul>

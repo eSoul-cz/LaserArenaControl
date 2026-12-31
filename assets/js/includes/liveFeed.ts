@@ -12,7 +12,8 @@ export type LivePhase = 'idle' | 'setup' | 'entry' | 'playing' | 'over' | 'resul
 export interface LivePlayer {
 	vest: number,
 	name: string,
-	team: number,
+	/** Null where the teams are hidden */
+	team: number | null,
 	position: number | null,
 	/** LaserLiga code of the player, when the loaded game knows the account */
 	code: string | null,
@@ -77,6 +78,10 @@ export interface LiveView {
 	incompleteSince: string | null,
 	/** The agent has not been heard from for a while */
 	interrupted: boolean,
+	/** Interrupted because the agent does not hear the console */
+	busLost?: boolean,
+	/** The teams are secret or change during the game: nothing is drawn in a team's colour */
+	teamsHidden?: boolean,
 	gameNumber: number | null,
 	/** The hidden end of the game: only the clock and the team names, or the frozen picture from before it */
 	hidden: boolean,

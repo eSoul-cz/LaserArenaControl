@@ -19,6 +19,12 @@ final readonly class ResultFileLiveRules implements LiveRulesSource
 {
     /** A game and everything the feed says of it lie at most this far from the start written in its file. */
     private const int MAX_START_DIFFERENCE_SECONDS = 3600;
+    /** A file last written longer before a moment than this is of no game running then: it is not even read. */
+    private const int RUNNING_FILE_AGE_SECONDS = 4 * 3600;
+    /** Hits reach the feed this long after the planned end of a game: the packs report late. */
+    private const int AFTER_END_SECONDS = 300;
+    /** The clocks of an event and of the file are both the console's, to the second. */
+    private const int BEFORE_START_SECONDS = 60;
 
     public function __construct(
         private LiveSystemDirectory $systems,
@@ -63,9 +69,46 @@ final readonly class ResultFileLiveRules implements LiveRulesSource
         }
     }
 
+    public function runningGame(int $systemId, DateTimeImmutable $at): ?array {
+        $dir = $this->systems->resultsDir($systemId);
+        $names = $dir === null || ! is_dir($dir) ? false : scandir($dir);
+        if ($names === false) {
+            return null;
+        }
+        $found = null;
+        foreach ($names as $name) {
+            if ( ! self::isGameFile($name)) {
+                continue;
+            }
+            clearstatcache(true, $dir . $name);
+            $modified = @filemtime($dir . $name);
+            if ($modified === false || $modified < $at->getTimestamp() - self::RUNNING_FILE_AGE_SECONDS) {
+                continue;
+            }
+            $contents = @file_get_contents($dir . $name);
+            $played = $contents === false ? null : LiveRules::played($contents);
+            if ($played === null || $played['finished'] || ($found !== null && $played['start'] <= $found[1])) {
+                continue;
+            }
+            $rules = LiveRules::fromContents((string) $contents);
+            $since = $at->getTimestamp() - $played['start']->getTimestamp();
+            $longest = $rules?->minutes === null
+                ? self::MAX_START_DIFFERENCE_SECONDS
+                : $rules->minutes * 60 + self::AFTER_END_SECONDS;
+            if ($rules !== null && $since >= -self::BEFORE_START_SECONDS && $since <= $longest) {
+                $found = [$name, $played['start']];
+            }
+        }
+        return $found === null ? null : ['file' => $found[0], 'start' => $found[1]->format('Y-m-d\TH:i:s')];
+    }
+
+    /** `0000.game` is the game LAC prepares for the console, not one the console runs. */
+    private static function isGameFile(string $name): bool {
+        return preg_match('/^\d{4}\.game$/', $name) === 1 && $name !== '0000.game';
+    }
+
     private function path(int $systemId, string $game): ?string {
-        // `0000.game` is the game LAC prepares for the console, not one the console runs.
-        if (preg_match('/^\d{4}\.game$/', $game) !== 1 || $game === '0000.game') {
+        if ( ! self::isGameFile($game)) {
             return null;
         }
         $dir = $this->systems->resultsDir($systemId);

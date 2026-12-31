@@ -44,6 +44,7 @@ $resultGroup->get('last', [Results::class, 'getLastGameFile']);
 $agentGroup = $apiGroup->group('agent')->group('v0');
 $agentGroup->post('messages', [AgentEndpoint::class, 'messages']);
 $agentGroup->post('results', [AgentEndpoint::class, 'results']);
+$agentGroup->get('check', [AgentEndpoint::class, 'check']);
 $apiGroup->get('agents', [AgentStatus::class, 'list']);
 $apiGroup->get('live/{id}', [LiveGame::class, 'show']);
 

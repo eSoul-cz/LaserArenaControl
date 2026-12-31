@@ -213,7 +213,7 @@ final readonly class ResultsHiding
      *
      * @phpstan-ignore missingType.generics
      */
-    private function currentGame(): Game|GameView|null {
+    public function currentGame(): Game|GameView|null {
         $game = $this->gate->getActiveGame();
         if ($game === null || ($game->getMeta()[Gate::MANUAL_RESULTS_GAME_META] ?? false)) {
             return null;
@@ -272,7 +272,7 @@ final readonly class ResultsHiding
      *
      * @phpstan-ignore missingType.generics
      */
-    private static function loadTime(Game|GameView $game): int {
+    public static function loadTime(Game|GameView $game): int {
         $loaded = $game->getMeta()['loadTime'] ?? null;
         return is_numeric($loaded)
             ? (int) $loaded

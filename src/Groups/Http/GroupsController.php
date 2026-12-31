@@ -7,6 +7,7 @@ namespace App\Groups\Http;
 use App\Groups\Application\GroupChanges;
 use App\Groups\Application\GroupDetails;
 use App\Groups\Application\GroupError;
+use App\Groups\Application\GroupHiding;
 use App\Groups\Application\Groups;
 use Lsr\Core\Requests\Request;
 use Psr\Http\Message\ResponseInterface;
@@ -17,6 +18,7 @@ class GroupsController extends GroupController
         private readonly Groups       $groups,
         private readonly GroupDetails $details,
         private readonly GroupChanges $changes,
+        private readonly GroupHiding  $hiding,
     ) {
     }
 
@@ -42,7 +44,7 @@ class GroupsController extends GroupController
     }
 
     public function hidden(): ResponseInterface {
-        return $this->answer(fn (): array => $this->details->hidden());
+        return $this->answer(fn (): array => $this->details->hidden() + ['lingering' => $this->hiding->lingering()]);
     }
 
     public function create(Request $request): ResponseInterface {

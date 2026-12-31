@@ -64,7 +64,7 @@ const props = defineProps<{
     hiding: HidingStatus | null;
     hidingBusy?: boolean;
     /** The groups of the page that hide their results (session groups). */
-    hiddenGroups?: readonly { id: number; name: string }[];
+    hiddenGroups?: readonly { id: number; name: string; until: number | null }[];
     /**
      * With session groups: what their people add to the vest list. `people` only while a group is chosen.
      */

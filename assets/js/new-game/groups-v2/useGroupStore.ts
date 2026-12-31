@@ -25,6 +25,8 @@ export interface GroupStore {
      * says why, reads the group again and gives undefined.
      */
     write<T>(id: number | null, task: (api: GroupsApi) => Promise<T>): Promise<T | undefined>;
+    /** Read every group read so far again, and tell the listeners: something changed that LAC sends no event of. */
+    refresh(): void;
     /** Something changed in some group: the list is out of date. */
     onChange(listener: () => void): void;
     /** A tablet was sent a group, given back, or came: read the tablets again. Returns the function that stops. */
@@ -73,7 +75,7 @@ export function useGroupStore(api: GroupsApi, eventsUrl: string): GroupStore {
 
     const events = useLacEvents(eventsUrl);
     const changed = () => listeners.forEach((listener) => listener());
-    const readAll = () => {
+    const refresh = () => {
         for (const id of groups.keys()) void load(id);
         changed();
     };
@@ -83,13 +85,13 @@ export function useGroupStore(api: GroupsApi, eventsUrl: string): GroupStore {
         changed();
     });
     // Who plays changes without a write of the group.
-    events.on(['game-loaded', 'game-started', 'game-imported'], readAll);
-    events.onReconnect(readAll);
+    events.on(['game-loaded', 'game-started', 'game-imported'], refresh);
+    events.onReconnect(refresh);
 
     function onTablets(listener: () => void) {
         const offs = [events.on('tablets', listener), events.onReconnect(listener)];
         return () => offs.forEach((off) => off());
     }
 
-    return { api, get: (id) => groups.get(id), apply, load, write, onChange: (listener) => void listeners.push(listener), onTablets };
+    return { api, get: (id) => groups.get(id), apply, load, write, refresh, onChange: (listener) => void listeners.push(listener), onTablets };
 }

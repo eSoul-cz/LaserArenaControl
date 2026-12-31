@@ -26,6 +26,7 @@ class Install implements InstallInterface
             && ClearDeadEntrantLinks::install($fresh, $output)
             && DbInstall::install($fresh, $output)
             && DropLegacyGroupKey::install($fresh, $output)
+            && EndGroupHiding::install($fresh, $output)
             && Seeder::install($fresh, $output)
             && TournamentGateSeeder::install($fresh, $output)
             && TableGameLinkSync::install($fresh, $output)

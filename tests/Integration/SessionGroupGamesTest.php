@@ -44,6 +44,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Spiral\RoadRunner\Metrics\Metrics;
+use Symfony\Component\Clock\NativeClock;
 use Tests\Support\LigaPayloadWorld;
 use Tests\Support\LigaStub;
 use Tests\Support\SessionGroupApi;
@@ -1127,7 +1128,7 @@ final class SessionGroupGamesTest extends TestCase
         ]);
         $this->replacedServices['groups.repository'] ??= $container->getService('groups.repository');
         $container->removeService('groups.repository');
-        $container->addService('groups.repository', new GroupRepository($gone));
+        $container->addService('groups.repository', new GroupRepository($gone, new NativeClock()));
         foreach (['groups.details', 'groups.changes', 'groups.people', 'groups.teams', 'groups.gameLinks', 'gamesLoad'] as $name) {
             $container->removeService($name);
         }

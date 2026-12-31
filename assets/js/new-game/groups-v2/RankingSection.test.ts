@@ -9,7 +9,7 @@ import { useGroupStore } from './useGroupStore';
 import type { VestPeople } from './useVestPeople';
 
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
-await loadTexts(['sessionGroups', 'shell', 'game']);
+await loadTexts(['sessionGroups', 'setup', 'shell', 'game']);
 
 /** The question of "Vyhlásit pořadí skupiny" while the gate's own switch hides results, or does not. */
 async function question(gateHides: boolean) {

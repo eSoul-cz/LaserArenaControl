@@ -11,10 +11,12 @@ use Lsr\Core\Controllers\ApiController;
 use Lsr\Core\Requests\Request;
 use Lsr\Logging\Exceptions\ArchiveCreationException;
 use Lsr\Logging\Exceptions\DirectoryCreationException;
+use Nyholm\Psr7\Response;
 use Psr\Http\Message\ResponseInterface;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RegexIterator;
+use RuntimeException;
 use SplFileInfo;
 use ZipArchive;
 
@@ -82,12 +84,7 @@ class Logs extends ApiController
             if ($path === null || ! is_readable($path)) {
                 return $this->respond('Log file "' . $logFile . '" does not exist or is not readable.', 404);
             }
-            header('Content-Type: text/plain');
-            header('Content-Disposition: attachment; filename="' . $logFile . '"');
-            header('Content-Length: ' . filesize($path));
-            http_response_code(200);
-            echo file_get_contents($path);
-            exit;
+            return $this->attachment($path, $logFile, 'text/plain');
         }
 
         $archive = new ZipArchive();
@@ -112,12 +109,26 @@ class Logs extends ApiController
         }
         $archive->close();
 
-        header('Content-Type: application/zip');
-        header('Content-Disposition: attachment; filename="logs.zip"');
-        header("Content-Length: " . filesize(LOG_DIR . 'logs.zip'));
-        http_response_code(200);
-        readfile(LOG_DIR . 'logs.zip');
-        exit;
+        return $this->attachment(LOG_DIR . 'logs.zip', 'logs.zip', 'application/zip');
+    }
+
+    /**
+     * The file as a download. A worker answers with a response: headers sent by hand and `exit` would end it.
+     */
+    private function attachment(string $path, string $name, string $type): ResponseInterface {
+        $file = fopen($path, 'rb');
+        if ($file === false) {
+            throw new RuntimeException('Cannot read a log file.');
+        }
+        return new Response(
+            200,
+            [
+                'Content-Type'        => $type,
+                'Content-Disposition' => 'attachment; filename="' . $name . '"',
+                'Content-Length'      => (string) filesize($path),
+            ],
+            $file,
+        );
     }
 
     /**

@@ -13,12 +13,15 @@ use App\Gate\Models\GateScreenModel;
 use App\Gate\Screens\ImageScreen;
 use App\Gate\Settings\ImageScreenType;
 use App\Gate\Settings\ImageSettings;
+use App\Http\Controllers\Api\Logs;
 use App\Services\GameHighlight\GameHighlightService;
 use Lsr\Core\Config;
+use Lsr\Core\Requests\RequestFactory;
 use Lsr\Roadrunner\Lifecycle\ServiceResetter;
 use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
 use Lsr\Roadrunner\Tasks\TaskDispatcherInterface;
 use Lsr\Roadrunner\Tasks\TaskPayloadInterface;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -67,6 +70,28 @@ final class WorkerStateTest extends TestCase
             @unlink($file);
             // Reading the file again cached the configuration of this test
             @unlink(TMP_DIR . 'config.cache');
+        }
+    }
+
+    #[Test]
+    public function a_log_download_is_a_response_and_leaves_the_worker_running(): void {
+        $file = LOG_DIR . 'workerstate-2001-02-03.log';
+        file_put_contents($file, "one line\n");
+        try {
+            $factory = App::getServiceByType(RequestFactory::class);
+            assert($factory instanceof RequestFactory);
+            $request = $factory->fromPsrRequest(
+                new Psr17Factory()->createServerRequest('GET', 'http://localhost/api/logs/download')
+                    ->withQueryParams(['log' => 'workerstate', 'date' => '2001-02-03']),
+            );
+            $controller = new Logs();
+            $response = $controller->download($request);
+
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame('attachment; filename="workerstate-2001-02-03.log"', $response->getHeaderLine('Content-Disposition'));
+            self::assertSame("one line\n", (string) $response->getBody());
+        } finally {
+            unlink($file);
         }
     }
 

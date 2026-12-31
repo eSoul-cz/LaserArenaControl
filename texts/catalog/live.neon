@@ -31,6 +31,10 @@ live:
 	busLost: 'Přenos přerušen, agent nemá spojení s konzolí'
 	incomplete: 'Neúplné údaje od %{since}'
 	unscored: 'U této hry se body živě nepočítají'
+	winner:
+		csgo: 'Vítěze určí životy týmů, ne body'
+		bases: 'Vítěze určí zničené základny, ne body'
+		survival: 'O vítězi rozhoduje i přežití, ne jen body'
 	approx: 'Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výsledky po hře.'
 	hitCount: 'Zásahy v přenosu'
 	lost: 'Ztracené události'

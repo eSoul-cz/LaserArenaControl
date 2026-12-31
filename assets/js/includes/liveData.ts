@@ -42,10 +42,12 @@ export type LiveWarning =
 	/** `bus`: the agent answers and does not hear the console. */
 	| { kind: 'interrupted', bus: boolean }
 	| { kind: 'unscored' }
+	| { kind: 'winner', by: NonNullable<LiveView['winner']> }
 	| { kind: 'incomplete', since: string };
 
 /**
- * What the reader of the numbers has to know: the feed is interrupted, the counts are incomplete, or there is no score.
+ * What the reader of the numbers has to know: the feed is interrupted, the counts are incomplete, there is no score, or
+ * the order shown does not decide the winner.
  * @param interrupted The screen has not heard from LAC (the view says the same of the agent)
  */
 export function liveWarnings(view: LiveView | null, interrupted: boolean): LiveWarning[] {
@@ -59,6 +61,9 @@ export function liveWarnings(view: LiveView | null, interrupted: boolean): LiveW
 	}
 	if (view && view.unscored !== null && view.players.length > 0) {
 		warnings.push({kind: 'unscored'});
+	}
+	if (view?.winner && view.players.length > 0) {
+		warnings.push({kind: 'winner', by: view.winner});
 	}
 	return warnings;
 }

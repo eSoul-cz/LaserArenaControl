@@ -82,6 +82,8 @@ export interface LiveView {
 	busLost?: boolean,
 	/** The teams are secret or change during the game: nothing is drawn in a team's colour */
 	teamsHidden?: boolean,
+	/** What decides the winner where the points do not */
+	winner?: 'csgo' | 'bases' | 'survival' | null,
 	gameNumber: number | null,
 	/** The hidden end of the game: only the clock and the team names, or the frozen picture from before it */
 	hidden: boolean,

@@ -156,6 +156,20 @@ final readonly class LiveRules
         );
     }
 
+    /**
+     * What decides the winner of a mode where the points do not: `csgo` (the lives of the teams), `bases` (the bases
+     * destroyed) or `survival` (who stays in the game); null for the others.
+     */
+    public static function decidedBy(string $mode): ?string {
+        $name = str_replace('á', 'a', mb_strtolower($mode));
+        return match (true) {
+            str_contains($name, 'csgo') => 'csgo',
+            str_contains($name, 'zakladn') => 'bases',
+            str_contains($name, 'survival') => 'survival',
+            default => null,
+        };
+    }
+
     /** Whether the name of a mode is of the colour game, "Barvičky". */
     public static function isColourGame(string $mode): bool {
         return str_contains(mb_strtolower($mode), 'barvi');

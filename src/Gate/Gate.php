@@ -175,7 +175,7 @@ class Gate
         if ($defaultGate !== null) {
             return $this->getCurrentScreen($defaultGate, $system);
         }
-        $statistics = App::getService(GeneralStatsScreen::getDiKey());
+        $statistics = GateScreen::fresh(GeneralStatsScreen::getDiKey());
         assert($statistics instanceof GeneralStatsScreen);
         return $statistics
             ->setTrigger(ScreenTriggerType::DEFAULT)
@@ -206,7 +206,7 @@ class Gate
     }
 
     private function hasLiveScreen(GateType $gate): bool {
-        // Not `getScreen()`: that sets the model's trigger on the screen service, which all gates share.
+        // Only the kind of each screen is needed, not the screen.
         foreach ($gate->screens as $screenModel) {
             if (
                 ($screenModel->trigger === ScreenTriggerType::GAME_PLAYING || $screenModel->trigger === ScreenTriggerType::DEFAULT)

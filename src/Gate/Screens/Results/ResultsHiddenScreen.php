@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Gate\Screens\Results;
 
-use App\Core\App;
 use App\Core\Info;
 use App\Game\Application\View\GameView;
 use App\GameModels\Game\Game;
+use App\Gate\Screens\GateScreen;
 use App\Gate\Settings\GateSettings;
 use App\Gate\Settings\HiddenResultsStyle;
 use App\Gate\Settings\ResultsSettings;
@@ -92,7 +92,7 @@ class ResultsHiddenScreen extends AbstractResultsScreen
      * @phpstan-ignore missingType.generics
      */
     private function board(Game|GameView $game): OpeningBoard {
-        $results = App::getService(ResultsScreen::getDiKey());
+        $results = GateScreen::fresh(ResultsScreen::getDiKey());
         assert($results instanceof ResultsScreen);
         $screen = $results->modeScreen($game);
         $screen->setSettings($this->getSettings())->setReloadTime(null)->setGame($game)->setParams($this->params);

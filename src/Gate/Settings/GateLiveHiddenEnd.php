@@ -30,7 +30,7 @@ readonly class GateLiveHiddenEnd implements LiveHiddenEnd
     public static function longest(iterable $screens): ?int {
         $minutes = null;
         foreach ($screens as $model) {
-            // Not `getScreen()`: that sets this model's trigger on the shared screen service, which the gate is using.
+            // Only the kind of the screen is needed, not the screen.
             $screen = $model->screenSerialized;
             $settings = $model->getSettings();
             $set = null;

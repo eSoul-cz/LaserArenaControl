@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Gate\Models;
 
-use App\Core\App;
 use App\Gate\Logic\ScreenTriggerType;
 use App\Gate\Screens\GateScreen;
 use App\Gate\Screens\WithSettings;
@@ -111,9 +110,7 @@ class GateScreenModel extends BaseModel
             if ( ! isset($this->screenSerialized)) {
                 return null;
             }
-            $screen = App::getService($this->screenSerialized);
-            assert($screen instanceof GateScreen);
-            $this->screen = $screen;
+            $this->screen = GateScreen::fresh($this->screenSerialized);
             $this->screen->setTrigger($this->trigger);
         }
         return $this->screen;

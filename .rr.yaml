@@ -146,7 +146,9 @@ http:
   pool:
     #debug: true
     num_workers: 5
-    max_jobs: 5
+    # A new worker boots for tens of milliseconds, which its next request waits for. A worker holds about 100 MB from
+    # its first request to its thousandth (tests/bin/worker-life.sh), and nothing of a request may depend on this.
+    max_jobs: 1000
     # Web requests that may wait for a free worker; one more gets an error. 50 at once were all served with this.
     max_queue_size: 100
     destroy_timeout: 1s
@@ -156,7 +158,9 @@ http:
       idle_timeout: 10s
     supervisor:
       watch_tick: 5s
-      max_worker_memory: 1024
+      # Resident memory in MB, checked between requests. Above the memory guard (config/di/extensions/roadrunner.neon),
+      # which recycles a worker whose PHP heap passes 410 MB.
+      max_worker_memory: 512
       exec_ttl: 60s
   headers:
     cors:
@@ -175,7 +179,7 @@ jobs:
   pipeline_size: 1000
   pool:
     num_workers: 5
-    max_jobs: 10
+    max_jobs: 1000
     supervisor:
       max_worker_memory: 512
       exec_ttl: 120s

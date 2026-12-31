@@ -541,46 +541,10 @@ parameters:
 			path: src/Competition/Models/Game.php
 
 		-
-			rawMessage: 'Static property App\Competition\Models\Game::$publicIdMap (array<int, static(App\Competition\Models\Game)>) does not accept array<int, static(App\Competition\Models\Game)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/Game.php
-
-		-
 			rawMessage: 'Parameter #2 $array of function array_map expects array, Lsr\Orm\ModelCollection<App\Competition\Models\Group> given.'
 			identifier: argument.type
 			count: 1
 			path: src/Competition/Models/GameTeam.php
-
-		-
-			rawMessage: 'Static property App\Competition\Models\Group::$publicIdMap (array<int, static(App\Competition\Models\Group)>) does not accept array<int, static(App\Competition\Models\Group)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/Group.php
-
-		-
-			rawMessage: 'Static property App\Competition\Models\League::$publicIdMap (array<int, static(App\Competition\Models\League)>) does not accept array<int, static(App\Competition\Models\League)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/League.php
-
-		-
-			rawMessage: 'Static property App\Competition\Models\MultiProgression::$publicIdMap (array<int, static(App\Competition\Models\MultiProgression)>) does not accept array<int, static(App\Competition\Models\MultiProgression)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/MultiProgression.php
-
-		-
-			rawMessage: 'Static property App\Competition\Models\Player::$publicIdMap (array<int, static(App\Competition\Models\Player)>) does not accept array<int, static(App\Competition\Models\Player)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/Player.php
-
-		-
-			rawMessage: 'Static property App\Competition\Models\Progression::$publicIdMap (array<int, static(App\Competition\Models\Progression)>) does not accept array<int, static(App\Competition\Models\Progression)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/Progression.php
 
 		-
 			rawMessage: 'Property App\Competition\Models\Team::$groupKeys (array<int, int>) does not accept array<int|string, mixed>.'
@@ -589,20 +553,8 @@ parameters:
 			path: src/Competition/Models/Team.php
 
 		-
-			rawMessage: 'Static property App\Competition\Models\Team::$publicIdMap (array<int, static(App\Competition\Models\Team)>) does not accept array<int, static(App\Competition\Models\Team)|null>.'
-			identifier: assign.propertyType
-			count: 1
-			path: src/Competition/Models/Team.php
-
-		-
 			rawMessage: 'Method App\Competition\Models\Tournament::getMultiProgressions() return type has no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
-			count: 1
-			path: src/Competition/Models/Tournament.php
-
-		-
-			rawMessage: 'Static property App\Competition\Models\Tournament::$publicIdMap (array<int, static(App\Competition\Models\Tournament)>) does not accept array<int, static(App\Competition\Models\Tournament)|null>.'
-			identifier: assign.propertyType
 			count: 1
 			path: src/Competition/Models/Tournament.php
 

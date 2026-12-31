@@ -19,6 +19,7 @@ services:
 	metrics: Spiral\RoadRunner\Metrics\Metrics(@roadrunner.rpc)
 
 	roadrunner.tasks.serializer: Lsr\Roadrunner\Tasks\Serializers\IgBinaryTaskSerializer
+	roadrunner.pools: App\Core\Workers\WorkerPools
 
 	# Workers
 	roadrunner.worker.http: App\Core\Workers\HttpWorker(@roadrunner.httpErrorHandler.500, @roadrunner.httpErrorHandler.403, @roadrunner.httpErrorHandler.404, @roadrunner.httpErrorHandler.405, memoryGuard: Lsr\Roadrunner\Lifecycle\MemoryGuard(%rrMemoryGuard%))

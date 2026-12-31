@@ -2156,6 +2156,10 @@
             "type": "App\\Core\\Logging\\MaskedLogger",
             "tags": []
         },
+        "roadrunner.pools": {
+            "type": "App\\Core\\Workers\\WorkerPools",
+            "tags": []
+        },
         "roadrunner.queue": {
             "type": "Spiral\\RoadRunner\\Jobs\\Queue",
             "tags": {
@@ -3220,6 +3224,11 @@
         "App\\Core\\Workers\\JobsWorker": [
             [
                 "roadrunner.worker.jobs"
+            ]
+        ],
+        "App\\Core\\Workers\\WorkerPools": [
+            [
+                "roadrunner.pools"
             ]
         ],
         "App\\Cron\\ArenaMetricsJob": [
@@ -5333,6 +5342,11 @@
                 "roadrunner.iterationGuard"
             ]
         },
+        "Lsr\\Roadrunner\\Lifecycle\\ResettableInterface": [
+            [
+                "gameHighlight"
+            ]
+        ],
         "Lsr\\Roadrunner\\Lifecycle\\ServiceResetter": {
             "2": [
                 "roadrunner.reset.services"

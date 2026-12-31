@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Cron;
 
-use App\Core\Info;
 use App\Core\Telemetry\FlushingSchedulerHook;
 use App\Core\Telemetry\Telemetry;
 use App\Core\Workers\OpenTransaction;
-use App\DataObjects\Theme;
-use App\Services\LaserLiga\LigaApi;
+use App\Core\Workers\SavedSettings;
+use App\GameModels\StaticCache;
+use Lsr\Orm\ModelRepository;
 use Lsr\Scheduler\SchedulerJobContext;
 use Lsr\Scheduler\SchedulerJobInterface;
 use RuntimeException;
@@ -20,9 +20,9 @@ use Throwable;
  * A scheduled job.
  *
  * The scheduler is one long-lived process that runs the jobs one after another. A job that throws must not stop it
- * (and so the other jobs): the failure is logged and the next job runs on schedule. The state the web workers
- * recycle after a few requests is refreshed before each run, so a setting saved in the meantime is picked up
- * (for example the LaserLiga API key). The swallowed failure is counted in `cron_job_error`.
+ * (and so the other jobs): the failure is logged and the next job runs on schedule. Settings are read again before
+ * each run, as in the web and job workers ({@see SavedSettings}), so one saved in the meantime is picked up (for
+ * example the LaserLiga API key). The swallowed failure is counted in `cron_job_error`.
  */
 abstract readonly class CronJob implements SchedulerJobInterface
 {
@@ -33,11 +33,10 @@ abstract readonly class CronJob implements SchedulerJobInterface
         // A transaction the caller holds open is left to the caller.
         $callers = OpenTransaction::exists();
         try {
-            Info::clearStaticCache();
-            Theme::clearStaticCache();
-            if (isset(LigaApi::$instance)) {
-                LigaApi::$instance->reloadSettings();
-            }
+            SavedSettings::reload();
+            // As between the requests and tasks of the workers: the models a run loaded are not the next one's
+            ModelRepository::clearInstances();
+            StaticCache::clear();
             $this->execute();
         } catch (Throwable $e) {
             $logger = Telemetry::logger(LOG_DIR, 'cron');

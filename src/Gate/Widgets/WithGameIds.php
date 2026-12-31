@@ -28,18 +28,19 @@ trait WithGameIds
     /** The index of the unified tables; null with the switch to them off */
     abstract protected function unifiedIndex(): ?GameIndex;
 
-    /** @var int[] */
+    /**
+     * Read on every use (the query itself is cached until the modes change): a widget lives as long as its worker.
+     *
+     * @var int[]
+     */
     protected array $rankableModeIds {
         get {
-            if ( ! isset($this->rankableModeIds)) {
-                /** @var int[] $rows */
-                $rows = DB::select(AbstractMode::TABLE, 'id_mode')
-                    ->where('[rankable] = true')
-                    ->cacheTags(AbstractMode::TABLE)
-                    ->fetchPairs();
-                $this->rankableModeIds = $rows;
-            }
-            return $this->rankableModeIds;
+            /** @var int[] $rows */
+            $rows = DB::select(AbstractMode::TABLE, 'id_mode')
+                ->where('[rankable] = true')
+                ->cacheTags(AbstractMode::TABLE)
+                ->fetchPairs();
+            return $rows;
         }
     }
 

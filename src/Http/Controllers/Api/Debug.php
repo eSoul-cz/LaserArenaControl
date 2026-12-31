@@ -6,13 +6,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Core\App;
 use App\Core\Telemetry\Telemetry;
+use App\Core\Workers\WorkerPools;
 use Lsr\Core\Controllers\ApiController;
 use Lsr\Core\Requests\Request;
 use Lsr\Logging\Exceptions\DirectoryCreationException;
 use Psr\Http\Message\ResponseInterface;
+use Throwable;
 
 class Debug extends ApiController
 {
+    public function __construct(private readonly WorkerPools $pools) {
+    }
+
     public function disable(): ResponseInterface {
         /** @var string $contents */
         $contents = file_get_contents(PRIVATE_DIR . 'config.ini');
@@ -24,6 +29,7 @@ class Debug extends ApiController
         ) {
             return $this->respond(['error' => 'Cannot write to config file.'], 500);
         }
+        $this->restartWorkers();
         return $this->respond(['success' => true]);
     }
 
@@ -53,7 +59,21 @@ class Debug extends ApiController
         ) {
             return $this->respond(['error' => 'Cannot write to config file.'], 500);
         }
+        $this->restartWorkers();
         return $this->respond(['success' => true]);
+    }
+
+    /**
+     * The debug switch is also a constant, the choice of the DI files and the mode of Tracy, all decided when a process
+     * starts: the workers are replaced. A `config.ini` edited by hand needs the same (`GET /roadrunner/reset`).
+     */
+    private function restartWorkers(): void {
+        try {
+            $this->pools->restart();
+        } catch (Throwable $e) {
+            // The switch is written; workers that could not be replaced take it over as they are recycled
+            Telemetry::logger(LOG_DIR . 'api/', 'debug')->warning('Cannot restart the workers.', ['exception' => $e]);
+        }
     }
 
     public function pwd(Request $request): ResponseInterface {

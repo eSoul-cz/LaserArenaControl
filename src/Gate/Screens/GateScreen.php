@@ -14,6 +14,7 @@ use Lsr\Core\Controllers\TemplateParameters;
 use Lsr\Core\Requests\Response;
 use Lsr\Core\Templating\Latte;
 use Lsr\Exceptions\TemplateDoesNotExistException;
+use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -37,6 +38,20 @@ abstract class GateScreen
     protected ?CustomEventDto $triggerEvent = null;
 
     public function __construct(protected readonly Latte $latte) {
+    }
+
+    /**
+     * A screen of its own. A screen keeps what it was given (settings, game, parameters of its template) and a shared
+     * service lives as long as its worker, so whoever shows a screen builds one.
+     */
+    public static function fresh(string $key): GateScreen {
+        // The key may come from a request: building any other service (`app`) would replace what the worker runs on
+        if ( ! in_array($key, App::getContainer()->findByType(GateScreen::class), true)) {
+            throw new ValidationException('Invalid screen type: ' . $key);
+        }
+        $screen = App::getContainer()->createService($key);
+        assert($screen instanceof GateScreen);
+        return $screen;
     }
 
     /**

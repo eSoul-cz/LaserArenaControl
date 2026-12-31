@@ -16,7 +16,8 @@ final readonly class AgentReleases
     /** Runs on every Windows the program supports, and its profile writer needs it. */
     public const string DEFAULT_ARCHITECTURE = '386';
     public const array ARCHITECTURES = ['386', 'amd64'];
-    private const string VERSION_PATTERN = '/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/D';
+    /** At most 40 characters, as the chosen version is stored. */
+    private const string VERSION_PATTERN = '/^(?=.{1,40}$)\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/D';
     private const string CHECKSUMS = 'SHA256SUMS';
 
     private string $dir;
@@ -51,7 +52,16 @@ final readonly class AgentReleases
     }
 
     /**
-     * @return list<string> Newest first
+     * The release for a console PC with no chosen version: the newest without a suffix, a dated or test build only when
+     * there is no other.
+     */
+    public function newest(): ?string {
+        $versions = $this->versions();
+        return array_find($versions, static fn (string $version): bool => ! str_contains($version, '-')) ?? $versions[0] ?? null;
+    }
+
+    /**
+     * @return list<string> Newest first; a release before the suffixed builds of its number
      */
     public function versions(): array {
         $versions = [];
@@ -60,7 +70,11 @@ final readonly class AgentReleases
                 $versions[] = $name;
             }
         }
-        usort($versions, static fn (string $a, string $b): int => version_compare($b, $a));
+        // `version_compare` alone would put `1.0.0-20261231` above `1.0.0`.
+        $number = static fn (string $version): string => explode('-', $version, 2)[0];
+        usort($versions, static fn (string $a, string $b): int => version_compare($number($b), $number($a))
+            ?: str_contains($a, '-') <=> str_contains($b, '-')
+            ?: version_compare($b, $a));
         return $versions;
     }
 

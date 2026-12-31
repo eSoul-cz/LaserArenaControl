@@ -40,7 +40,7 @@ readonly class ConsolePairing
      */
     public function programVersion(?int $systemId = null): ?string {
         $agent = $systemId === null ? null : $this->registry->agentForSystem($systemId);
-        return $agent->updateVersion ?? $this->releases->versions()[0] ?? null;
+        return $agent->updateVersion ?? $this->releases->newest();
     }
 
     /**

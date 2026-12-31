@@ -51,6 +51,7 @@ The settings then say which version failed and which runs, when the program that
 While the chosen version is not running yet, the settings ask for its state every few seconds.
 With no version chosen nothing is offered.
 A file that does not match `SHA256SUMS` is never handed out (`logs/` says which).
+With no version chosen, the download carries the newest release without a suffix such as `-rc.1` or a date; a folder name longer than 40 characters is not offered.
 
 ## What to watch
 

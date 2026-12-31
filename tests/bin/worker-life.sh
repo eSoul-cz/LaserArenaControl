@@ -23,10 +23,18 @@ port=${WORKER_LIFE_PORT:-38001}
 name=${WORKER_LIFE_NAME:-lac-worker-life-$$}
 copy=
 server=
+liga=
 
 fail() {
 	echo "worker-life: $*" >&2
 	exit 1
+}
+
+stop_liga() {
+	for pid in $liga; do
+		kill "$pid" 2>/dev/null || true
+	done
+	liga=
 }
 
 stop_server() {
@@ -40,6 +48,7 @@ stop_server() {
 cleanup() {
 	trap '' INT TERM HUP
 	stop_server
+	stop_liga
 	docker rm --force --volumes "$name-mariadb" "$name-redis" >/dev/null 2>&1 || true
 	if [[ -n $copy ]]; then
 		if [[ ${WORKER_LIFE_KEEP:-} == 1 ]]; then
@@ -137,6 +146,13 @@ start_server() {
 
 base=http://127.0.0.1:$port
 status=0
+
+# Two LaserLigas, so that what the workers ask shows which address they use
+for liga_port in $((port + 5)) $((port + 6)); do
+	"$php" -S "127.0.0.1:$liga_port" tests/bin/worker-life.php >/dev/null 2>&1 &
+	liga="$liga $!"
+done
+export WORKER_LIFE_LIGA="http://127.0.0.1:$((port + 5)) http://127.0.0.1:$((port + 6))"
 
 echo "worker-life: one worker for the whole sequence"
 restore

@@ -5,11 +5,20 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Core\App;
+use App\Core\Workers\JobsWorker;
 use App\Core\Workers\SavedSettings;
+use App\GameModels\Game\PrintStyle;
+use App\GameModels\StaticCache;
 use Lsr\Core\Config;
+use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
+use Lsr\Roadrunner\Tasks\TaskDispatcherInterface;
+use Lsr\Roadrunner\Tasks\TaskPayloadInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use Spiral\RoadRunner\Jobs\Task\ReceivedTaskInterface;
+use Tests\Support\RecordingLogger;
+use Tracy\Debugger;
 
 /**
  * A RoadRunner worker lives through many requests and tasks: what one of them leaves in a shared service, a static
@@ -40,6 +49,46 @@ final class WorkerStateTest extends TestCase
             @unlink($file);
             // Reading the file again cached the configuration of this test
             @unlink(TMP_DIR . 'config.cache');
+        }
+    }
+
+    #[Test]
+    public function a_task_starts_and_ends_without_what_the_game_models_cached(): void {
+        $dispatcher = new class implements TaskDispatcherInterface {
+            /** @var list<bool> */
+            public array $sawCached = [];
+
+            public static function getDiName(): string {
+                return 'test.workerState';
+            }
+
+            public function process(ReceivedTaskInterface $task, ?TaskPayloadInterface $payload = null): void {
+                $this->sawCached[] = PrintStyle::$gotVars;
+                PrintStyle::$gotVars = true;
+            }
+        };
+        $container = App::getContainer();
+        $container->removeService('test.workerState');
+        $container->addService('test.workerState', $dispatcher);
+        $task = $this->createStub(ReceivedTaskInterface::class);
+        $task->method('getName')->willReturn('test.workerState');
+        $task->method('getPayload')->willReturn('');
+        $task->method('isCompleted')->willReturn(true);
+        $worker = new JobsWorker($this->createStub(TaskSerializerInterface::class));
+        $worker->app = App::getInstance();
+        $logger = new RecordingLogger();
+        $worker->setLogger($logger);
+        Debugger::$logDirectory = LOG_DIR;
+        try {
+            PrintStyle::$gotVars = true;
+            $worker->handleTask($task);
+
+            self::assertSame([false], $dispatcher->sawCached);
+            self::assertFalse(PrintStyle::$gotVars);
+            self::assertSame([], $logger->records);
+        } finally {
+            StaticCache::clear();
+            $container->removeService('test.workerState');
         }
     }
 }

@@ -19,6 +19,7 @@ use App\Models\MusicMode;
 use Closure;
 use DateTimeInterface;
 use Dibi\DriverException;
+use Dibi\Event;
 use Dibi\Exception;
 use Lsr\Caching\Cache;
 use Lsr\Db\DB;
@@ -229,7 +230,26 @@ readonly class ResultFileImporter
             'Starting game save from import loop',
             ['file' => $file, 'system' => $system, 'code' => $this->getGameCode($game)],
         );
-        $save = fn (): bool => $this->save($game, $system);
+        $outOfRange = false;
+        $save = function () use ($game, $system, &$outOfRange): bool {
+            // The legacy save answers only false: the database's own error says why.
+            $connection = DB::getConnection()->connection;
+            $listeners = $connection->onEvent;
+            $connection->onEvent[] = static function (Event $event) use (&$outOfRange): void {
+                $outOfRange = $outOfRange || ($event->result instanceof DriverException && $event->result->getCode() === self::OUT_OF_RANGE);
+            };
+            try {
+                return $this->save($game, $system);
+            } catch (DriverException $e) {
+                if ($e->getCode() !== self::OUT_OF_RANGE) {
+                    throw $e;
+                }
+                $outOfRange = true;
+                return false;
+            } finally {
+                $connection->onEvent = $listeners;
+            }
+        };
         if ( ! ($clip ? $this->clipped($save) : $save())) {
             $logger->error('Failed saving game into DB. ' . $file);
             $output?->writeln(
@@ -237,7 +257,7 @@ readonly class ResultFileImporter
                 'Failed saving game into DB' .
                 Colors::reset(),
             );
-            return ResultFileImportResult::saveFailed($game);
+            return ResultFileImportResult::saveFailed($game, $outOfRange);
         }
         $logger->debug(
             'Finished game save from import loop',
@@ -260,14 +280,7 @@ readonly class ResultFileImporter
             if ( ! $game instanceof LaserMaxxGame || $this->unifiedImport === null) {
                 throw new RuntimeException('No import into the unified tables for a game of ' . $system . '.');
             }
-            try {
-                $this->unifiedImport->store($game);
-            } catch (DriverException $e) {
-                if ($e->getCode() !== self::OUT_OF_RANGE) {
-                    throw $e;
-                }
-                return false;
-            }
+            $this->unifiedImport->store($game);
             return true;
         }
         if ( ! GameSaver::save($game)) {

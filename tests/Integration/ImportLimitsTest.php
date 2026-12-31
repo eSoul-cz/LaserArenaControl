@@ -14,6 +14,8 @@ use App\Agent\Timeline\LiveEventArchive;
 use App\Core\Info;
 use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
+use App\DataObjects\Import\QueuedResultFileImport;
+use App\DataObjects\Import\ResultFileImportStatus;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
 use App\Devices\IssuedToken;
@@ -31,6 +33,8 @@ use App\Services\ResultsPrecacheService;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use Dibi\DriverException;
+use Dibi\Event;
 use Lsr\Core\App;
 use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
@@ -160,6 +164,59 @@ final class ImportLimitsTest extends TestCase
     public static function worlds(): iterable {
         yield 'legacy tables' => [false];
         yield 'unified tables' => [true];
+    }
+
+    #[Test]
+    public function the_second_try_saves_the_content_of_the_first_though_the_file_changed(): void {
+        $this->requireDisposableDatabase();
+        $path = (string) tempnam(sys_get_temp_dir(), 'lac') . '.game';
+        file_put_contents($path, preg_replace('/^(SCORING\{)[^,}]*/m', '${1}99999999999', (string) file_get_contents(self::GAME)));
+        $factory = App::getServiceByType(ResultFileVersionFactory::class);
+        $repository = App::getServiceByType(ResultFileImportStateRepository::class);
+        $bus = App::getServiceByType(CommandBus::class);
+        $version = $factory->fromFile($path);
+        $repository->saveSeen($version, 'evo5', ResultFileImportStatus::QUEUED, new DateTimeImmutable());
+        $connection = DB::getConnection()->connection;
+        $listeners = $connection->onEvent;
+        // The console writes over the file between the two tries.
+        $connection->onEvent[] = static function (Event $event) use ($path): void {
+            if ($event->result instanceof DriverException) {
+                file_put_contents($path, 'x');
+            }
+        };
+        try {
+            $result = $bus->dispatch(ImportResultFileCommand::fromQueuedFile(QueuedResultFileImport::fromVersion($version, 'evo5', null)));
+        } finally {
+            $connection->onEvent = $listeners;
+            unlink($path);
+        }
+
+        self::assertSame(ResultFileImportStatus::IMPORTED, $result->status, (string) $result->error);
+        self::assertIsString($result->gameCode);
+        $this->codes[] = $result->gameCode;
+        DB::delete(ResultFileImportStateRepository::TABLE, ['path_hash = %s', $version->pathHash]);
+    }
+
+    #[Test]
+    public function a_save_that_fails_for_another_reason_is_not_tried_again(): void {
+        $this->requireDisposableDatabase();
+        $connection = DB::getConnection()->connection;
+        $connection->nativeQuery("CREATE TRIGGER limits_refuse BEFORE INSERT ON evo5_players FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'");
+        $listeners = $connection->onEvent;
+        $refused = 0;
+        $connection->onEvent[] = static function (Event $event) use (&$refused): void {
+            // One refused row of a player for each try of the save.
+            $refused += (int) ($event->result instanceof DriverException);
+        };
+        try {
+            $result = $this->upload((string) file_get_contents(self::GAME));
+        } finally {
+            $connection->onEvent = $listeners;
+            $connection->nativeQuery('DROP TRIGGER limits_refuse');
+        }
+
+        self::assertNotSame('imported', $result['status'] ?? null);
+        self::assertSame(1, $refused);
     }
 
     #[Test]

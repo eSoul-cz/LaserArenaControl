@@ -203,16 +203,16 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
 
             $this->guardTimeout($startedAt, $command->timeoutSeconds);
             $parseStartedAt = microtime(true);
-            $parse = fn () => $command->content === null
-                ? $this->importer->parse($parser, $command->system, $command->path, $logger)
-                : $this->importer->parseContent(
-                    $parser,
-                    $command->system,
-                    $command->path,
-                    $command->content,
-                    $command->mtime,
-                    $logger,
-                );
+            // Read once: a second try of the save must be of the same content, though the file may have changed since.
+            $content = $command->content ?? (string) file_get_contents($command->path);
+            $parse = fn () => $this->importer->parseContent(
+                $parser,
+                $command->system,
+                $command->path,
+                $content,
+                $command->mtime,
+                $logger,
+            );
             $game = $parse();
             $this->setMetric(
                 'result_file_import_parse_time',
@@ -238,7 +238,7 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 : $this->rewriteCheck->lostVests(
                     $game,
                     $command->system,
-                    static fn (): string => $command->content ?? (string) file_get_contents($command->path),
+                    static fn (): string => $content,
                 );
             if ($lost !== []) {
                 return $this->recordMetrics($command, $this->keepImported($command, $version, $lost, $logger), $startedAt);
@@ -255,7 +255,7 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 $this->gameStartedTime,
                 $logger,
             );
-            if ($result->saveFailed) {
+            if ($result->outOfRange) {
                 // A value no column holds must not lose the game: read it again, a failed save leaves the object half
                 // stored, and save it with such values cut to their column's limit.
                 $logger->warning(

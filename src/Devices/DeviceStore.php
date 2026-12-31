@@ -34,5 +34,7 @@ interface DeviceStore
 
     public function revoke(int $id, DateTimeImmutable $now): void;
 
+    public function setConsoleControl(int $id, bool $on): void;
+
     public function touchLastSeen(int $id, DateTimeImmutable $now): void;
 }

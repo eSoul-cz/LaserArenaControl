@@ -29,10 +29,12 @@ class SystemsSettings extends Controller
     ) {
     }
 
-    public function show(): ResponseInterface {
+    public function show(Request $request): ResponseInterface {
         $this->params = new SystemsSettingsParameters($this->params);
 
         $this->params->systems = System::getAll();
+        // The tab a change of the console's program came from stays open (`?system=`).
+        $open = (int) $request->getGet('system', 0);
         foreach ($this->params->systems as $system) {
             /** @var int $systemId */
             $systemId = $system->id;
@@ -41,6 +43,9 @@ class SystemsSettings extends Controller
             $this->params->columnCounts[$systemId] = $system->columnCount;
             $this->params->rowCounts[$systemId] = $system->rowCount;
             $this->params->agentStatuses[$systemId] = $this->agentStatus->forSystem($systemId);
+            if ($this->params->activeSystem === null || $systemId === $open) {
+                $this->params->activeSystem = $systemId;
+            }
         }
 
         foreach (Vest::getAll() as $vest) {

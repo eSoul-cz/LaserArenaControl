@@ -64,7 +64,8 @@ readonly class DeviceRegistry
     }
 
     /**
-     * Issue a new token for the device; the old one stops working.
+     * Issue a new token for the device; the old one stops working. An agent that drove the console stops doing so:
+     * it has to be given the new token first, and a person switches the control back.
      *
      * @throws DeviceRegistryException
      */
@@ -76,6 +77,7 @@ readonly class DeviceRegistry
         $secret = $this->newSecret();
         $now = $this->clock->now();
         $this->store->replaceTokenHash($id, hash('sha256', $secret), $now);
+        $this->store->setConsoleControl($id, false);
         $device = $this->store->find($id) ?? $device;
 
         return new IssuedToken($device, $id . '.' . $secret);
@@ -122,6 +124,23 @@ readonly class DeviceRegistry
         }
 
         return $device;
+    }
+
+    /**
+     * Whether LAC drives the console of the system through its agent. Off for every newly registered agent; it holds
+     * from the next request on.
+     *
+     * @throws DeviceRegistryException Switching on without a registered agent
+     */
+    public function setConsoleControl(int $systemId, bool $on): void {
+        $agent = $this->agentForSystem($systemId);
+        if ($agent === null) {
+            if ($on) {
+                throw new DeviceRegistryException(sprintf('System %d has no active agent.', $systemId));
+            }
+            return;
+        }
+        $this->store->setConsoleControl($agent->id, $on);
     }
 
     public function agentForSystem(int $systemId): ?Device {

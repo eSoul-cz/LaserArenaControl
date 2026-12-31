@@ -10,11 +10,11 @@
 		<h2>{_'Nastavení LG systémů', context: 'settings'}</h2>
 		<ul class="nav nav-tabs" id="systems" role="tablist">
 			<li class="nav-item" role="presentation" n:foreach="$systems as $system">
-				<button class="nav-link {if $iterator->first}active{/if}" id="system-tab-{$system->id}"
+				<button class="nav-link {if $system->id === $activeSystem}active{/if}" id="system-tab-{$system->id}"
 						data-bs-toggle="tab"
 						data-bs-target="#system-{$system->id}" type="button" role="tab"
 						aria-controls="system-{$system->id}"
-						aria-selected="{if $iterator->first}true{/if}">
+						aria-selected="{if $system->id === $activeSystem}true{else}false{/if}">
 					{$system->name}
 				</button>
 			</li>
@@ -27,7 +27,7 @@
 		</ul>
 		<div class="tab-content" id="systems-content">
 			<div n:foreach="$systems as $system"
-					class="tab-pane row fade system-tab {if $iterator->first}show active{/if}"
+					class="tab-pane row fade system-tab {if $system->id === $activeSystem}show active{/if}"
 					id="system-{$system->id}" role="tabpanel" data-id="{$system->id}"
 					aria-labelledby="system-tab-{$system->id}">
 				{include systemSettings, $system, $vests[$system->id], $vestsGrid[$system->id], $columnCounts[$system->id], $rowCounts[$system->id], $agentStatuses[$system->id]}
@@ -40,6 +40,13 @@
 			</button>
 		</p>
 	</form>
+
+	<div hidden>
+		{foreach $systems as $system}
+			<form id="program-control-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
+				  action="{link ['settings', 'systems', $system->id, 'program', 'control']}"></form>
+		{/foreach}
+	</div>
 
 	<div class="modal fade" id="new-system-modal" tabindex="-1">
 		<div class="modal-dialog modal-xl">
@@ -130,7 +137,7 @@
 {/define}
 
 {define systemSettingsGeneral, App\Models\System $system, App\Agent\AgentStatus $agentStatus}
-	{include agentStatusLine, $agentStatus}
+	{include consoleProgram, $system, $agentStatus}
 	<div class="form-group mb-2">
 		<label class="form-label" for="system-{$system->id}-name">{_'Název systému'}:</label>
 		<input type="text" class="form-control" id="system-{$system->id}-name" name="systems[{$system->id}][name]"
@@ -280,24 +287,56 @@
 	</div>
 {/define}
 
-{define agentStatusLine, App\Agent\AgentStatus $agentStatus}
+{define consoleProgram, App\Models\System $system, App\Agent\AgentStatus $agentStatus}
+	{* Its controls submit the forms after the settings form (`form="..."`), so the autosave does not see them. *}
 	{var $connection = $agentStatus->connection}
-	<p class="mb-3 agent-status" data-agent-state="{$agentStatus->state}">
-		<strong>{_'Agent LaserMaxx PC', context: 'settings'}:</strong>
-		{if $agentStatus->state === App\Agent\AgentStatus::ONLINE}
-			<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
-			{if $connection !== null}
-				<span class="text-muted">
-					{$connection->agent}{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {$connection->state['console']}{/if}{if isset($connection->state['phase'])} ({$connection->state['phase']}){/if}
-				</span>
+	{var $registered = $agentStatus->state !== App\Agent\AgentStatus::NONE}
+	{var $online = $agentStatus->state === App\Agent\AgentStatus::ONLINE}
+	{var $drives = $agentStatus->drivesConsole()}
+	<section class="card text-start mb-4 console-program" data-agent-state="{$agentStatus->state}"
+			 aria-labelledby="console-program-{$system->id}">
+		<div class="card-body">
+			<h4 class="card-title h5" id="console-program-{$system->id}">{_'Program na PC konzole', context: 'settings'}</h4>
+			<p class="mb-2 agent-status">
+				{if $online}
+					<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
+					{if $connection !== null}
+						<span class="text-muted">
+							{$connection->agent}{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {$connection->state['console']}{/if}{if isset($connection->state['phase'])} ({$connection->state['phase']}){/if}
+						</span>
+					{/if}
+				{elseif $registered}
+					<span class="badge text-bg-danger">{_'nepřipojen', context: 'settings'}</span>
+					<span class="text-muted" n:if="$agentStatus->lastSeenAt !== null">
+						{_'naposledy viděn', context: 'settings'} {$agentStatus->lastSeenAt|date:'j. n. Y H:i:s'}
+					</span>
+				{else}
+					<span class="badge text-bg-secondary">{_'není registrován', context: 'settings'}</span>
+				{/if}
+			</p>
+
+			{if $registered}
+				<div class="console-program-control">
+					<strong class="d-block mb-1" id="console-control-{$system->id}">{_'Ovládání konzole', context: 'settings'}</strong>
+					<div class="btn-group flex-wrap" role="group" aria-labelledby="console-control-{$system->id}">
+						<button type="submit" form="program-control-{$system->id}" name="control" value="0"
+								class="btn {if $drives}btn-outline-primary{else}btn-primary{/if}"
+								aria-pressed="{if $drives}false{else}true{/if}">
+							{_'Dosavadní ovládání', context: 'settings'}
+						</button>
+						<button type="submit" form="program-control-{$system->id}" name="control" value="1"
+								class="btn {if $drives}btn-primary{else}btn-outline-primary{/if}"
+								aria-pressed="{if $drives}true{else}false{/if}" n:attr="disabled: !$drives && !$online">
+							{_'Nový program', context: 'settings'}
+						</button>
+					</div>
+					<div class="form-text">
+						{_'Přepnutí platí hned. Živý přenos a výsledky z programu fungují při obou volbách. Nový program zatím umí ovládat jen konzoli EVO-6.', context: 'settings'}
+						<span n:if="!$drives && !$online">{_'Na nový program lze přepnout, až bude připojený.', context: 'errors'}</span>
+					</div>
+				</div>
 			{/if}
-		{elseif $agentStatus->state === App\Agent\AgentStatus::OFFLINE}
-			<span class="badge text-bg-danger">{_'nepřipojen', context: 'settings'}</span>
-			<span class="text-muted" n:if="$agentStatus->lastSeenAt !== null">
-				{_'naposledy viděn', context: 'settings'} {$agentStatus->lastSeenAt|date:'j. n. Y H:i:s'}
-			</span>
-		{else}
-			<span class="badge text-bg-secondary">{_'není registrován', context: 'settings'}</span>
-		{/if}
-	</p>
+
+		</div>
+	</section>
 {/define}

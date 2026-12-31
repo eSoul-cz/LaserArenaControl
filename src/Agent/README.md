@@ -3,6 +3,8 @@
 What LAC offers the LaserMaxx PC agent (`lac-agent`, protocol: `Libraries/lacAgent/docs/protocol.md`, version 0). The code is
 in `src/Agent/` (protocol, state, result upload) and `src/Devices/` (the device registry shared with LAC-37).
 
+How staff connect a console PC and switch its control: [docs/console-program.md](../../docs/console-program.md).
+
 ## Devices and tokens (ADR-P18)
 
 Every external device is a row of `devices` (`type`, `name`, `id_system`, `token_hash`, `created_at`, `rotated_at`,
@@ -69,9 +71,11 @@ been heard from for twice the heartbeat. A failed reply (`ok: false`) comes back
   spawning workers (2 at a time) while the polls hold the rest, so size `num_workers` for the agents you run. A proxy in front must allow 60 s
   idle (the shipped nginx has `proxy_read_timeout 300`). A caller of a command holds a worker for up to its timeout, as the TCP call did.
 - **`GameControl`** (`/control/*`) drives the console through a `ConsoleGateway`: the TCP control app (`LMXController`, the default) or
-  the agent. The agent is used only when `FEATURE_AGENTCONTROL=true` **and** an agent is registered for the system, so the switch is per
-  system; an agent that is registered but offline is a `503` (for `load`, `start`, `stop` and the rest; `/control/status` catches every exception and answers `500` as it did with the TCP app), never a silent fallback. `status` is read from the last `state` while it
-  is fresh (within twice the heartbeat) and asked for otherwise.
+  the agent. The agent is used only while the switch of its device is on (`devices.console_control`, set per system in the
+  settings, read at every request). It is off for a newly registered agent and after a rotated token. An agent that drives the
+  console and is offline is a `503` (for `load`, `start`, `stop` and the rest; `/control/status` catches every exception and answers
+  `500` as it did with the TCP app), never a silent fallback. `status` is read from the last `state` while it is fresh (within
+  twice the heartbeat) and asked for otherwise.
 - **The `load` payload for now**: `mode` (the profile name) and the content of the load file LAC wrote (`0000.game`, base64 in `game`, the name
   in `gameFile`, read from the same directory the game loader writes it to; left out when the file is missing or over 512 KiB). The profile writing and the new loading flow (LAC-40) come later.
 

@@ -277,4 +277,15 @@ final class AgentMessageHandlerTest extends TestCase
         self::assertSame(AgentStatus::OFFLINE, $status->state);
         self::assertSame('lac-agent 0.1.0', $status->toArray()['agent'], 'the last known facts stay for the UI');
     }
+
+    #[Test]
+    public function the_status_says_whether_the_program_drives_the_console(): void {
+        $registry = new DeviceRegistry($this->devices, $this->clock);
+        $reader = new AgentStatusReader($registry, $this->store, $this->clock, heartbeatSeconds: 15);
+        self::assertFalse($reader->forSystem(3)->toArray()['control']);
+
+        $registry->setConsoleControl(3, true);
+
+        self::assertTrue($reader->forSystem(3)->toArray()['control']);
+    }
 }

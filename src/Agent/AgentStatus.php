@@ -30,6 +30,13 @@ final readonly class AgentStatus
     }
 
     /**
+     * Whether LAC drives the console of the system through this agent ({@see Device::$consoleControl}).
+     */
+    public function drivesConsole(): bool {
+        return $this->device?->consoleControl === true;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array {
@@ -46,6 +53,7 @@ final readonly class AgentStatus
             'game'           => $console['game'] ?? null,
             'queue'          => $console['queue'] ?? null,
             'lastResult'     => $this->connection?->lastResult,
+            'control'        => $this->drivesConsole(),
         ];
     }
 }

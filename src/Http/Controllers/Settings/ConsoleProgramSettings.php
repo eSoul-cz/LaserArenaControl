@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Settings;
+
+use App\Agent\AgentStatusReader;
+use App\Devices\DeviceRegistry;
+use App\Models\System;
+use Lsr\Core\Controllers\Controller;
+use Lsr\Core\Requests\Dto\ErrorResponse;
+use Lsr\Core\Requests\Dto\SuccessResponse;
+use Lsr\Core\Requests\Enums\ErrorType;
+use Lsr\Core\Requests\Request;
+use Psr\Http\Message\ResponseInterface;
+
+/**
+ * The program on a system's console PC (`lac-agent`) in the settings: which control drives the console.
+ */
+class ConsoleProgramSettings extends Controller
+{
+    public function __construct(
+        private readonly DeviceRegistry    $registry,
+        private readonly AgentStatusReader $status,
+    ) {
+    }
+
+    /**
+     * `control` 1: the program drives the console; 0: the control used without it. From the next request on.
+     */
+    public function control(System $system, Request $request): ResponseInterface {
+        $control = $request->getPost('control');
+        if ($control !== '0' && $control !== '1') {
+            return $this->refuse(lang('Chyba při validaci dat'), 400);
+        }
+        $systemId = (int) $system->id;
+        // Switching to a program that is not there only breaks loading; the way back is always open.
+        if ($control === '1' && ! $this->status->forSystem($systemId)->isOnline()) {
+            return $this->refuse(lang('Na nový program lze přepnout, až bude připojený.', context: 'errors'), 409);
+        }
+        $this->registry->setConsoleControl($systemId, $control === '1');
+        return $this->respond(new SuccessResponse());
+    }
+
+    private function refuse(string $message, int $status): ResponseInterface {
+        return $this->respond(new ErrorResponse($message, ErrorType::VALIDATION), $status);
+    }
+}

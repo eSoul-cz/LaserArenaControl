@@ -12,6 +12,7 @@ tables:
 			`rotated_at` datetime DEFAULT NULL,
 			`revoked_at` datetime DEFAULT NULL,
 			`last_seen_at` datetime DEFAULT NULL,
+			`console_control` tinyint(1) NOT NULL DEFAULT 0,
 			`active_agent_system` int(11) unsigned GENERATED ALWAYS AS (IF(`revoked_at` IS NULL AND `type` = 'agent', `id_system`, NULL)) VIRTUAL,
 			PRIMARY KEY (`id_device`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -19,6 +20,8 @@ tables:
 		modifications:
 			0.1:
 				- 'ADD `active_agent_system` int(11) unsigned GENERATED ALWAYS AS (IF(`revoked_at` IS NULL AND `type` = ''agent'', `id_system`, NULL)) VIRTUAL'
+			0.2:
+				- 'ADD `console_control` tinyint(1) NOT NULL DEFAULT 0'
 		indexes:
 			-
 				name: 'type_system'

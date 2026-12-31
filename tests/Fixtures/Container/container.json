@@ -650,6 +650,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Http\\Controllers\\Settings\\ConsoleProgramSettings": {
+            "type": "App\\Http\\Controllers\\Settings\\ConsoleProgramSettings",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Http\\Controllers\\Settings\\Gate": {
             "type": "App\\Http\\Controllers\\Settings\\Gate",
             "tags": {
@@ -4157,6 +4164,11 @@
                 "#App\\Http\\Controllers\\Results"
             ]
         ],
+        "App\\Http\\Controllers\\Settings\\ConsoleProgramSettings": [
+            [
+                "#App\\Http\\Controllers\\Settings\\ConsoleProgramSettings"
+            ]
+        ],
         "App\\Http\\Controllers\\Settings\\Gate": [
             [
                 "#App\\Http\\Controllers\\Settings\\Gate"
@@ -4781,6 +4793,7 @@
                 "#App\\Http\\Controllers\\Public\\Music",
                 "#App\\Http\\Controllers\\Public\\NewGame",
                 "#App\\Http\\Controllers\\Results",
+                "#App\\Http\\Controllers\\Settings\\ConsoleProgramSettings",
                 "#App\\Http\\Controllers\\Settings\\Gate",
                 "#App\\Http\\Controllers\\Settings\\Modes",
                 "#App\\Http\\Controllers\\Settings\\Music",
@@ -4985,6 +4998,7 @@
                 "#App\\Http\\Controllers\\Public\\Music",
                 "#App\\Http\\Controllers\\Public\\NewGame",
                 "#App\\Http\\Controllers\\Results",
+                "#App\\Http\\Controllers\\Settings\\ConsoleProgramSettings",
                 "#App\\Http\\Controllers\\Settings\\Gate",
                 "#App\\Http\\Controllers\\Settings\\Modes",
                 "#App\\Http\\Controllers\\Settings\\Music",

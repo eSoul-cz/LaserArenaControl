@@ -6,6 +6,7 @@ import {addSystemVests, deleteVest} from '../../api/endpoints/settings/systems';
 
 export default function initSystemsSettings() {
 	(document.querySelectorAll('.vest') as NodeListOf<HTMLDivElement>).forEach(initVest);
+	initConsolePrograms();
 
 	// Init draggable elements
 	document.querySelectorAll<HTMLDivElement>('.vests-layout').forEach(initGrid);
@@ -46,6 +47,26 @@ export default function initSystemsSettings() {
 			});
 		}
 	}
+}
+
+/** The program on the console PC: which control drives the console. */
+function initConsolePrograms(): void {
+	document.querySelectorAll<HTMLFormElement>('.console-program-form').forEach(form => {
+		form.addEventListener('submit', async e => {
+			e.preventDefault();
+			const data = new FormData(form, e.submitter);
+			startLoading();
+			try {
+				await fetchPost(form.action, data);
+				const url = new URL(window.location.href);
+				url.searchParams.set('system', form.dataset.system);
+				window.location.replace(url);
+			} catch (error) {
+				stopLoading(false);
+				await triggerNotificationError(error);
+			}
+		});
+	});
 }
 
 function initGrid(wrapper : HTMLDivElement) {

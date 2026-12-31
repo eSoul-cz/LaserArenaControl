@@ -277,9 +277,9 @@ readonly class LiveEventIntake
     /**
      * The state counted again from the kept events of the game, when they tell more than it holds: of this run before
      * `$next`, and of the runs before it. Events may be missing between them and `$next`, so the counts are marked
-     * incomplete.
+     * incomplete. A picture already kept for the hidden end stays: counted again it could hold what happened since.
      */
-    private function recalled(LiveGameState $game, LiveEvent $next, string $now): LiveGameState {
+    private function recalled(LiveGameState $game, LiveEvent $next, string $now, int $minutes): LiveGameState {
         if ($this->history === null) {
             return $game;
         }
@@ -294,14 +294,27 @@ readonly class LiveEventIntake
 
         $state = $game->uncounted();
         foreach ($earlier as $event) {
-            $state = $state->apply($event, $now);
+            $state = $this->replayed($state, $event, $now, $minutes);
         }
         $state = $state->renumbered();
         foreach ($own as $event) {
-            $state = $state->apply($event, $now);
+            $state = $this->replayed($state, $event, $now, $minutes);
         }
         $last = $own === [] ? $earlier[count($earlier) - 1] : $own[count($own) - 1];
-        return $state->withMissed(is_string($last->data['at'] ?? null) ? $last->data['at'] : $last->at);
+        $state = $state->withMissed(is_string($last->data['at'] ?? null) ? $last->data['at'] : $last->at);
+        return $game->frozen === null ? $state : $state->withFrozen($game->frozen);
+    }
+
+    /**
+     * A kept event applied again, with the hidden end decided as at its own time: the picture from before it holds only
+     * what happened before.
+     */
+    private function replayed(LiveGameState $state, LiveEvent $event, string $now, int $minutes): LiveGameState {
+        $next = $state->apply($event, $now);
+        $at = $minutes > 0
+            ? LiveGameView::parse(is_string($event->data['at'] ?? null) ? $event->data['at'] : $event->at, $this->clock->now()->getTimezone())
+            : null;
+        return $at === null ? $next : $next->freezing($state, $at, $minutes);
     }
 
     /**
@@ -371,7 +384,7 @@ readonly class LiveEventIntake
                 $game = new LiveGameState($systemId, $run, $gameSeq);
                 // Heard from its middle and nothing stored: the state may be lost with the store.
                 if ( ! LiveGameState::opens($event)) {
-                    $game = $this->recalled($game, $event, $now);
+                    $game = $this->recalled($game, $event, $now, $minutes);
                 }
             }
             if ($search !== null && $search['gameSeq'] === $gameSeq && $game->game === null) {
@@ -382,6 +395,7 @@ readonly class LiveEventIntake
                             ->withRules($search['rules']?->toArray(), $search['version']),
                         $event,
                         $now,
+                        $minutes,
                     );
                 $search = null;
             }

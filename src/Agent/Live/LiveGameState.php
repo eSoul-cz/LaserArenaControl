@@ -288,7 +288,7 @@ final readonly class LiveGameState
             return $this;
         }
         // A game first heard of in its hidden end has no picture from before it.
-        $snapshot = $before->lastSeq > 0 ? ['frozen' => null] + $before->toArray() : [];
+        $snapshot = $before->lastSeq > 0 || $before->lastAt !== null ? ['frozen' => null] + $before->toArray() : [];
         return self::fromArray(['frozen' => $snapshot] + $this->toArray());
     }
 
@@ -341,6 +341,13 @@ final readonly class LiveGameState
             'partial'      => $this->partial,
             'lostEvents'   => $this->lostEvents,
         ] + $empty->toArray());
+    }
+
+    /**
+     * @param array<string, mixed>|array{} $frozen The picture kept for the hidden end ({@see freezing()})
+     */
+    public function withFrozen(array $frozen): self {
+        return self::fromArray(['frozen' => $frozen] + $this->toArray());
     }
 
     /**

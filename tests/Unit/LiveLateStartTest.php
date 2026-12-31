@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
+use Tests\Support\Agent\FixedLiveHiddenEnd;
 use Tests\Support\Agent\FixedLiveRules;
 use Tests\Support\Agent\FixedLiveSystemDirectory;
 use Tests\Support\Agent\InMemoryLiveHistory;
@@ -49,13 +50,14 @@ final class LiveLateStartTest extends TestCase
         rmdir($this->dir);
     }
 
-    private function intake(): LiveEventIntake {
+    private function intake(?int $hiddenMinutes = null): LiveEventIntake {
         return new LiveEventIntake(
             $this->store,
             new InProcessLiveEventPublisher(),
             $this->clock,
             new LockFactory(new InMemoryStore()),
             $this->rules,
+            $hiddenMinutes === null ? null : new FixedLiveHiddenEnd($hiddenMinutes),
             history: $this->history,
         );
     }
@@ -159,6 +161,23 @@ final class LiveLateStartTest extends TestCase
 
         self::assertSame(2, $this->rules->searches);
         self::assertSame(200, $this->view()->players[0]['score']);
+    }
+
+    #[Test]
+    public function the_picture_before_the_hidden_end_is_counted_again_from_before_it_only(): void {
+        $this->history->keep(
+            'run',
+            new LiveEvent(1, 'phase', ['at' => '2026-12-22T19:00:00', 'phase' => 'playing', 'plannedEnd' => '2026-12-22T19:15:00'], null, 1, '0259.game', '2026-12-22T19:00:00'),
+            self::hit(2, 1, 3, '0259.game', at: '2026-12-22T19:13:00'),
+            self::hit(3, 1, 3, '0259.game', at: '2026-12-22T19:14:20'),
+        );
+        $this->clock->modify('2026-12-22 19:14:40');
+
+        $this->intake(1)->accept(1, 'run', [self::hit(4, 1, 3, '0259.game', at: '2026-12-22T19:14:30')]);
+
+        $game = $this->store->game(1, 'run', 1);
+        self::assertSame(3, $game?->hits);
+        self::assertSame(1, $game->frozen['hits'] ?? null);
     }
 
     /**

@@ -7,12 +7,17 @@ namespace Tests\Integration;
 use App\Competition\Models\League;
 use App\Core\App;
 use App\Core\Info;
+use App\GameModels\Game\GameModes\AbstractMode;
+use App\Gate\Widgets\MusicCount;
 use App\Http\Controllers\Api\Gates;
+use Lsr\Caching\Cache;
+use Lsr\Db\DB;
 use Lsr\Interfaces\RequestInterface;
 use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
+use ReflectionProperty;
 use Tests\Support\DisposableDatabase;
 use Tests\Support\DrivesHttpWorker;
 use Tests\Support\RecordingLogger;
@@ -100,6 +105,27 @@ final class WorkerStateDatabaseTest extends TestCase
         }
 
         self::assertSame(500, $response->getStatusCode(), 'No gate was asked.');
+    }
+
+    #[Test]
+    public function a_widget_counts_the_modes_that_are_rankable_now(): void {
+        $this->requireDisposableDatabase();
+        $widget = App::getServiceByType(MusicCount::class);
+        assert($widget instanceof MusicCount);
+        $rankable = new ReflectionProperty(MusicCount::class, 'rankableModeIds');
+        $before = $rankable->getValue($widget);
+        self::assertNotEmpty($before);
+        $mode = (int) array_first($before);
+        DB::update(AbstractMode::TABLE, ['rankable' => false], ['id_mode = %i', $mode]);
+        try {
+            $cache = App::getService('cache');
+            assert($cache instanceof Cache);
+            $cache->clean([Cache::Tags => [AbstractMode::TABLE]]);
+
+            self::assertNotContains($mode, $rankable->getValue($widget));
+        } finally {
+            DB::update(AbstractMode::TABLE, ['rankable' => true], ['id_mode = %i', $mode]);
+        }
     }
 
     private function page(string $method, string $path, string $language): RequestInterface {

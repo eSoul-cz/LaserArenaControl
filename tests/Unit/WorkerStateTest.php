@@ -8,11 +8,13 @@ use App\Core\App;
 use App\Core\Workers\JobsWorker;
 use App\Core\Workers\SavedSettings;
 use App\Core\Workers\WorkerPools;
+use App\GameModels\Game\Lasermaxx\Evo5\Game;
 use App\GameModels\Game\PrintStyle;
 use App\GameModels\StaticCache;
 use App\Gate\Models\GateScreenModel;
 use App\Gate\Screens\GateScreen;
 use App\Gate\Screens\ImageScreen;
+use App\Gate\Screens\Results\ResultsScreen;
 use App\Gate\Settings\ImageScreenType;
 use App\Gate\Settings\ImageSettings;
 use App\Http\Controllers\Api\Debug;
@@ -176,6 +178,15 @@ final class WorkerStateTest extends TestCase
             unlink($file);
             @unlink(LOG_DIR . 'logs.zip');
         }
+    }
+
+    #[Test]
+    public function a_results_screen_shows_each_game_on_a_screen_of_its_own(): void {
+        $results = GateScreen::fresh(ResultsScreen::getDiKey());
+        assert($results instanceof ResultsScreen);
+        $game = new Game();
+
+        self::assertNotSame($results->modeScreen($game), $results->modeScreen($game));
     }
 
     #[Test]

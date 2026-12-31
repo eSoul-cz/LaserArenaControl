@@ -465,6 +465,18 @@ final class SessionGroupSyncTest extends TestCase
     }
 
     #[Test]
+    public function the_sheet_points_to_the_page_laserliga_names(): void {
+        $group = SessionGroupWorld::birthday();
+        $latest = array_last($this->ok('GET', '/groups/' . $group)['gamesPlayed'])['code'];
+        self::assertStringContainsString('liga.test/g/' . $latest, $this->print($group));
+
+        $this->deliver($group, url: self::PAGE);
+        $sheet = $this->print($group);
+        self::assertStringContainsString('liga.test/game/group/MS0xMi0x', $sheet);
+        self::assertStringNotContainsString('liga.test/g/' . $latest, $sheet);
+    }
+
+    #[Test]
     public function a_group_without_anybody_or_a_game_waits_until_there_is_something_to_show(): void {
         $group = $this->ok('POST', '/groups', ['name' => 'Prázdná'])['id'];
         $this->sync->sync();

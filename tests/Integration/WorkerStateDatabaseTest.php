@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Competition\Models\League;
 use App\Core\App;
 use Lsr\Interfaces\RequestInterface;
+use Lsr\Orm\ModelRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
@@ -52,6 +54,25 @@ final class WorkerStateDatabaseTest extends TestCase
                 $responses,
             ),
         );
+    }
+
+    #[Test]
+    public function a_league_deleted_after_it_was_looked_up_is_not_found_again(): void {
+        $this->requireDisposableDatabase();
+        $league = new League();
+        $league->name = 'Worker state';
+        $league->idPublic = 987_654;
+        self::assertTrue($league->save());
+        try {
+            self::assertNotNull(League::getByPublicId(987_654));
+            self::assertTrue($league->delete());
+            // What a worker drops between two requests
+            ModelRepository::clearInstances();
+
+            self::assertNull(League::getByPublicId(987_654));
+        } finally {
+            $league->delete();
+        }
     }
 
     private function page(string $method, string $path, string $language): RequestInterface {

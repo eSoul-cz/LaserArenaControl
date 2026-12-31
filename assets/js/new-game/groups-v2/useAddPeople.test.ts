@@ -10,6 +10,7 @@ import { useAddPeople } from './useAddPeople';
 import { useGroupStore } from './useGroupStore';
 import { useVestPeople } from './useVestPeople';
 
+vi.mock('@/design-system/ui/announce', async (original) => ({ ...(await original()), announce: vi.fn() }));
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
 vi.mock('@/utils/http', async (original) => ({ ...(await original()), request: vi.fn(() => Promise.resolve([])) }));
 await loadTexts(['sessionGroups', 'shell', 'game', 'setup']);

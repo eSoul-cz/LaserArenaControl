@@ -344,6 +344,13 @@ final readonly class LiveGameState
     }
 
     /**
+     * The same game under another result file than it was taken for, with nothing counted or read yet.
+     */
+    public function renamed(string $file, ?string $start): self {
+        return self::fromArray(['game' => $file, 'gameStart' => $start, 'rules' => null, 'rulesVersion' => null] + $this->uncounted()->toArray());
+    }
+
+    /**
      * @param array<string, mixed>|array{} $frozen The picture kept for the hidden end ({@see freezing()})
      */
     public function withFrozen(array $frozen): self {

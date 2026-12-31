@@ -399,6 +399,16 @@ readonly class LiveEventIntake
                     );
                 $search = null;
             }
+            // The file a running game was taken for (see findRunning()) was another: the console names it at the end. What
+            // was counted for the other file's game is not of this one.
+            if ($this->history !== null && $game->game !== null && $event->game !== null && $event->game !== $game->game) {
+                $renamed = $game->renamed($event->game, $event->gameStart);
+                if (isset($files[$event->game])) {
+                    [$version, $rules] = $files[$event->game];
+                    $renamed = $renamed->withRules($rules?->toArray(), $version);
+                }
+                $game = $this->recalled($renamed, $event, $now, $minutes);
+            }
             // Joined while it was being played (the agent restarted): it ends when the game seen before was to end.
             if (
                 $game->lastSeq === 0 && $game->plannedEnd === null && $runningUntil !== null

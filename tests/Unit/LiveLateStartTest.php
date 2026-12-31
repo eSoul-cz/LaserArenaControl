@@ -180,6 +180,20 @@ final class LiveLateStartTest extends TestCase
         self::assertSame(1, $game->frozen['hits'] ?? null);
     }
 
+    #[Test]
+    public function another_name_at_the_end_drops_what_was_counted_for_the_file_the_game_was_taken_for(): void {
+        $this->history->keep('first', self::hit(1, 1, 3, '0258.game', start: '2026-12-22T19:00:00'), self::hit(2, 1, 3, '0258.game', start: '2026-12-22T19:00:00'));
+        $this->history->keep('late', self::joined(1), self::hit(2, 2, 4));
+        $this->rules->running = ['file' => '0258.game', 'start' => '2026-12-22T19:00:00'];
+        $this->intake->accept(1, 'late', [self::joined(1), self::hit(2, 2, 4, partial: true)]);
+        self::assertSame(3, $this->store->game(1, 'late', 1)?->hits);
+
+        $this->intake->accept(1, 'late', [new LiveEvent(3, 'phase', ['at' => '2026-12-22T19:15:00', 'phase' => 'over'], null, 1, '0259.game', '2026-12-22T19:01:00', true)]);
+
+        $game = $this->store->game(1, 'late', 1);
+        self::assertSame(['0259.game', 1, '2026-12-22T19:01:00'], [$game->game, $game->hits, $game->gameStart]);
+    }
+
     /**
      * A result file of a game as the console has it: its planned end stands in it from the start, the time of the
      * download only once the game is over and the packs were read.

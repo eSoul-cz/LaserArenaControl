@@ -28,6 +28,8 @@ final readonly class AgentStatus
         public ?Device           $device = null,
         public ?AgentConnection  $connection = null,
         public ?DateTimeImmutable $lastSeenAt = null,
+        /** @var array{machine: string, other: string}|null Set while a second program uses the same token */
+        public ?array             $conflict = null,
     ) {
     }
 
@@ -88,6 +90,7 @@ final readonly class AgentStatus
             'lastResult'     => $this->connection?->lastResult,
             'control'        => $this->drivesConsole(),
             'clockSkew'      => $this->clockSkew(),
+            'conflict'       => $this->conflict,
         ];
     }
 }

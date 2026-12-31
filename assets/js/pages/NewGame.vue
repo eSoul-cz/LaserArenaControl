@@ -458,6 +458,7 @@ function cornerState() {
             :agent-name="live.agentName.value"
             :program-lost="live.programLost.value"
             :clock-skew="live.clockSkew.value"
+            :conflict="live.conflict.value"
             :settings-url="live.settingsUrl"
             :snapshot="live.snapshot.value"
             :teams="teams"

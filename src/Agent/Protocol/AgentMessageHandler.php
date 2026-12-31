@@ -79,6 +79,44 @@ readonly class AgentMessageHandler
     }
 
     /**
+     * A request of a program whose session a program of another run has taken over with the same token: two programs
+     * are running. The current one keeps the session, and the older one's messages are not taken, so its state and hits
+     * do not mix with the current game; staff are told. Once the current one falls silent, the older one is asked to say
+     * hello again and takes over.
+     *
+     * @param string $run The run the request names, empty from a program that names none
+     * @param string $body The request's lines; a `hello` among them opens its own session
+     * @return list<array<string, mixed>>|null What to answer it, null when the request is not of another program
+     */
+    public function fromOtherProgram(Device $device, string $run, string $body): ?array {
+        if ($run === '') {
+            return null;
+        }
+        $first = json_decode(explode("\n", ltrim($body), 2)[0], true);
+        if (is_array($first) && ($first['type'] ?? null) === 'hello') {
+            return null;
+        }
+
+        $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
+        $lock->acquire(true);
+        try {
+            $connection = $this->store->connection($device->id);
+            if ($connection === null || $connection->run === '' || $connection->run === $run) {
+                return null;
+            }
+            $now = $this->clock->now();
+            if ($now->getTimestamp() - $connection->lastSeenAt->getTimestamp()
+                > self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds) {
+                return [$this->error(AgentErrorCode::INVALID, 'Send hello first.')];
+            }
+            $this->store->saveConnection($device->id, $connection->withOther($run, $now));
+            return [];
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * An empty request (the agent's long poll) is a sign of life.
      */
     public function touch(Device $device): void {
@@ -315,18 +353,25 @@ readonly class AgentMessageHandler
                 $capabilities[] = mb_substr($capability, 0, 40);
             }
         }
+        $run = $this->text($message['run'] ?? null) ?? '';
+        // A program that says hello again keeps what it replaced before; a new run remembers the one it takes over from.
+        $replaced = $old !== null && $old->run !== $run ? [$old->run, $old->machine] : [$old->replacedRun ?? '', $old->replacedMachine ?? ''];
         $this->store->saveConnection(
             $device->id,
             new AgentConnection(
                 $session,
                 $this->text($message['agent'] ?? null) ?? '',
                 $this->text($message['machine'] ?? null) ?? '',
-                $this->text($message['run'] ?? null) ?? '',
+                $run,
                 $this->text($message['console'] ?? null) ?? '',
                 $capabilities,
                 $now,
                 $now,
                 tokenRotatedAt: $device->rotatedAt?->getTimestamp(),
+                replacedRun: $replaced[0],
+                replacedMachine: $replaced[1],
+                otherSeenAt: $old !== null && $old->run === $run ? $old->otherSeenAt : null,
+                otherMachine: $old !== null && $old->run === $run ? $old->otherMachine : '',
             ),
         );
 

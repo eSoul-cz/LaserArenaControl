@@ -30,6 +30,8 @@ use Psr\Http\Message\ResponseInterface;
 class AgentEndpoint extends ApiController
 {
     public const string TOKEN_HEADER = 'X-Device-Token';
+    /** The agent's run, on every request: tells two programs with one token apart. */
+    public const string RUN_HEADER = 'X-Agent-Run';
     /** A body of agent messages: a few events, a state, replies; one line is at most 1 MiB. */
     public const int MAX_MESSAGES_BYTES = 8388608;
     /** The longest a request is held for commands; a proxy in front must allow 60 s of idle. */
@@ -57,6 +59,14 @@ class AgentEndpoint extends ApiController
 
         // Only a request with nothing in it is a long poll: a body is answered at once, `wait` or not.
         $poll = trim($body) === '';
+        $other = $this->messages->fromOtherProgram($device, $request->getHeaderLine(self::RUN_HEADER), $body);
+        if ($other !== null) {
+            // Its long poll is held like any other, so that it does not ask again at once; no command is its.
+            if ($poll && $other === [] && $wait > 0) {
+                $this->commands->drain($device->id, 'other-program', $wait);
+            }
+            return $this->answer($other);
+        }
         $answers = [];
         if ( ! $poll) {
             $answers = $this->messages->handleBody($device, $body);
@@ -75,9 +85,16 @@ class AgentEndpoint extends ApiController
             $this->messages->touch($device);
         }
 
+        return $this->answer([...$answers, ...array_map(static fn ($command): array => $command->toMessage(), $commands)]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     */
+    private function answer(array $messages): ResponseInterface {
         $lines = '';
-        foreach ([...$answers, ...array_map(static fn ($command): array => $command->toMessage(), $commands)] as $answer) {
-            $lines .= json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        foreach ($messages as $message) {
+            $lines .= json_encode($message, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
         }
         return $this->respond($lines, 200, ['Content-Type' => 'application/x-ndjson']);
     }

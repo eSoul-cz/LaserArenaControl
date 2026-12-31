@@ -58,6 +58,13 @@ answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello`
 token was heard within twice the heartbeat, in a session opened with the current token). It only reads: it opens no session, takes no queued command and does not count
 as a sign of life. An older LAC answers `404`.
 
+**Two programs with one token.** The agent names its run in `X-Agent-Run` on every request. A request of a run whose
+session a newer `hello` took over means both programs are running: while the newer one is heard from, the older one's
+messages and polls are answered with nothing (its state and hits do not mix into the current game, and no command reaches
+it), and `GET /api/agents` says `conflict: {machine, other}`, which the new game page shows as a warning. Once the newer
+one is silent for twice the heartbeat, the older one is told to say `hello` again and takes over. A program that names no
+run is taken as before. Result uploads are accepted from either: the same content is imported once.
+
 ## Commands to the agent (LAC-34)
 
 `load`, `loadStart`, `start`, `end`, `status`, `retryDownload`, `cancelDownload` (and `update`) are sent by

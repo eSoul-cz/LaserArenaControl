@@ -35,6 +35,8 @@ const props = defineProps<{
     settingsUrl?: string;
     /** Seconds the console PC's clock differs from LAC's, when more than it may. */
     clockSkew?: number | null;
+    /** A second program uses the same token; `machine` is the computer LAC listens to. */
+    conflict?: { machine: string } | null;
 }>();
 const folded = defineModel<boolean>('folded', { default: true });
 
@@ -138,6 +140,14 @@ const count = (value: number | null | undefined) => value ?? '–';
                 <strong>{{ langText('live.control.lost') }}</strong>
             </p>
             <p>{{ langText('live.control.lostHint') }}</p>
+            <a v-if="settingsUrl" :href="settingsUrl">{{ langText('live.control.settings') }}</a>
+        </div>
+        <div v-else-if="conflict" class="app-live-panel__lost" role="alert">
+            <p>
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                <strong>{{ langText('live.control.conflict') }}</strong>
+            </p>
+            <p>{{ langText('live.control.conflictHint', { machine: conflict.machine }) }}</p>
             <a v-if="settingsUrl" :href="settingsUrl">{{ langText('live.control.settings') }}</a>
         </div>
         <AppFold :open="!folded">

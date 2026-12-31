@@ -24,6 +24,8 @@ final readonly class AgentConnection
      * @param ResultState|null $lastResult The last `result` message
      * @param int|null $tokenRotatedAt When the token the session was opened with replaced an earlier one (Unix time);
      *                                 null for a device's first token
+     * @param string $replacedRun The run whose session this one took over, with the computer it ran on
+     * @param DateTimeImmutable|null $otherSeenAt When a program of another run last called with the same token
      */
     public function __construct(
         public string            $session,
@@ -38,64 +40,40 @@ final readonly class AgentConnection
         public ?DateTimeImmutable $stateAt = null,
         public ?array            $lastResult = null,
         public ?int              $tokenRotatedAt = null,
+        public string            $replacedRun = '',
+        public string            $replacedMachine = '',
+        public ?DateTimeImmutable $otherSeenAt = null,
+        public string            $otherMachine = '',
     ) {
     }
 
     public function withSeen(DateTimeImmutable $at): self {
-        return new self(
-            $this->session,
-            $this->agent,
-            $this->machine,
-            $this->run,
-            $this->console,
-            $this->capabilities,
-            $this->connectedAt,
-            $at,
-            $this->state,
-            $this->stateAt,
-            $this->lastResult,
-            $this->tokenRotatedAt,
-        );
+        return self::fromArray(['lastSeenAt' => $at->format(DATE_ATOM)] + $this->toArray());
     }
 
     /**
      * @param ConsoleState $state
      */
     public function withState(array $state, DateTimeImmutable $at): self {
-        return new self(
-            $this->session,
-            $this->agent,
-            $this->machine,
-            $this->run,
-            $this->console,
-            $this->capabilities,
-            $this->connectedAt,
-            $at,
-            $state,
-            $at,
-            $this->lastResult,
-            $this->tokenRotatedAt,
-        );
+        $stamp = $at->format(DATE_ATOM);
+        return self::fromArray(['state' => $state, 'stateAt' => $stamp, 'lastSeenAt' => $stamp] + $this->toArray());
     }
 
     /**
      * @param ResultState $result
      */
     public function withResult(array $result, DateTimeImmutable $at): self {
-        return new self(
-            $this->session,
-            $this->agent,
-            $this->machine,
-            $this->run,
-            $this->console,
-            $this->capabilities,
-            $this->connectedAt,
-            $at,
-            $this->state,
-            $this->stateAt,
-            $result,
-            $this->tokenRotatedAt,
-        );
+        return self::fromArray(['lastResult' => $result, 'lastSeenAt' => $at->format(DATE_ATOM)] + $this->toArray());
+    }
+
+    /**
+     * Another program of the same token still calls ({@see AgentMessageHandler::fromOtherProgram()}).
+     */
+    public function withOther(string $run, DateTimeImmutable $at): self {
+        return self::fromArray([
+            'otherSeenAt'  => $at->format(DATE_ATOM),
+            'otherMachine' => $run === $this->replacedRun ? $this->replacedMachine : '',
+        ] + $this->toArray());
     }
 
     /**
@@ -115,6 +93,10 @@ final readonly class AgentConnection
             'stateAt'        => $this->stateAt?->format(DATE_ATOM),
             'lastResult'     => $this->lastResult,
             'tokenRotatedAt' => $this->tokenRotatedAt,
+            'replacedRun'    => $this->replacedRun,
+            'replacedMachine' => $this->replacedMachine,
+            'otherSeenAt'    => $this->otherSeenAt?->format(DATE_ATOM),
+            'otherMachine'   => $this->otherMachine,
         ];
     }
 
@@ -142,6 +124,10 @@ final readonly class AgentConnection
             isset($data['stateAt']) ? new DateTimeImmutable((string) $data['stateAt']) : null,
             $result,
             isset($data['tokenRotatedAt']) ? (int) $data['tokenRotatedAt'] : null,
+            (string) ($data['replacedRun'] ?? ''),
+            (string) ($data['replacedMachine'] ?? ''),
+            isset($data['otherSeenAt']) ? new DateTimeImmutable((string) $data['otherSeenAt']) : null,
+            (string) ($data['otherMachine'] ?? ''),
         );
     }
 }

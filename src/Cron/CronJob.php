@@ -8,6 +8,8 @@ use App\Core\Telemetry\FlushingSchedulerHook;
 use App\Core\Telemetry\Telemetry;
 use App\Core\Workers\OpenTransaction;
 use App\Core\Workers\SavedSettings;
+use App\GameModels\StaticCache;
+use Lsr\Orm\ModelRepository;
 use Lsr\Scheduler\SchedulerJobContext;
 use Lsr\Scheduler\SchedulerJobInterface;
 use RuntimeException;
@@ -32,6 +34,9 @@ abstract readonly class CronJob implements SchedulerJobInterface
         $callers = OpenTransaction::exists();
         try {
             SavedSettings::reload();
+            // As between the requests and tasks of the workers: the models a run loaded are not the next one's
+            ModelRepository::clearInstances();
+            StaticCache::clear();
             $this->execute();
         } catch (Throwable $e) {
             $logger = Telemetry::logger(LOG_DIR, 'cron');

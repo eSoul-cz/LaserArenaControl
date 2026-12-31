@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Cron\CronJob;
+use App\GameModels\Game\PrintStyle;
+use App\GameModels\StaticCache;
 use DateTimeImmutable;
 use Lsr\Scheduler\SchedulerJobContext;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Spiral\RoadRunner\Metrics\Metrics;
+use stdClass;
 
 final class CronJobTest extends TestCase
 {
@@ -72,5 +75,30 @@ final class CronJobTest extends TestCase
         };
 
         $job->run(new SchedulerJobContext('fine', new DateTimeImmutable(), null));
+    }
+    #[Test]
+    public function a_job_starts_without_what_the_run_before_kept_of_the_game_models(): void {
+        $seen = new stdClass();
+        $job = new readonly class ($this->createStub(Metrics::class), $seen) extends CronJob {
+            public function __construct(Metrics $metrics, private stdClass $seen) {
+                parent::__construct($metrics);
+            }
+
+            protected function metricLabel(): string {
+                return 'statics';
+            }
+
+            protected function execute(): void {
+                $this->seen->kept = PrintStyle::$gotVars;
+            }
+        };
+        PrintStyle::$gotVars = true;
+        try {
+            $job->run(new SchedulerJobContext('statics', new DateTimeImmutable(), null));
+
+            self::assertFalse($seen->kept, 'The job saw what an earlier run kept.');
+        } finally {
+            StaticCache::clear();
+        }
     }
 }

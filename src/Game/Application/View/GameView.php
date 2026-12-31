@@ -226,7 +226,11 @@ class GameView
 
     /** Whether the game is over and imported */
     public function isFinished(): bool {
-        return $this->loadedAt === null && $this->domain->isFinished(new DateTimeImmutable());
+        // A view without a load time is of a stored game, which is over once its result is whole: as `Game::isFinished()`
+        // of the legacy tables, whatever the console's clock says of its end.
+        return $this->loadedAt === null
+            && (($this->start !== null && $this->end !== null && $this->importTime !== null)
+                || $this->domain->isFinished(new DateTimeImmutable()));
     }
 
     /** Whether the game has started, its preparation included */

@@ -1,5 +1,5 @@
 import DraggableGrid from '../../components/draggableGrid';
-import {fetchPost} from '../../includes/apiClient';
+import {fetchPost, ResponseError} from '../../includes/apiClient';
 import {startLoading, stopLoading} from '../../loaders';
 import {triggerNotificationError} from '../../includes/notifications';
 import {addSystemVests, deleteVest} from '../../api/endpoints/settings/systems';
@@ -49,15 +49,29 @@ export default function initSystemsSettings() {
 	}
 }
 
-/** The program on the console PC: which control drives the console. */
+/** The program on the console PC: which control it is, its pairing file and disconnecting it. */
 function initConsolePrograms(): void {
+	// The address the page is open at is the usual one for the console PC too; "localhost" never is.
+	if (!['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
+		document.querySelectorAll<HTMLInputElement>('.program-lac-url').forEach(input => {
+			input.value ||= window.location.origin;
+		});
+	}
+
 	document.querySelectorAll<HTMLFormElement>('.console-program-form').forEach(form => {
 		form.addEventListener('submit', async e => {
 			e.preventDefault();
+			if (form.dataset.confirm && !confirm(form.dataset.confirm)) {
+				return;
+			}
 			const data = new FormData(form, e.submitter);
 			startLoading();
 			try {
-				await fetchPost(form.action, data);
+				if (form.hasAttribute('data-download')) {
+					await download(form.action, data);
+				} else {
+					await fetchPost(form.action, data);
+				}
 				const url = new URL(window.location.href);
 				url.searchParams.set('system', form.dataset.system);
 				window.location.replace(url);
@@ -67,6 +81,21 @@ function initConsolePrograms(): void {
 			}
 		});
 	});
+}
+
+/** Saves the file the form's action answers with. */
+async function download(action: string, data: FormData): Promise<void> {
+	const response = await fetch(action, {method: 'POST', body: data, headers: {Accept: 'application/json'}});
+	if (!response.ok) {
+		throw new ResponseError(response);
+	}
+	const link = document.createElement('a');
+	link.href = URL.createObjectURL(await response.blob());
+	link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'lac-agent-pairing.json';
+	link.click();
+	// The browser takes the content before the page is loaded again.
+	await new Promise(resolve => setTimeout(resolve, 500));
+	URL.revokeObjectURL(link.href);
 }
 
 function initGrid(wrapper : HTMLDivElement) {

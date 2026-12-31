@@ -1091,6 +1091,10 @@
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
+        "console.pairing": {
+            "type": "App\\Devices\\ConsolePairing",
+            "tags": []
+        },
         "container": {
             "type": "Nette\\DI\\Container",
             "tags": []
@@ -3277,6 +3281,11 @@
         "App\\DataObjects\\Theme": [
             [
                 "theme"
+            ]
+        ],
+        "App\\Devices\\ConsolePairing": [
+            [
+                "console.pairing"
             ]
         ],
         "App\\Devices\\DeviceRegistry": [
@@ -6272,7 +6281,9 @@
     },
     "parameters": {
         "agent": {
-            "heartbeatSeconds": 15
+            "caFile": "",
+            "heartbeatSeconds": 15,
+            "programFile": ""
         },
         "constants": {
             "appDir": "{ROOT}/",

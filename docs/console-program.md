@@ -12,6 +12,24 @@ Keep LaserMaxxControl installed and running on the console PC: it is the way bac
 A newly registered program and a rotated token start on the previous control.
 The protocol and the tokens are described in [src/Agent/README.md](../src/Agent/README.md).
 
+## Connect a console PC
+
+In the same place open *Připojit počítač konzole*, check the address of LAC as the console PC reaches it (not `localhost`) and download.
+Follow the steps shown there on the console PC.
+The download registers the program for the system and holds its only token; the program deletes the file once it has read it.
+A new download ends the previous token and puts the system back on the previous control.
+*Odpojit program* revokes the token.
+
+The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC has the program's binary:
+
+| Variable in `.env` | |
+|---|---|
+| `LAC_AGENT_PROGRAM` | the program to hand out, `private/lac-agent.exe` when not set; take the Windows build that fits the console PC |
+| `LAC_AGENT_CA_FILE` | PEM file of the authority of LAC's certificate (or the self-signed certificate), when Windows does not trust it by itself, for example `private/lac-ca.pem`; only its certificates go into the pairing file |
+
+Both paths are as the application sees them (inside its container), relative to the application or absolute.
+Restart the application after changing them (`docker compose restart php` on an arena).
+
 ## What to watch
 
 The settings show whether the program is connected, how many results wait or were refused, the last result and a difference of more than 2 s between the clocks of the two computers.

@@ -189,6 +189,8 @@ POST    /settings/systems -> App\Http\Controllers\Settings\SystemsSettings::save
 POST    /settings/systems/create -> App\Http\Controllers\Settings\SystemsSettings::create [] name=
 POST    /settings/systems/{id}/add-vests -> App\Http\Controllers\Settings\SystemsSettings::addVests [] name=
 POST    /settings/systems/{id}/program/control -> App\Http\Controllers\Settings\ConsoleProgramSettings::control [] name=
+POST    /settings/systems/{id}/program/pairing -> App\Http\Controllers\Settings\ConsoleProgramSettings::pairing [] name=
+POST    /settings/systems/{id}/program/revoke -> App\Http\Controllers\Settings\ConsoleProgramSettings::revoke [] name=
 POST    /settings/tables -> App\Arena\Tables\Controllers\SettingsController::saveTables [] name=
 POST    /settings/tables/new -> App\Arena\Tables\Controllers\SettingsController::addTable [] name=
 POST    /settings/tables/{id}/delete -> App\Arena\Tables\Controllers\SettingsController::deleteTable [] name=

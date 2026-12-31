@@ -29,4 +29,6 @@ class SystemsSettingsParameters extends TemplateParameters
     public array $agentStatuses = [];
     /** Id of the system whose tab is open */
     public ?int $activeSystem = null;
+    /** Whether the download for a console PC carries the program itself */
+    public bool $programAvailable = false;
 }

@@ -16,6 +16,10 @@ A token is `<device id>.<43 base64url characters>` (256 random bits) and travels
 of the secret part is stored; the token is printed once, when it is issued. Rotating replaces the hash (the old token
 stops working at once), revoking keeps the row and frees the system.
 
+A console PC is normally connected in the settings of the system, which registers the agent (or rotates its token) and
+downloads the pairing file `lac-agent-pairing.json` the program sets itself up from (`App\Devices\ConsolePairing`, format
+version 1). The commands below do the same by hand.
+
 ```sh
 php bin/console agent:register <system id or name> [name]   # prints the token once
 php bin/console agent:list [--revoked]                      # registry and connection state

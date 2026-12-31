@@ -126,6 +126,20 @@ final class AgentCommandsTest extends TestCase
     }
 
     #[Test]
+    public function the_self_test_leaves_a_queued_command_for_the_running_program(): void {
+        $this->hello();
+        $this->queue->push($this->agent->device->id, $this->session(), new AgentCommand('c-check', AgentCommandType::START), 30);
+
+        $response = InProcessClient::send('GET', '/api/agent/v0/check?system=1', null, ['X-Device-Token' => $this->agent->token]);
+
+        self::assertSame(200, $response->getStatusCode());
+        $answer = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame([1, true, true], [$answer['check'], $answer['systemMatches'], $answer['connected']]);
+        self::assertSame(401, InProcessClient::send('GET', '/api/agent/v0/check?system=1')->getStatusCode());
+        self::assertSame(['c-check'], array_column(self::lines($this->poll('')), 'id'));
+    }
+
+    #[Test]
     public function a_new_hello_drops_the_commands_of_the_old_session(): void {
         $this->hello();
         $old = $this->session();

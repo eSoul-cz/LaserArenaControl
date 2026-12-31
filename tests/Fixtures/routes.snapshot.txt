@@ -7,6 +7,7 @@ DELETE  /settings/tables/{id} -> App\Arena\Tables\Controllers\SettingsController
 DELETE  /settings/tips/{id} -> App\Http\Controllers\Settings\TipsSettings::remove [] name=
 DELETE  /settings/vests/{id} -> App\Http\Controllers\Settings\SystemsSettings::deleteVest [] name=
 GET     / -> App\Http\Controllers\NewGame::show [App\Http\Inertia\VuePageMiddleware] name=dashboard
+GET     /api/agent/v0/check -> App\Http\Controllers\Api\AgentEndpoint::check [] name=
 GET     /api/agent/v0/update -> App\Http\Controllers\Api\AgentUpdateEndpoint::manifest [] name=
 GET     /api/agent/v0/update/{version}/{platform} -> App\Http\Controllers\Api\AgentUpdateEndpoint::download [] name=
 GET     /api/agents -> App\Http\Controllers\Api\AgentStatus::list [] name=

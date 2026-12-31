@@ -44,6 +44,7 @@ final class LiveLabels
                 domain: 'gate',
             ),
             'interrupted'     => lang('Přenos přerušen, agent neodpovídá', context: 'live', domain: 'gate'),
+            'busLost'         => lang('Přenos přerušen, agent nemá spojení s konzolí', context: 'live', domain: 'gate'),
             'unscored'        => lang('U této hry se body živě nepočítají', context: 'live', domain: 'gate'),
             'hitsColumn'      => lang('Zásahy', context: 'live', domain: 'gate'),
             'deathsColumn'    => lang('Zasažen', context: 'live', domain: 'gate'),

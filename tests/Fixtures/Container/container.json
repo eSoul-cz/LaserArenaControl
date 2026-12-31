@@ -933,6 +933,10 @@
             "type": "App\\Gate\\Settings\\GateLiveHiddenEnd",
             "tags": []
         },
+        "agent.live.history": {
+            "type": "App\\Agent\\Live\\ArchivedLiveHistory",
+            "tags": []
+        },
         "agent.live.intake": {
             "type": "App\\Agent\\Live\\LiveEventIntake",
             "tags": []
@@ -2613,6 +2617,11 @@
                 "agent.commands.queue"
             ]
         ],
+        "App\\Agent\\Live\\ArchivedLiveHistory": [
+            [
+                "agent.live.history"
+            ]
+        ],
         "App\\Agent\\Live\\LiveEventIntake": [
             [
                 "agent.live.intake"
@@ -2631,6 +2640,11 @@
         "App\\Agent\\Live\\LiveHiddenEnd": [
             [
                 "agent.live.hiddenEnd"
+            ]
+        ],
+        "App\\Agent\\Live\\LiveHistory": [
+            [
+                "agent.live.history"
             ]
         ],
         "App\\Agent\\Live\\LiveModeNames": [

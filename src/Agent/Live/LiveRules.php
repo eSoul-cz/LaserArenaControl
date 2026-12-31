@@ -13,6 +13,9 @@ use DateTimeImmutable;
  *
  * The bus says who hit whom, nothing else. A game whose score depends on something else (shots, accuracy, special
  * players, switching teams) has no live score at all: {@see $unsupported} says why, and no score is guessed.
+ *
+ * Where the teams are secret or change during the game (the colour game "Barvičky", switching teams), the teams of the
+ * file are not to be shown: {@see $teamsHidden}.
  */
 final readonly class LiveRules
 {
@@ -48,6 +51,7 @@ final readonly class LiveRules
         public int     $hitByMine = 0,
         public int     $powerPoints = 0,
         public array   $mines = [],
+        public bool    $teamsHidden = false,
     ) {
     }
 
@@ -114,10 +118,11 @@ final readonly class LiveRules
 
         // A style that is on and gives points for what no hit says.
         $awards = static fn (string $key): bool => (int) ($lines[$key][0][0] ?? 0) !== 0 && (int) ($lines[$key][0][1] ?? 0) !== 0;
+        $switching = (int) ($lines['SWITCHSTYLE'][0][0] ?? 0) !== 0;
         $unsupported = match (true) {
             ! in_array((int) $style[5], [0, 1], true) => self::UNSUPPORTED_STYLE,
             $special => self::UNSUPPORTED_SPECIAL,
-            (int) ($lines['SWITCHSTYLE'][0][0] ?? 0) !== 0 => self::UNSUPPORTED_SWITCH,
+            $switching => self::UNSUPPORTED_SWITCH,
             (int) $scoring[5] !== 0 => self::UNSUPPORTED_SHOTS,
             (int) $scoring[11] !== 0 => self::UNSUPPORTED_ACCURACY,
             (int) $scoring[14] !== 0 => self::UNSUPPORTED_ENCOURAGEMENT,
@@ -146,7 +151,14 @@ final readonly class LiveRules
             (int) $scoring[4],
             (int) $scoring[16],
             $mines,
+            // Style type 2 is the colour game, whatever its name.
+            (int) $style[5] === 2 || $switching || self::isColourGame($style[0]),
         );
+    }
+
+    /** Whether the name of a mode is of the colour game, "Barvičky". */
+    public static function isColourGame(string $mode): bool {
+        return str_contains(mb_strtolower($mode), 'barvi');
     }
 
     /** A time the console allows for a pack that is out, else null. */
@@ -160,16 +172,30 @@ final readonly class LiveRules
      */
     public static function startedAt(string $contents): ?DateTimeImmutable {
         $lines = self::lines($contents);
-        foreach ([$lines['GAME'][0][2] ?? '', $lines['TIMING'][0][3] ?? ''] as $value) {
-            // The console writes 2000-01-01 for "not yet".
-            $date = strlen($value) === 14 && ! str_starts_with($value, '2000')
-                ? DateTimeImmutable::createFromFormat('YmdHis', $value)
-                : false;
-            if ($date !== false) {
-                return $date;
-            }
-        }
-        return null;
+        return self::date($lines['GAME'][0][2] ?? '') ?? self::date($lines['TIMING'][0][3] ?? '');
+    }
+
+    /**
+     * Since when the game of the file is played (from its entry when the console wrote no start of play), and whether
+     * its results have been downloaded. The planned end stands in the file from the start on, so it tells nothing.
+     *
+     * @return array{start: DateTimeImmutable, finished: bool}|null Null while it has not started
+     */
+    public static function played(string $contents): ?array {
+        $lines = self::lines($contents);
+        $start = self::date($lines['TIMING'][0][3] ?? '') ?? self::date($lines['GAME'][0][2] ?? '');
+        return $start === null ? null : [
+            'start'    => $start,
+            'finished' => self::date($lines['GAME'][0][3] ?? '') !== null,
+        ];
+    }
+
+    /** A date of the file; the console writes 2000-01-01 for "not yet". */
+    private static function date(string $value): ?DateTimeImmutable {
+        $date = strlen($value) === 14 && ! str_starts_with($value, '2000')
+            ? DateTimeImmutable::createFromFormat('YmdHis', $value)
+            : false;
+        return $date === false ? null : $date;
     }
 
     /**
@@ -200,7 +226,9 @@ final readonly class LiveRules
                 continue;
             }
             $known = $this->players[$player['vest']] ?? null;
-            if ($known === null || ( ! $this->solo && $known['team'] !== (is_int($player['team'] ?? null) ? $player['team'] : 0))) {
+            // Where the colours change, the console's ranking has the ones of the moment.
+            $fixed = ! $this->solo && ! $this->teamsHidden;
+            if ($known === null || ($fixed && $known['team'] !== (is_int($player['team'] ?? null) ? $player['team'] : 0))) {
                 return false;
             }
         }
@@ -226,6 +254,7 @@ final readonly class LiveRules
             'hitByMine'   => $this->hitByMine,
             'powerPoints' => $this->powerPoints,
             'mines'       => $this->mines,
+            'teamsHidden' => $this->teamsHidden,
         ];
     }
 
@@ -259,6 +288,7 @@ final readonly class LiveRules
             (int) ($data['hitByMine'] ?? 0),
             (int) ($data['powerPoints'] ?? 0),
             array_map(strval(...), (array) ($data['mines'] ?? [])),
+            (bool) ($data['teamsHidden'] ?? false),
         );
     }
 }

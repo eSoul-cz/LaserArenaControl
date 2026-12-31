@@ -47,6 +47,7 @@ $agentGroup->post('messages', [AgentEndpoint::class, 'messages']);
 $agentGroup->post('results', [AgentEndpoint::class, 'results']);
 $agentGroup->get('update', [AgentUpdateEndpoint::class, 'manifest']);
 $agentGroup->get('update/{version}/{platform}', [AgentUpdateEndpoint::class, 'download']);
+$agentGroup->get('check', [AgentEndpoint::class, 'check']);
 $apiGroup->get('agents', [AgentStatus::class, 'list']);
 $apiGroup->get('live/{id}', [LiveGame::class, 'show']);
 

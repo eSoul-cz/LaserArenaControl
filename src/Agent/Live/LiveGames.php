@@ -44,16 +44,18 @@ readonly class LiveGames
      * @param bool $full The staff's view: also the hidden end of the game
      */
     public function view(LiveGameState $game, string $systemType, bool $full = false): LiveGameView {
+        $connection = $this->agents?->forSystem($game->systemId)->connection;
         $view = LiveGameView::fromState(
             $game,
             $systemType,
             $this->clock->now(),
             // The last heartbeat, not the last request: a long poll of a dead agent is answered, and counted, much later.
-            $this->agents?->forSystem($game->systemId)->connection?->stateAt,
+            $connection?->stateAt,
             // As long as the results would be shown.
             (int) ($this->config?->getConfig('ENV')['GAME_RESULTS_TIME'] ?? Constants::GAME_RESULTS_TIME),
             $this->modeNames,
             $this->powerSeconds(),
+            ($connection?->state['bus'] ?? null) === 'down',
         );
         if ($full || ! LiveGameView::isSecret($view->remainingSeconds, $this->hiddenEnd?->minutes() ?? 0)) {
             return $view;

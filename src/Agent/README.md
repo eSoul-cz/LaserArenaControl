@@ -50,7 +50,7 @@ is `application/x-ndjson`: LAC's messages for them, in order.
 |---|---|
 | `hello` (`v` 0, `system`, `agent`, `machine`, `run`, `console`, `capabilities`) | `welcome` (`session`, `v`, `time`, `heartbeatSeconds`), or `error` `unsupportedVersion` / `invalid` (the token is for another system) |
 | `ping` | `pong` with the same `at` |
-| `state` | nothing; the last state is kept for the UI |
+| `state` | nothing; the last state is kept for the UI and the live screens (`bus`) |
 | `result` | nothing; the last one is kept for the UI |
 | anything before `hello` | `error` `invalid` ("Send hello first") |
 | a line that is not JSON or has no `type` | `error` `invalid`; the other lines are still handled |
@@ -60,6 +60,11 @@ The messages of one device are handled one body at a time (a lock per device), s
 state with an older one. A call with a missing, malformed, rotated-away or revoked token gets `401`. The agent posts a batch (its `state` and a
 `ping`) every `heartbeatSeconds`; there is no connection to close. LAC counts every message as a sign of life and shows
 the agent offline when it was silent for twice the heartbeat (`agent.heartbeatSeconds`, default 15).
+
+`GET /api/agent/v0/check?system=<hello.system>` with the same token is the agent's self-test beside the running program: it
+answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello` makes) and `connected` (the program with this
+token was heard within twice the heartbeat, in a session opened with the current token). It only reads: it opens no session, takes no queued command and does not count
+as a sign of life. An older LAC answers `404`.
 
 ## Commands to the agent (LAC-34)
 
@@ -104,8 +109,15 @@ been heard from for twice the heartbeat. A failed reply (`ok: false`) comes back
   without a broken connection) and `merged` (snapshots replaced by a newer one, harmless) are running totals, kept at their
   highest value per run and shown at `/api/live/{id}`.
 - An event that arrives more than 10 s after the agent observed it is a replay of the agent's buffer; the published update says
-  `replayed`. `game` and `gameStart` of the game state match it to the result file imported later; `partial` says the feed
-  joined a game late.
+  `replayed`. `game` and `gameStart` of the game state match it to the result file imported later; `partial` says hits are
+  missing: the agent joined the game late or lost the console's bus while it ran. A `peers` event with `partial` marks the
+  current game incomplete at once.
+- **A game not heard from its start.** An agent that joined it while it was running knows no result file: the running one is
+  searched for in the system's results folder (the newest file that has started, has not ended and can still be running at
+  the event's time; again after 10 s, at most 10 times), and its rules, name and start go to the game. The name the console
+  gives at the end replaces it and its rules when they differ. What was kept of the game (`live_events`, `LiveHistory`) is
+  counted again when the state holds none of it: the live state was lost, or the agent was restarted and numbers the game
+  anew. Such counts are marked incomplete.
 - The **state per game** (`LiveGameState`: phase, start, planned end, remaining seconds, hit count, the last ranking, scores
   time, lost events) is rebuilt from the events and kept in Redis per system, run and `gameSeq`. The newest `gameSeq` is the
   current game. A `results` or `idle` phase marks a game ended.
@@ -158,11 +170,16 @@ transport) reads `GET /api/live/{system id}`, at once when the hub pushes an upd
 
 - **`view`** in the answer of `/api/live/{id}` is `App\Agent\Live\LiveGameView`: the phase, the remaining time (to the planned end of the
   console, else from the last `remaining` checkpoint), the seconds to the start while the players enter, whether the feed is stale (nothing
-  heard for 10 minutes), and each player's and team's hits, deaths, streaks and approximate score. The bus carries no scores: `LiveScores`
+  heard for 10 minutes), and each player's and team's hits, deaths, streaks and approximate score. `interrupted` says the screen
+  does not follow the game: the agent is silent, or (`busLost`) it answers and its `state` says `bus: down`, so it hears nothing
+  of the console. The bus carries no scores: `LiveScores`
   computes them from the hits with the `ScoreCalculator` of lsr/lg-domain by the rules `ResultFileLiveRules` reads from the running game's
   result file. Without rules, or for a game whose points depend on more than hits, there is no score. Not every hit arrives, so the result
   file stays the score. Units from 53 on are mines, not players (`LiveScores::FIRST_MINE`): a hit on one counts for nobody, one by a mine
-  is a death.
+  is a death. Hits of vest numbers the game does not have are stray ones and left out; above one hit in ten (and more than 3)
+  the rules are taken for another game's and there is no score.
+- **Hidden and switching teams** (`teamsHidden`: the colour game "Barvičky", switching teams): no player has a team, there are
+  no team totals and nothing is drawn in a team's colour. The API's `game` and `events` still carry what the console said.
 - **Powers** (`power` events, from the console's log: the bus says nothing of them): one per pack, a new one replaces the old. A shield
   lasts until the next hit on its pack or its "off"; spy and stealth 30 s, blast 20 s when no "off" comes (`LIVE_SPY_SECONDS`,
   `LIVE_STEALTH_SECONDS`, `LIVE_BLAST_SECONDS`). Every "on" adds `SCORING[16]` to the live score, except a team's pickup

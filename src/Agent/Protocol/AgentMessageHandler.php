@@ -35,6 +35,8 @@ use Throwable;
 readonly class AgentMessageHandler
 {
     public const int PROTOCOL_VERSION = 0;
+    /** The format of the answer to the agent's self-test. */
+    private const int CHECK_FORMAT = 1;
     /** An agent that was not heard from for this many heartbeats is considered offline. */
     public const int OFFLINE_AFTER_HEARTBEATS = 2;
     public const int MAX_LINE_BYTES = 1048576;
@@ -42,6 +44,8 @@ readonly class AgentMessageHandler
     public const float LOCK_TTL_SECONDS = 30.0;
 
     private const int MAX_TEXT = 200;
+    /** What an agent says of the console's bus; one that does not listen to it says nothing. */
+    private const array BUS_STATES = ['up', 'down'];
     private const array CONSOLE_STATES = ['STANDBY', 'ARMED', 'PLAYING', 'DOWNLOAD', 'UNKNOWN'];
     private const array PHASES = ['idle', 'setup', 'entry', 'playing', 'over', 'results'];
     private const array RESULT_STATUSES = ['queued', 'uploaded', 'retry', 'rejected'];
@@ -92,6 +96,36 @@ readonly class AgentMessageHandler
 
     public function heartbeatSeconds(): int {
         return $this->heartbeatSeconds;
+    }
+
+    /**
+     * What `GET /api/agent/v0/check` answers to the agent's self-test: whether the token and the system fit together and
+     * whether the program that runs with the token is heard. It only reads: no session is opened or ended, no command
+     * is taken and the connection is not marked as heard.
+     *
+     * @param string $system What the agent sends as `hello.system`
+     * @return array{check: int, v: int, time: string, systemMatches: bool, connected: bool}
+     */
+    public function check(Device $device, string $system): array {
+        $connection = $device->systemId === null ? null : $this->store->connection($device->id);
+        $now = $this->clock->now();
+        return [
+            'check'         => self::CHECK_FORMAT,
+            'v'             => self::PROTOCOL_VERSION,
+            'time'          => $this->time($now),
+            'systemMatches' => $this->isOwnSystem($device, $system),
+            // As the UI's "online": a session of a token replaced since is of a program that can no longer call.
+            'connected'     => $connection !== null
+                && $connection->tokenRotatedAt === $device->rotatedAt?->getTimestamp()
+                && $now->getTimestamp() - $connection->lastSeenAt->getTimestamp()
+                <= self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds,
+        ];
+    }
+
+    /** Whether the name is the id or the name of the system the device was registered for. */
+    private function isOwnSystem(Device $device, string $system): bool {
+        $known = $device->systemId === null ? null : $this->systems->find($device->systemId);
+        return $known !== null && in_array(mb_strtolower($system), array_map(mb_strtolower(...), $known->identifiers()), true);
     }
 
     /**
@@ -262,12 +296,7 @@ readonly class AgentMessageHandler
             return $this->error(AgentErrorCode::UNSUPPORTED_VERSION, 'This LAC speaks protocol version 0.');
         }
         $system = $message['system'] ?? null;
-        $known = $device->systemId === null ? null : $this->systems->find($device->systemId);
-        if (
-            $known === null
-            || ! is_string($system)
-            || ! in_array(mb_strtolower($system), array_map(mb_strtolower(...), $known->identifiers()), true)
-        ) {
+        if ( ! is_string($system) || ! $this->isOwnSystem($device, $system)) {
             return $this->error(AgentErrorCode::INVALID, 'This token does not belong to that system.');
         }
 
@@ -312,7 +341,7 @@ readonly class AgentMessageHandler
 
     /**
      * @param array<string, mixed> $message
-     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, queue?: array{pending?: int, rejected?: int}}
+     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, bus?: string, queue?: array{pending?: int, rejected?: int}}
      */
     private function state(array $message): array {
         $console = is_string($message['console'] ?? null) ? $message['console'] : 'UNKNOWN';
@@ -322,6 +351,9 @@ readonly class AgentMessageHandler
         }
         if (is_string($message['phase'] ?? null) && in_array($message['phase'], self::PHASES, true)) {
             $state['phase'] = $message['phase'];
+        }
+        if (in_array($message['bus'] ?? null, self::BUS_STATES, true)) {
+            $state['bus'] = $message['bus'];
         }
         if (in_array($message['download'] ?? null, ['running', 'question'], true)) {
             $state['download'] = $message['download'];

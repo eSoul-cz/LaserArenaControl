@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { LivePlayer, LiveView } from './liveFeed';
-import { renderRanking } from './liveRender';
+import type { LiveHit, LivePlayer, LiveView } from './liveFeed';
+import { renderHits, renderRanking, renderWarnings } from './liveRender';
 
 const player = (vest: number, power: LivePlayer['power'] = null): LivePlayer => ({
     vest,
@@ -72,5 +72,42 @@ describe('the moving border of a stealth row', () => {
         render(player(1, { type: 'spy', since: '12:00:01', left: null }), player(2, { type: 'shield', since: '12:00:01', left: null }));
         expect(edges('P1')).toHaveLength(0);
         expect(edges('P2')).toHaveLength(0);
+    });
+});
+
+describe('the warnings of a feed that does not follow the game', () => {
+    const labels = { interrupted: 'no agent', busLost: 'no console' };
+    const said = (extra: Partial<LiveView>, silent = false): string[] => {
+        const box = document.createElement('div');
+        renderWarnings(box, { ...view(), unscored: null, ...extra }, labels, silent);
+        return [...box.children].map((line) => line.textContent!);
+    };
+
+    it('names the lost console bus, not a silent agent', () => {
+        expect(said({ interrupted: true, busLost: true })).toEqual(['no console']);
+        expect(said({ interrupted: true })).toEqual(['no agent']);
+    });
+
+    it('says the agent when the screen itself hears nothing, whatever the last view said', () => {
+        expect(said({ interrupted: true, busLost: true }, true)).toEqual(['no agent']);
+    });
+});
+
+describe('a game with hidden teams', () => {
+    const hidden = { ...view({ ...player(1), team: null }, { ...player(2), team: null }), teamsHidden: true, phase: 'playing' } as LiveView;
+    const coloured = (element: Element): string[] =>
+        [...element.querySelectorAll('*')].flatMap((child) => [...child.classList]).filter((name) => /team-/.test(name));
+
+    it('draws no row in a team colour', () => {
+        const list = document.createElement('ol');
+        renderRanking(list, hidden, {});
+        expect(coloured(list)).toEqual([]);
+        expect((list.children[0] as HTMLElement).style.getPropertyValue('--pack')).toBe('');
+    });
+
+    it('draws no name of a hit in the colour the console gave with it', () => {
+        const list = document.createElement('ul');
+        renderHits(list, [{ seq: 1, t: 4, shooter: 1, target: 2, targetTeam: 1 } as LiveHit], hidden, {}, 5);
+        expect(coloured(list)).toEqual([]);
     });
 });

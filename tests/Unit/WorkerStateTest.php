@@ -7,15 +7,18 @@ namespace Tests\Unit;
 use App\Core\App;
 use App\Core\Workers\JobsWorker;
 use App\Core\Workers\SavedSettings;
+use App\Core\Workers\WorkerPools;
 use App\GameModels\Game\PrintStyle;
 use App\GameModels\StaticCache;
 use App\Gate\Models\GateScreenModel;
 use App\Gate\Screens\ImageScreen;
 use App\Gate\Settings\ImageScreenType;
 use App\Gate\Settings\ImageSettings;
+use App\Http\Controllers\Api\Debug;
 use App\Http\Controllers\Api\Logs;
 use App\Services\GameHighlight\GameHighlightService;
 use Lsr\Core\Config;
+use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\RequestFactory;
 use Lsr\Roadrunner\Lifecycle\ServiceResetter;
 use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
@@ -26,6 +29,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionProperty;
+use Spiral\Goridge\RPC\AsyncRPCInterface;
 use Spiral\RoadRunner\Jobs\Task\ReceivedTaskInterface;
 use Tests\Support\RecordingLogger;
 use Tracy\Debugger;
@@ -170,6 +174,37 @@ final class WorkerStateTest extends TestCase
             unlink($file);
             @unlink(LOG_DIR . 'logs.zip');
         }
+    }
+
+    #[Test]
+    public function the_workers_are_replaced_when_the_debug_switch_is_written(): void {
+        $file = PRIVATE_DIR . 'config.ini';
+        $config = (string) file_get_contents($file);
+        $reset = [];
+        $rpc = $this->createStub(AsyncRPCInterface::class);
+        $rpc->method('call')->willReturn(['http', 'jobs']);
+        $rpc->method('callIgnoreResponse')->willReturnCallback(
+            static function (string $method, mixed $service) use (&$reset): void {
+                $reset[] = [$method, $service];
+            },
+        );
+        $debug = new Debug(new WorkerPools($rpc));
+        $factory = App::getServiceByType(RequestFactory::class);
+        assert($factory instanceof RequestFactory);
+        // Not `init()`: it reads the session
+        new ReflectionProperty(Controller::class, 'request')->setValue(
+            $debug,
+            $factory->fromPsrRequest(new Psr17Factory()->createServerRequest('POST', 'http://localhost/api/debug')),
+        );
+        try {
+            $debug->disable();
+            $debug->enable();
+        } finally {
+            file_put_contents($file, $config);
+        }
+
+        $round = [['resetter.Reset', 'http'], ['resetter.Reset', 'jobs']];
+        self::assertSame([...$round, ...$round], $reset);
     }
 
     private function imageScreen(): ImageScreen {

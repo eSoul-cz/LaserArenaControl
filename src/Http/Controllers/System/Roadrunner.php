@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\System;
 
+use App\Core\Workers\WorkerPools;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Request;
 use OpenApi\Attributes as OA;
@@ -16,6 +17,7 @@ class Roadrunner extends Controller
     public function __construct(
         private readonly AsyncRPCInterface $rpc,
         private readonly MetricsInterface  $metrics,
+        private readonly WorkerPools       $pools,
     ) {
     }
 
@@ -39,18 +41,10 @@ class Roadrunner extends Controller
         $service = $request->getPost('service', 'all');
         $this->metrics->add('reset_called', 1, [$service]);
         if ($service === 'all') {
-            $this->resetAll();
+            $this->pools->restart();
         } else {
             $this->rpc->callIgnoreResponse('resetter.Reset', $service);
         }
         return $this->respond('Restarting...');
-    }
-
-    private function resetAll(): void {
-        /** @var string[] $list */
-        $list = $this->rpc->call('resetter.List', true);
-        foreach ($list as $service) {
-            $this->rpc->callIgnoreResponse('resetter.Reset', $service);
-        }
     }
 }

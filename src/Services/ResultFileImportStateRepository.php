@@ -205,7 +205,6 @@ readonly class ResultFileImportStateRepository
                 'queued_at' => $now,
                 'processing_version' => null,
                 'processing_started_at' => null,
-                'retry_at' => null,
                 'attempts%sql' => 'attempts + 1',
             ],
             [

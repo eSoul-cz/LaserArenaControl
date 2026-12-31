@@ -231,6 +231,12 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 return $this->recordMetrics($command, $this->stale($command, 'stale-after-import', $state), $startedAt);
             }
 
+            // Read again because its game-over time was waited out: finished, though the console's clock may say not yet.
+            $settled = $state->retryAt !== null && $state->retryAt->getTimestamp() <= $this->clock->now()->getTimestamp();
+            if ($settled) {
+                $game->settle();
+            }
+
             $lost = $command->force || ! $game->isFinished()
                 ? []
                 : $this->rewriteCheck->lostVests(
@@ -544,7 +550,9 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
             };
             // A final result read before its game-over time passed stays as it is: read it again then.
             $gameOverAt = ResultFileImporter::gameOverAt($result->unfinishedGame);
-            $retryAt = $gameOverAt === null ? null : $now->setTimestamp($gameOverAt + 1);
+            // By LAC's own clock no longer than the game-over time: the console's may be ahead by any amount.
+            $after = $result->unfinishedGame->timing->after ?? 0;
+            $retryAt = $gameOverAt === null ? null : $now->setTimestamp(min($gameOverAt, $now->getTimestamp() + $after) + 1);
             match ($status) {
                 ResultFileImportStatus::LOADED => $this->stateRepository->markLoaded($version, $now, $retryAt),
                 ResultFileImportStatus::STARTED => $this->stateRepository->markStarted($version, $now, $retryAt),

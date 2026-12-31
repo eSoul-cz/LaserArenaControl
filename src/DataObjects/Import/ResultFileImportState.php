@@ -33,6 +33,8 @@ readonly class ResultFileImportState
         public ?DateTimeInterface     $createdAt = null,
         public ?DateTimeInterface     $updatedAt = null,
         public ?string                $content = null,
+        /** When an unfinished result is to be read again: the end of its game-over time, kept by a requeue */
+        public ?DateTimeInterface     $retryAt = null,
     ) {
     }
 
@@ -63,6 +65,7 @@ readonly class ResultFileImportState
             createdAt: self::date(self::value($row, 'created_at')),
             updatedAt: self::date(self::value($row, 'updated_at')),
             content: self::nullableString(self::value($row, 'content')),
+            retryAt: self::date(self::value($row, 'retry_at')),
         );
     }
 

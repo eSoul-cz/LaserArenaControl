@@ -171,7 +171,7 @@ readonly class ResultFileImporter
         $isRecentlyStarted = $game->start !== null && ($now - $game->start->getTimestamp()) <= $gameStartedTime;
 
         $gameOverAt = self::gameOverAt($game);
-        $isGameOverPending = $gameOverAt !== null && $now <= $gameOverAt;
+        $isGameOverPending = ! $game->isSettled() && $gameOverAt !== null && $now <= $gameOverAt;
 
         if ($isGameOverPending || ! $game->isFinished()) {
             $logger->debug('Game is not finished');

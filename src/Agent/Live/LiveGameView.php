@@ -89,7 +89,10 @@ final readonly class LiveGameView
      * What the console PC's clock shows now, to compare the times of a game with.
      */
     public static function consoleNow(DateTimeImmutable $now, int $clockOffset): DateTimeImmutable {
-        return $clockOffset === 0 ? $now : $now->setTimestamp($now->getTimestamp() - $clockOffset);
+        // setTimestamp() drops the fraction of the second.
+        return $clockOffset === 0
+            ? $now
+            : $now->setTimestamp($now->getTimestamp() - $clockOffset)->setMicrosecond((int) $now->format('u'));
     }
 
     /**

@@ -60,10 +60,16 @@ export function useLivePanel(systemId: number, eventsUrl: string) {
         }
     }
 
+    let asked = 0;
+    let shown = 0;
     async function loadAgents(): Promise<void> {
         if (document.hidden) return;
+        const turn = ++asked;
         try {
             const { agents } = await request<{ agents: AgentState[] }>('/api/agents');
+            // An answer slower than the one after it is old news.
+            if (turn < shown) return;
+            shown = turn;
             agent.value = agents.find((candidate) => candidate.system.id === systemId) ?? null;
             if (agent.value !== null && agent.value.state !== 'none') start();
         } catch {

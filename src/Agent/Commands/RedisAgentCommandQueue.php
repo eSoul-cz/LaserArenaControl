@@ -46,16 +46,18 @@ readonly class RedisAgentCommandQueue implements AgentCommandQueue
 
     public function drain(int $deviceId, string $session, int $waitSeconds = 0): array {
         $key = $this->commandsKey($deviceId, $session);
+        $newest = $this->prefix . $deviceId . ':poll:' . bin2hex($session);
+        $poll = bin2hex(random_bytes(8));
+        if ($waitSeconds > 0) {
+            // Only the newest poll of the session takes what arrives while it waits. An older one that still waits
+            // belongs to a request whose connection is gone (a cut network), and its answer would swallow the command.
+            $this->redis->setEx($newest, self::KEY_TTL_SECONDS, $poll);
+        }
         $raw = [];
         while (($line = $this->redis->lPop($key)) !== false) {
             $raw[] = $line;
         }
         if ($raw === [] && $waitSeconds > 0) {
-            // Only the newest poll of the session takes what arrives while it waits. An older one that still waits
-            // belongs to a request whose connection is gone (a cut network), and its answer would swallow the command.
-            $newest = $this->prefix . $deviceId . ':poll:' . bin2hex($session);
-            $poll = bin2hex(random_bytes(8));
-            $this->redis->setEx($newest, self::KEY_TTL_SECONDS, $poll);
             $popped = $this->redis->blPop([$key], $waitSeconds);
             if (is_array($popped) && isset($popped[1])) {
                 if ($this->redis->get($newest) !== $poll) {

@@ -49,17 +49,11 @@ final readonly class AgentStatus
      * null within the tolerance, and when the agent is not connected.
      */
     public function clockSkew(): ?int {
-        $sent = $this->connection?->state['at'] ?? null;
-        $received = $this->connection?->stateAt;
-        if ( ! $this->isOnline() || $received === null || ! is_string($sent)) {
+        if ( ! $this->isOnline()) {
             return null;
         }
-        $sentAt = strtotime($sent);
-        if ($sentAt === false) {
-            return null;
-        }
-        $skew = $received->getTimestamp() - $sentAt;
-        return abs($skew) > self::CLOCK_TOLERANCE_SECONDS ? $skew : null;
+        $skew = $this->connection?->clockOffset() ?? 0;
+        return $skew === 0 ? null : $skew;
     }
 
     /**

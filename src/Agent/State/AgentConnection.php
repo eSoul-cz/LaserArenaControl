@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\State;
 
+use App\Agent\AgentStatus;
 use DateTimeImmutable;
 
 /**
@@ -45,6 +46,21 @@ final readonly class AgentConnection
         public ?DateTimeImmutable $otherSeenAt = null,
         public string            $otherMachine = '',
     ) {
+    }
+
+    /**
+     * How many seconds the clock of the console PC is behind LAC's (ahead: negative), as its last `state` showed it;
+     * 0 within {@see AgentStatus::CLOCK_TOLERANCE_SECONDS} and when nothing tells. The console's times (the starts and
+     * ends of games, their events) are by that clock.
+     */
+    public function clockOffset(): int {
+        $sent = $this->state['at'] ?? null;
+        $sentAt = is_string($sent) ? strtotime($sent) : false;
+        if ($this->stateAt === null || $sentAt === false) {
+            return 0;
+        }
+        $offset = $this->stateAt->getTimestamp() - $sentAt;
+        return abs($offset) > AgentStatus::CLOCK_TOLERANCE_SECONDS ? $offset : 0;
     }
 
     public function withSeen(DateTimeImmutable $at): self {

@@ -71,9 +71,10 @@ readonly class LiveEventIntake
 
     /**
      * @param list<LiveEvent> $events In the order the agent sent them
+     * @param int $clockOffset How many seconds the console PC's clock is behind LAC's: the events' times are by it
      * @return int How many of them were new
      */
-    public function accept(int $systemId, string $run, array $events): int {
+    public function accept(int $systemId, string $run, array $events, int $clockOffset = 0): int {
         if ($events === []) {
             return 0;
         }
@@ -87,7 +88,7 @@ readonly class LiveEventIntake
         $lock = $this->locks->createLock('live-intake-' . $systemId, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
-            [$updates, $started, $late] = $this->apply($systemId, $run, $events, $files, $minutes, $running);
+            [$updates, $started, $late] = $this->apply($systemId, $run, $events, $files, $minutes, $running, $clockOffset);
         } finally {
             $lock->release();
         }
@@ -325,7 +326,8 @@ readonly class LiveEventIntake
      * @return array{list<LiveUpdate>, bool, list<int>} One update per new event, whether a game has just started to be
      *                                             played, and the games of the feed whose events were kept
      */
-    private function apply(int $systemId, string $run, array $events, array $files, int $minutes, ?array $search): array {
+    private function apply(int $systemId, string $run, array $events, array $files, int $minutes, ?array $search, int $clockOffset): array {
+        $consoleNow = LiveGameView::consoleNow($this->clock->now(), $clockOffset);
         $now = $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
         $system = $this->store->system($systemId);
         if ($system === null || $system->run !== $run) {
@@ -358,7 +360,7 @@ readonly class LiveEventIntake
             $missed = $gap > max(0, ($event->merged ?? $merged) - $merged) || ($event->dropped ?? 0) > $dropped;
             $dropped = max($dropped, $event->dropped ?? 0);
             $merged = max($merged, $event->merged ?? 0);
-            $replayed = $this->isReplay($event);
+            $replayed = $this->isReplay($event, $consoleNow);
 
             if ($event->event === 'peers') {
                 $list = $event->data['peers'] ?? [];
@@ -415,7 +417,7 @@ readonly class LiveEventIntake
                 $game->lastSeq === 0 && $game->plannedEnd === null && $runningUntil !== null
                 && ! ($event->event === 'phase' && in_array($event->data['phase'] ?? null, ['setup', 'entry'], true))
                 // The agent sent this time: one that says nothing must not fail the batch, again on every resend.
-                && LiveGameView::parse($runningUntil, $this->clock->now()->getTimezone()) > $this->clock->now()
+                && LiveGameView::parse($runningUntil, $consoleNow->getTimezone()) > $consoleNow
             ) {
                 $game = $game->withPlannedEnd($runningUntil);
             }
@@ -425,7 +427,7 @@ readonly class LiveEventIntake
                 $game = $game->withRules($rules?->toArray(), $version);
             }
             $applied = $game->apply($event, $now, $gap, $missed);
-            $games[$gameSeq] = $minutes > 0 ? $applied->freezing($game, $this->clock->now(), $minutes) : $applied;
+            $games[$gameSeq] = $minutes > 0 ? $applied->freezing($game, $consoleNow, $minutes) : $applied;
             if ($current === null || $gameSeq > $current) {
                 $current = $gameSeq;
             }
@@ -464,12 +466,11 @@ readonly class LiveEventIntake
         // bus) is one of the current game's: its number too would tell how much goes on.
         $secret = [];
         if ($minutes > 0) {
-            $at = $this->clock->now();
             $running = $current === null ? null : $games[$current] ?? $this->store->game($systemId, $run, $current);
             foreach ($updates as $index => $update) {
                 $gameSeq = $update->gameSeq ?? $current;
                 $game = $update->gameSeq === null ? $running : $games[$update->gameSeq] ?? null;
-                if ($gameSeq !== null && $game !== null && LiveGameView::isSecret(LiveGameView::remaining($game, $at), $minutes)) {
+                if ($gameSeq !== null && $game !== null && LiveGameView::isSecret(LiveGameView::remaining($game, $consoleNow), $minutes)) {
                     $secret[$gameSeq] = $gameSeq;
                     $updates[$index] = new LiveUpdate($systemId, $run, $update->gameSeq, $update->event, $update->replayed, true);
                 }
@@ -489,7 +490,7 @@ readonly class LiveEventIntake
         return [$updates, $started, $late];
     }
 
-    private function isReplay(LiveEvent $event): bool {
+    private function isReplay(LiveEvent $event, DateTimeImmutable $consoleNow): bool {
         if ($event->at === null) {
             return false;
         }
@@ -498,6 +499,6 @@ readonly class LiveEventIntake
         } catch (Exception) {
             return false;
         }
-        return $this->clock->now()->getTimestamp() - $observed->getTimestamp() > self::REPLAY_AFTER_SECONDS;
+        return $consoleNow->getTimestamp() - $observed->getTimestamp() > self::REPLAY_AFTER_SECONDS;
     }
 }

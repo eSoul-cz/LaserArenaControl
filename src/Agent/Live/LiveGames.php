@@ -45,6 +45,7 @@ readonly class LiveGames
      */
     public function view(LiveGameState $game, string $systemType, bool $full = false): LiveGameView {
         $connection = $this->agents?->forSystem($game->systemId)->connection;
+        $clockOffset = $connection?->clockOffset() ?? 0;
         $view = LiveGameView::fromState(
             $game,
             $systemType,
@@ -56,6 +57,7 @@ readonly class LiveGames
             $this->modeNames,
             $this->powerSeconds(),
             ($connection?->state['bus'] ?? null) === 'down',
+            $clockOffset,
         );
         if ($full || ! LiveGameView::isSecret($view->remainingSeconds, $this->hiddenEnd?->minutes() ?? 0)) {
             return $view;
@@ -73,7 +75,7 @@ readonly class LiveGames
         return $before === null
             ? $view->secret()
             : $view->frozen(
-                LiveGameView::fromState($before, $systemType, $taken, modeNames: $this->modeNames, powerSeconds: $this->powerSeconds()),
+                LiveGameView::fromState($before, $systemType, $taken, modeNames: $this->modeNames, powerSeconds: $this->powerSeconds(), clockOffset: $clockOffset),
                 $before->lastSeq,
             );
     }

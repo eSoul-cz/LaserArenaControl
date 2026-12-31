@@ -86,6 +86,13 @@ final readonly class LiveGameView
     }
 
     /**
+     * What the console PC's clock shows now, to compare the times of a game with.
+     */
+    public static function consoleNow(DateTimeImmutable $now, int $clockOffset): DateTimeImmutable {
+        return $clockOffset === 0 ? $now : $now->setTimestamp($now->getTimestamp() - $clockOffset);
+    }
+
+    /**
      * Seconds to the end of a game as the console's clock says, 0 once it is over, null when unknown.
      *
      * `idle` follows the end at once, long before the results are imported: it is over, too. A game that is hit in
@@ -217,6 +224,7 @@ final readonly class LiveGameView
      * @param int $resultsWaitSeconds How long after its end a game stays on the screens while its results are not in
      * @param array<string, int> $powerSeconds How long the timed powers last without an "off", by type
      * @param bool $busDown The agent's last word is that it does not hear the console's bus
+     * @param int $clockOffset How many seconds the console PC's clock is behind LAC's: the game's times are by it
      */
     public static function fromState(
         LiveGameState      $state,
@@ -227,14 +235,16 @@ final readonly class LiveGameView
         ?LiveModeNames     $modeNames = null,
         array              $powerSeconds = self::POWER_SECONDS,
         bool               $busDown = false,
+        int                $clockOffset = 0,
     ): self {
         $zone = $now->getTimezone();
         $start = self::parse($state->start, $zone);
         $plannedEnd = self::parse($state->plannedEnd, $zone);
         $phase = $state->phase;
 
-        $remaining = self::remaining($state, $now);
-        $startsIn = $phase === 'entry' && $start !== null ? max(0, $start->getTimestamp() - $now->getTimestamp()) : null;
+        $consoleNow = self::consoleNow($now, $clockOffset);
+        $remaining = self::remaining($state, $consoleNow);
+        $startsIn = $phase === 'entry' && $start !== null ? max(0, $start->getTimestamp() - $consoleNow->getTimestamp()) : null;
 
         $updatedAt = self::parse($state->updatedAt, new DateTimeZone('UTC'));
         $stale = $updatedAt === null || $now->getTimestamp() - $updatedAt->getTimestamp() > self::STALE_AFTER_SECONDS;
@@ -256,8 +266,8 @@ final readonly class LiveGameView
             : LiveScores::scores($rules, $matrix, array_map(static fn (array $power): int => $power['count'], $state->powers));
         // Nobody is out once the game is not being played, or its end is not known to be still ahead.
         $running = $phase === 'playing' && ! $state->ended && ! $stale;
-        $down = $running ? self::down($state->downedAt, $rules, $now) : [];
-        $powers = $running ? self::activePowers($state->powers, $state->downedAt, $state->pods, $now, $powerSeconds) : [];
+        $down = $running ? self::down($state->downedAt, $rules, $consoleNow) : [];
+        $powers = $running ? self::activePowers($state->powers, $state->downedAt, $state->pods, $consoleNow, $powerSeconds) : [];
         $players = self::players($ranked, $rules, $matrix, $scores['players'] ?? null, $state->streaks, $down, $powers);
         $incompleteSince = self::parse($state->incompleteSince, $zone);
         $teams = [];

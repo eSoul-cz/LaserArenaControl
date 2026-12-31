@@ -326,6 +326,21 @@ final class AgentMessageHandlerTest extends TestCase
     }
 
     #[Test]
+    public function the_time_of_a_running_game_is_counted_by_the_clock_of_the_console_pc(): void {
+        $this->hello();
+        // The PC is 5 minutes behind LAC, whose clock shows 10:00: the game of 10 minutes is in its second.
+        $this->handler->handleBody(
+            $this->device,
+            self::line(['type' => 'state', 'console' => 'PLAYING', 'at' => '2026-12-22T09:55:00.000Z'])
+            . self::line(['type' => 'liveEvent', 'seq' => 1, 'gameSeq' => 1, 'game' => '0259.game', 'event' => 'phase', 'data' => [
+                'phase' => 'playing', 'start' => '2026-12-22T09:54:00', 'plannedEnd' => '2026-12-22T10:04:00',
+            ]]),
+        );
+
+        self::assertSame(540, $this->liveView()?->remainingSeconds);
+    }
+
+    #[Test]
     public function a_silent_agent_is_not_blamed_on_the_bus(): void {
         $this->running();
         $this->handler->handleBody($this->device, self::line(['type' => 'state', 'console' => 'UNKNOWN', 'bus' => 'down']));

@@ -203,13 +203,8 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
 
             $this->guardTimeout($startedAt, $command->timeoutSeconds);
             $parseStartedAt = microtime(true);
-            $game = $command->content === null
-                ? $this->importer->parse(
-                    $parser,
-                    $command->system,
-                    $command->path,
-                    $logger,
-                )
+            $parse = fn () => $command->content === null
+                ? $this->importer->parse($parser, $command->system, $command->path, $logger)
                 : $this->importer->parseContent(
                     $parser,
                     $command->system,
@@ -218,6 +213,7 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                     $command->mtime,
                     $logger,
                 );
+            $game = $parse();
             $this->setMetric(
                 'result_file_import_parse_time',
                 (microtime(true) - $parseStartedAt) * 1000,
@@ -259,6 +255,29 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 $this->gameStartedTime,
                 $logger,
             );
+            if ($result->saveFailed) {
+                // A value no column holds must not lose the game: read it again, a failed save leaves the object half
+                // stored, and save it with such values cut to their column's limit.
+                $logger->warning(
+                    'The game was not saved; saving it again with values cut to the limits of their columns.',
+                    ['file' => $command->path],
+                );
+                $game = $parse();
+                $this->preserveParsedGameIdentity($game, $command);
+                if ($settled) {
+                    $game->settle();
+                }
+                $result = $this->importer->importParsed(
+                    $game,
+                    $command->system,
+                    $command->path,
+                    $this->clock->now()->getTimestamp(),
+                    $this->gameLoadedTime,
+                    $this->gameStartedTime,
+                    $logger,
+                    clip: true,
+                );
+            }
             $this->setMetric(
                 'result_file_import_save_time',
                 (microtime(true) - $saveStartedAt) * 1000,

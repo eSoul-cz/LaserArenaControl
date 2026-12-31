@@ -39,6 +39,7 @@ use Lsr\LgDomain\Timeline\GameEvent;
 use Lsr\LgDomain\Timeline\HitCompleteness;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 use Lsr\Roadrunner\Tasks\TaskProducer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
@@ -118,6 +119,47 @@ final class ImportLimitsTest extends TestCase
         App::getServiceByType(Redis::class)?->del('lac:agent:' . $this->agent->device->id . ':connection');
         $this->clearLive();
         Info::set('evo5-game-started', null);
+    }
+
+    #[Test]
+    #[DataProvider('worlds')]
+    public function numbers_no_column_holds_are_cut_and_the_game_is_stored(bool $unified): void {
+        $this->requireDisposableDatabase();
+        $this->unified($unified);
+        // Every number the console writes about the timing, the lives, the scoring, the players and the teams.
+        $content = preg_replace_callback(
+            '/^(TIMING|STYLEX|SCORING|PACKX|PACKY|PACKZ|TEAMX)\{([^}]*)}/m',
+            static function (array $line): string {
+                $fields = explode(',', $line[2]);
+                foreach ($fields as $i => $field) {
+                    // The first field of a player's or team's line says whose it is.
+                    // Of the timing only the countdown and the length: a huge time after the game would keep it from ending.
+                    $filled = match ($line[1]) {
+                        'TIMING'            => $i < 2,
+                        'SCORING', 'STYLEX' => true,
+                        default             => $i > 0,
+                    };
+                    if ($filled && is_numeric(trim($field))) {
+                        $fields[$i] = str_starts_with(trim($field), '-') ? '-99999999999' : '99999999999';
+                    }
+                }
+                return $line[1] . '{' . implode(',', $fields) . '}';
+            },
+            (string) file_get_contents(self::GAME),
+        );
+        self::assertIsString($content);
+
+        $result = $this->upload($content);
+
+        self::assertSame('imported', $result['status'] ?? null, json_encode($result, JSON_THROW_ON_ERROR));
+        $mode = DB::getConnection()->connection->query('SELECT @@SESSION.sql_mode')->fetchSingle();
+        self::assertStringContainsString('STRICT_TRANS_TABLES', (string) $mode, 'the strict mode is back');
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function worlds(): iterable {
+        yield 'legacy tables' => [false];
+        yield 'unified tables' => [true];
     }
 
     #[Test]

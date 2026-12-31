@@ -16,7 +16,9 @@ use App\GameModels\Factory\GameFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Game as LaserMaxxGame;
 use App\Models\MusicMode;
+use Closure;
 use DateTimeInterface;
+use Dibi\DriverException;
 use Dibi\Exception;
 use Lsr\Caching\Cache;
 use Lsr\Db\DB;
@@ -30,6 +32,9 @@ use TypeError;
 
 readonly class ResultFileImporter
 {
+    /** MariaDB: out of range value for a column */
+    private const int OUT_OF_RANGE = 1264;
+
     public function __construct(
         private Cache               $cache,
         private ?DomainImportShadow $domainImport = null,
@@ -165,6 +170,7 @@ readonly class ResultFileImporter
         int              $gameStartedTime,
         Logger           $logger,
         ?OutputInterface $output = null,
+        bool             $clip = false,
     ): ResultFileImportResult {
         $isStarted = $game->isStarted();
         $isFreshLoaded = isset($game->fileTime) && ($now - $game->fileTime->getTimestamp()) <= $gameLoadedTime;
@@ -223,14 +229,8 @@ readonly class ResultFileImporter
             'Starting game save from import loop',
             ['file' => $file, 'system' => $system, 'code' => $this->getGameCode($game)],
         );
-        // The one place of the import where the legacy tables and the unified ones part (LAC_UNIFIED_GAMES).
-        $unified = $this->unified?->enabled === true;
-        if ($unified) {
-            if ( ! $game instanceof LaserMaxxGame || $this->unifiedImport === null) {
-                throw new RuntimeException('No import into the unified tables for a game of ' . $system . '.');
-            }
-            $this->unifiedImport->store($game);
-        } elseif ( ! GameSaver::save($game)) {
+        $save = fn (): bool => $this->save($game, $system);
+        if ( ! ($clip ? $this->clipped($save) : $save())) {
             $logger->error('Failed saving game into DB. ' . $file);
             $output?->writeln(
                 Colors::color(ForegroundColors::RED) .
@@ -243,14 +243,56 @@ readonly class ResultFileImporter
             'Finished game save from import loop',
             ['file' => $file, 'system' => $system, 'code' => $this->getGameCode($game)],
         );
-        if ( ! $unified) {
-            $this->domainImport?->run($game);
-        }
+        $unified = $this->unified?->enabled === true;
 
         $this->clearImportedGameState($game, $system, $logger);
 
         $gameModel = $unified ? null : GameFactory::getById($game->id ?? 0, ['system' => $system]);
         return ResultFileImportResult::imported($gameModel ?? $game);
+    }
+
+    /**
+     * @phpstan-ignore-next-line missingType.generics
+     */
+    private function save(Game $game, string $system): bool {
+        // The one place of the import where the legacy tables and the unified ones part (LAC_UNIFIED_GAMES).
+        if ($this->unified?->enabled === true) {
+            if ( ! $game instanceof LaserMaxxGame || $this->unifiedImport === null) {
+                throw new RuntimeException('No import into the unified tables for a game of ' . $system . '.');
+            }
+            try {
+                $this->unifiedImport->store($game);
+            } catch (DriverException $e) {
+                if ($e->getCode() !== self::OUT_OF_RANGE) {
+                    throw $e;
+                }
+                return false;
+            }
+            return true;
+        }
+        if ( ! GameSaver::save($game)) {
+            return false;
+        }
+        $this->domainImport?->run($game);
+        return true;
+    }
+
+    /**
+     * Runs the save without the database's strict mode: a number outside its column's range is then stored as the
+     * column's limit instead of failing the whole game.
+     *
+     * @param Closure(): bool $save
+     */
+    private function clipped(Closure $save): bool {
+        $connection = DB::getConnection()->connection;
+        $mode = (string) $connection->query('SELECT @@SESSION.sql_mode')->fetchSingle();
+        $lenient = implode(',', array_diff(explode(',', $mode), ['STRICT_TRANS_TABLES', 'STRICT_ALL_TABLES']));
+        $connection->query('SET SESSION sql_mode = %s', $lenient);
+        try {
+            return $save();
+        } finally {
+            $connection->query('SET SESSION sql_mode = %s', $mode);
+        }
     }
 
     /**

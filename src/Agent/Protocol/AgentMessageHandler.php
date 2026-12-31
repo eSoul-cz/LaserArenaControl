@@ -89,6 +89,21 @@ readonly class AgentMessageHandler
      * @return list<array<string, mixed>>|null What to answer it, null when the request is not of another program
      */
     public function fromOtherProgram(Device $device, string $run, string $body): ?array {
+        $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
+        $lock->acquire(true);
+        try {
+            return $this->otherProgram($device, $run, $body);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * {@see fromOtherProgram()}, for a caller that holds the device's lock.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    private function otherProgram(Device $device, string $run, string $body): ?array {
         if ($run === '') {
             return null;
         }
@@ -97,23 +112,17 @@ readonly class AgentMessageHandler
             return null;
         }
 
-        $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
-        $lock->acquire(true);
-        try {
-            $connection = $this->store->connection($device->id);
-            if ($connection === null || $connection->run === '' || $connection->run === $run) {
-                return null;
-            }
-            $now = $this->clock->now();
-            if ($now->getTimestamp() - $connection->lastSeenAt->getTimestamp()
-                > self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds) {
-                return [$this->error(AgentErrorCode::INVALID, 'Send hello first.')];
-            }
-            $this->store->saveConnection($device->id, $connection->withOther($run, $now));
-            return [];
-        } finally {
-            $lock->release();
+        $connection = $this->store->connection($device->id);
+        if ($connection === null || $connection->run === '' || $connection->run === $run) {
+            return null;
         }
+        $now = $this->clock->now();
+        if ($now->getTimestamp() - $connection->lastSeenAt->getTimestamp()
+            > self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds) {
+            return [$this->error(AgentErrorCode::INVALID, 'Send hello first.')];
+        }
+        $this->store->saveConnection($device->id, $connection->withOther($run, $now));
+        return [];
     }
 
     /**
@@ -171,13 +180,14 @@ readonly class AgentMessageHandler
      *
      * @return list<array<string, mixed>> The messages LAC sends back, in order
      */
-    public function handleBody(Device $device, string $body): array {
+    public function handleBody(Device $device, string $body, string $run = ''): array {
         // One body of a device at a time: every message reads the connection record and writes it back, so two
         // bodies running on two workers would let an older snapshot overwrite a newer one.
         $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
-            return $this->handleLines($device, $body);
+            // Checked under the same lock: a `hello` of a newer run must not come between the check and the write.
+            return $this->otherProgram($device, $run, $body) ?? $this->handleLines($device, $body);
         } finally {
             $lock->release();
         }

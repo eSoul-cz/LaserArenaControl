@@ -59,17 +59,19 @@ class AgentEndpoint extends ApiController
 
         // Only a request with nothing in it is a long poll: a body is answered at once, `wait` or not.
         $poll = trim($body) === '';
-        $other = $this->messages->fromOtherProgram($device, $request->getHeaderLine(self::RUN_HEADER), $body);
+        $run = $request->getHeaderLine(self::RUN_HEADER);
+        // A body is checked for another program by handleBody(), under the lock it is handled with.
+        $other = $poll ? $this->messages->fromOtherProgram($device, $run, $body) : null;
         if ($other !== null) {
             // Its long poll is held like any other, so that it does not ask again at once; no command is its.
-            if ($poll && $other === [] && $wait > 0) {
+            if ($other === [] && $wait > 0) {
                 $this->commands->drain($device->id, 'other-program', $wait);
             }
             return $this->answer($other);
         }
         $answers = [];
         if ( ! $poll) {
-            $answers = $this->messages->handleBody($device, $body);
+            $answers = $this->messages->handleBody($device, $body, $run);
         } elseif ($this->messages->hasSession($device)) {
             $this->messages->touch($device); // a sign of life
         } else {

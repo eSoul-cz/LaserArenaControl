@@ -1,5 +1,6 @@
 /** The strips of the new game page for groups that hide their results (G-37): the chosen one and those playing. */
 import type { GameForm } from '@/game-form/useGameForm';
+import { serverWait } from '@/utils/serverWait';
 import { computed, getCurrentScope, onScopeDispose, shallowRef } from 'vue';
 import type { HiddenGroups } from './api';
 import type { GroupStore } from './useGroupStore';
@@ -27,7 +28,7 @@ export function useHiddenGroups(store: GroupStore, form: GameForm) {
             if (number !== reads) return;
             hidden.value = answer;
             // A hiding ends by itself at a time and LAC sends nothing then: everything of the groups is read again.
-            const end = Math.max(1000, (Math.min(...answer.groups.map((group) => group.until)) - answer.now) * 1000 + 1000);
+            const end = serverWait(Math.min(...answer.groups.map((group) => group.until)), answer.now);
             if (answer.lingering.length && end > CHECK_MS) after(CHECK_MS, () => void read());
             else after(end, () => store.refresh());
         } catch (error) {

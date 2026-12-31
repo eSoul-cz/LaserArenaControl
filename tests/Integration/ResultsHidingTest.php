@@ -379,8 +379,11 @@ final class ResultsHidingTest extends TestCase
             self::assertSame(400, InProcessClient::send('POST', '/api/results-hiding', $body)->getStatusCode(), $body);
         }
         $response = InProcessClient::send('GET', '/api/results-hiding');
+        $status = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
 
-        self::assertFalse(json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR)['hidden']);
+        self::assertFalse($status['hidden']);
+        // The page counts the wait for the end by this, not by the computer's clock
+        self::assertEqualsWithDelta(time(), $status['now'], 5);
     }
 
     private function hiding(): ResultsHiding {

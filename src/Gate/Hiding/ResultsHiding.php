@@ -67,16 +67,16 @@ final readonly class ResultsHiding
         $state = $this->state();
         $now = $this->now();
         if ($state === null) {
-            return HidingStatus::off();
+            return HidingStatus::off($now);
         }
         if ($state->isActive($now)) {
-            return HidingStatus::on($state);
+            return HidingStatus::on($state, $now);
         }
         // Ended by itself, with a game it covered still on the gate.
         $game = $this->currentGame();
         return $game !== null && $state->covers(self::system($game), self::loadTime($game))
-            ? HidingStatus::lingering($state)
-            : HidingStatus::off();
+            ? HidingStatus::lingering($state, $now)
+            : HidingStatus::off($now);
     }
 
     /**
@@ -101,7 +101,7 @@ final readonly class ResultsHiding
         // An announced group ranking would stay on the gate while the switch says the results are hidden
         $this->announcement->clear();
         $this->changed();
-        return $state === null ? HidingStatus::off() : HidingStatus::on($state);
+        return $state === null ? HidingStatus::off($this->now()) : HidingStatus::on($state, $this->now());
     }
 
     /** Switch off: nothing but the flag of a game itself is hidden any more. */

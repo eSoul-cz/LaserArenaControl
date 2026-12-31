@@ -52,14 +52,11 @@ it('reads the groups again when their hiding ends, as nothing tells the page', a
     scope.stop();
 });
 
-const unix = (time: string) => Date.parse(time) / 1000;
-
-it('waits by LAC’s clock, not by the computer’s', async () => {
-    // The computer is two hours ahead: by its clock the hiding has ended already.
-    vi.useFakeTimers({ now: new Date('2026-12-31T06:00:00+01:00') });
+it.each([2, -2])('waits by LAC’s clock, with the computer’s clock %i hours off', async (hours) => {
+    vi.useFakeTimers({ now: new Date('2026-12-31T04:00:00+01:00') });
     const fake = new FakeGroups([fakeGroup(6, 'Birthday', { resultsHidden: true, playing: true })]);
-    fake.now = unix('2026-12-31T04:00:00+01:00');
-    fake.hiddenUntil = unix('2026-12-31T05:00:00+01:00');
+    fake.computerAhead = hours * 3600;
+    fake.hiddenUntil = Math.floor(Date.now() / 1000) - fake.computerAhead + 3600;
     const scope = effectScope();
     const hidden = scope.run(() => useHiddenGroups(useGroupStore(new GroupsApi(fake.send), ''), newForm()))!;
     await vi.waitFor(() => expect(hidden.groups.value).toHaveLength(1));

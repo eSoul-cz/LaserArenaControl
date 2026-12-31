@@ -9,6 +9,8 @@ use App\Agent\Timeline\TimelineBuilder;
 use DateTimeImmutable;
 use DateTimeZone;
 use Lsr\LgDomain\Timeline\GameEvent;
+use Lsr\LgDomain\Timeline\GapEvent;
+use Lsr\LgDomain\Timeline\GapReason;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -220,6 +222,66 @@ final class TimelineBuilderTest extends TestCase
         self::assertFalse(TimelineBuilder::isOf($joined, $start, null));
         self::assertFalse(TimelineBuilder::isOf([...$joined, $hit(3, '2026-12-23T23:40:00.000Z', '2026-12-24T00:40:00')], $start, $end));
         self::assertFalse(TimelineBuilder::isOf([$hit(1, '2026-12-23T21:00:00.000Z', '2026-12-23T22:00:00')], $start, $end));
+    }
+
+    /**
+     * @return iterable<string, array{list<array{0: int, 1: string, 2: array<string, mixed>, 3?: string}>, list<array{GapReason, int, int|null}>}>
+     *     Events as [second of the game, event, data, run of the agent] and the gaps of a game of 900 s
+     */
+    public static function gaps(): iterable {
+        $playing = [0, 'phase', ['phase' => 'playing']];
+        $over = [890, 'phase', ['phase' => 'over']];
+        yield 'all of the game was heard' => [[$playing, $over], []];
+        yield 'the agent restarted: the second run is told first' => [
+            [[200, 'phase', ['phase' => 'playing', 'reason' => 'joined-mid-game'], 'second'], [890, 'phase', ['phase' => 'over'], 'second'], $playing, [60, 'lives', ['vest' => 2, 'left' => 7]]],
+            [[GapReason::AgentDown, 60_000, 200_000]],
+        ];
+        yield 'another program took the session over and gave it back' => [
+            [$playing, [60, 'lives', ['vest' => 2, 'left' => 7]], [70, 'phase', ['phase' => 'playing', 'reason' => 'joined-mid-game'], 'second'], [300, 'lives', ['vest' => 2, 'left' => 5]], $over],
+            [[GapReason::AgentDown, 60_000, 70_000], [GapReason::EventsLost, 70_000, 300_000]],
+        ];
+        yield 'the feed stops in the game' => [[$playing, [100, 'lives', ['vest' => 2, 'left' => 7]]], [[GapReason::AgentDown, 100_000, null]]];
+        yield 'the agent giving the game up is not its end' => [
+            [$playing, [100, 'phase', ['phase' => 'over', 'reason' => 'superseded']]],
+            [[GapReason::AgentDown, 100_000, null]],
+        ];
+        yield 'joined late, then the bus and then events lost' => [
+            [[120, 'phase', ['phase' => 'playing', 'reason' => 'joined-mid-game']], [300, 'gap', ['why' => 'bus']], [400, 'gap', ['why' => 'lost']], $over],
+            [[GapReason::LateStart, 0, 120_000], [GapReason::BusLost, 120_000, 300_000], [GapReason::EventsLost, 300_000, 400_000]],
+        ];
+        yield 'the bus back only after the game' => [
+            [$playing, [500, 'gap', ['why' => 'bus']], [1000, 'gap', ['why' => 'bus']]],
+            [[GapReason::BusLost, 0, 500_000], [GapReason::BusLost, 500_000, null]],
+        ];
+        yield 'lost before the start or after the end' => [[[-20, 'gap', ['why' => 'lost']], $playing, $over, [895, 'gap', ['why' => 'lost']]], []];
+    }
+
+    /**
+     * @param list<array{0: int, 1: string, 2: array<string, mixed>, 3?: string}> $told
+     * @param list<array{GapReason, int, int|null}> $gaps
+     */
+    #[Test]
+    #[DataProvider('gaps')]
+    public function what_was_not_heard_is_a_gap(array $told, array $gaps): void {
+        $start = new DateTimeImmutable(self::START, new DateTimeZone('Europe/Prague'));
+        $events = [];
+        foreach ($told as $index => $event) {
+            [$second, $name, $data] = $event;
+            $at = $start->setTimezone(new DateTimeZone('UTC'))->modify($second . ' seconds');
+            $data += ['at' => $at->setTimezone($start->getTimezone())->format('Y-m-d\TH:i:s')];
+            // The console PC's clock is seven minutes behind LAC's: only its own times tell where a gap lies
+            $events[] = new KeptEvent(1, $event[3] ?? 'run', 1, $index + 1, $name, $at->format('Y-m-d\TH:i:s.v\Z'), $at->modify('+7 minutes'), '0690', null, $data);
+        }
+
+        $built = TimelineBuilder::build($events, $start, $start->modify('+900 seconds'));
+
+        self::assertSame(
+            $gaps,
+            array_values(array_map(
+                static fn (GapEvent $gap): array => [$gap->reason, $gap->timeMs, $gap->toMs],
+                array_filter($built, static fn (GameEvent $event): bool => $event instanceof GapEvent),
+            )),
+        );
     }
 
     #[Test]

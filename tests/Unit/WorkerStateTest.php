@@ -11,6 +11,7 @@ use App\Core\Workers\WorkerPools;
 use App\GameModels\Game\PrintStyle;
 use App\GameModels\StaticCache;
 use App\Gate\Models\GateScreenModel;
+use App\Gate\Screens\GateScreen;
 use App\Gate\Screens\ImageScreen;
 use App\Gate\Settings\ImageScreenType;
 use App\Gate\Settings\ImageSettings;
@@ -20,6 +21,7 @@ use App\Services\GameHighlight\GameHighlightService;
 use Lsr\Core\Config;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\RequestFactory;
+use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Lsr\Roadrunner\Lifecycle\ServiceResetter;
 use Lsr\Roadrunner\Tasks\Serializers\TaskSerializerInterface;
 use Lsr\Roadrunner\Tasks\TaskDispatcherInterface;
@@ -174,6 +176,18 @@ final class WorkerStateTest extends TestCase
             unlink($file);
             @unlink(LOG_DIR . 'logs.zip');
         }
+    }
+
+    #[Test]
+    public function only_a_screen_is_built_for_a_name_that_came_from_a_request(): void {
+        $app = App::getInstance();
+        try {
+            GateScreen::fresh('app');
+            self::fail('The application was built again as a screen.');
+        } catch (ValidationException) {
+        }
+
+        self::assertSame($app, App::getInstance());
     }
 
     #[Test]

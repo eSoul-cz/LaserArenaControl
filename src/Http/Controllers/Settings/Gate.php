@@ -52,7 +52,11 @@ class Gate extends Controller
     }
 
     public function screenSettings(string $screen, Request $request): ResponseInterface {
-        $screenObject = GateScreen::fresh($screen);
+        try {
+            $screenObject = GateScreen::fresh($screen);
+        } catch (ValidationException $e) {
+            return $this->respond(new ErrorResponse('Invalid screen', ErrorType::VALIDATION, $e->getMessage()), 400);
+        }
         $this->params['screen'] = GateScreenModel::createFromScreen($screenObject);
         $this->params['gateKey'] = $request->getGet('gateKey');
         $this->params['screenKey'] = $request->getGet('screenKey');
@@ -258,11 +262,7 @@ class Gate extends Controller
             $screenData->type !== null
             && ( ! isset($screenModel->screenSerialized) || $screenData->type !== $screenModel->screenSerialized)
         ) {
-            $screen = App::getContainer()->createService($screenData->type);
-            if ( ! ($screen instanceof GateScreen)) {
-                throw new ValidationException('Invalid screen type: ' . $screenData->type);
-            }
-            $screenModel->setScreen($screen);
+            $screenModel->setScreen(GateScreen::fresh($screenData->type));
         }
         if ($screenData->trigger !== null) {
             $screenModel->setTrigger($screenData->trigger);

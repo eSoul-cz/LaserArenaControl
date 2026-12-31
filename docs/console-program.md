@@ -11,13 +11,17 @@ Keep LaserMaxxControl installed and running on the console PC: it is the way bac
 
 A newly registered program and a rotated token start on the previous control.
 The protocol and the tokens are described in [src/Agent/README.md](../src/Agent/README.md).
+The new program can be chosen only for an EVO-6 console; a console of another type stays on the previous control, and the program can still listen to it.
+
+**After updating LAC** on an installation that drove a console through the program (`FEATURE_AGENTCONTROL=true` in `.env`): turn the switch on once for that system.
+Until then LAC drives the console the previous way. The variable is not read any more.
 
 ## Connect a console PC
 
 In the same place open *Připojit počítač konzole*, check the address of LAC as the console PC reaches it (not `localhost`) and download.
 Follow the steps shown there on the console PC.
 The download registers the program for the system and holds its only token; the program deletes the file once it has read it.
-A new download ends the previous token and puts the system back on the previous control.
+A new download ends the previous token and puts the system back on the previous control; the program shows as not connected until it says hello with the new one.
 *Odpojit program* revokes the token.
 
 The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC has the program's binary:

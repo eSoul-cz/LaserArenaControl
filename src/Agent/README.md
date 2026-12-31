@@ -14,7 +14,7 @@ non-revoked agents, so two registrations racing cannot both succeed).
 
 A token is `<device id>.<43 base64url characters>` (256 random bits) and travels in `X-Device-Token`. Only the SHA-256
 of the secret part is stored; the token is printed once, when it is issued. Rotating replaces the hash (the old token
-stops working at once), revoking keeps the row and frees the system.
+stops working at once, and the session opened with it no longer counts as online), revoking keeps the row and frees the system.
 
 A console PC is normally connected in the settings of the system, which registers the agent (or rotates its token) and
 downloads the pairing file `lac-agent-pairing.json` the program sets itself up from (`App\Devices\ConsolePairing`, format
@@ -76,7 +76,7 @@ been heard from for twice the heartbeat. A failed reply (`ok: false`) comes back
   idle (the shipped nginx has `proxy_read_timeout 300`). A caller of a command holds a worker for up to its timeout, as the TCP call did.
 - **`GameControl`** (`/control/*`) drives the console through a `ConsoleGateway`: the TCP control app (`LMXController`, the default) or
   the agent. The agent is used only while the switch of its device is on (`devices.console_control`, set per system in the
-  settings, read at every request). It is off for a newly registered agent and after a rotated token. An agent that drives the
+  settings, read at every request; only for a console type the program can drive). It is off for a newly registered agent and after a rotated token. An agent that drives the
   console and is offline is a `503` (for `load`, `start`, `stop` and the rest; `/control/status` catches every exception and answers
   `500` as it did with the TCP app), never a silent fallback. `status` is read from the last `state` while it is fresh (within
   twice the heartbeat) and asked for otherwise.

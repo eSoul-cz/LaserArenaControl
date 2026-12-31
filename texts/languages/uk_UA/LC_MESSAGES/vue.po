@@ -656,6 +656,11 @@ msgid "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výs
 msgstr "Живі дані орієнтовні, доходять не всі влучання. Дійсні результати після гри."
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Трансляцію перервано, агент не має зв’язку з консоллю"
+
+#: texts/catalog/live.neon
 msgctxt "live.deathsColumn"
 msgid "Zasažen"
 msgstr "Уражень"
@@ -684,11 +689,6 @@ msgstr "Влучання"
 msgctxt "live.incomplete"
 msgid "Neúplné údaje od %{since}"
 msgstr "Неповні дані з %{since}"
-
-#: texts/catalog/live.neon
-msgctxt "live.busLost"
-msgid "Přenos přerušen, agent nemá spojení s konzolí"
-msgstr "Трансляцію перервано, агент не має зв’язку з консоллю"
 
 #: texts/catalog/live.neon
 msgctxt "live.interrupted"

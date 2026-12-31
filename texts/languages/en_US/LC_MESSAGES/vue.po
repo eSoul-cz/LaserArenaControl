@@ -644,6 +644,11 @@ msgid "Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výs
 msgstr "Live data are approximate, not every hit arrives. The results after the game count."
 
 #: texts/catalog/live.neon
+msgctxt "live.busLost"
+msgid "Přenos přerušen, agent nemá spojení s konzolí"
+msgstr "Feed interrupted, the agent has no connection to the console"
+
+#: texts/catalog/live.neon
 msgctxt "live.deathsColumn"
 msgid "Zasažen"
 msgstr "Hit"
@@ -672,11 +677,6 @@ msgstr "Hits"
 msgctxt "live.incomplete"
 msgid "Neúplné údaje od %{since}"
 msgstr "Incomplete data since %{since}"
-
-#: texts/catalog/live.neon
-msgctxt "live.busLost"
-msgid "Přenos přerušen, agent nemá spojení s konzolí"
-msgstr "Feed interrupted, the agent has no connection to the console"
 
 #: texts/catalog/live.neon
 msgctxt "live.interrupted"

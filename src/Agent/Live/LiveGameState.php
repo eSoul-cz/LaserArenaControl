@@ -86,6 +86,12 @@ final readonly class LiveGameState
     ) {
     }
 
+    /** Whether the event opens a game: nothing of the game came before it. */
+    public static function opens(LiveEvent $event): bool {
+        return $event->event === 'phase' && in_array($event->data['phase'] ?? null, ['setup', 'entry', 'playing'], true)
+            && ($event->data['reason'] ?? null) !== 'joined-mid-game';
+    }
+
     /**
      * Apply one event. The caller has made sure it is new (not a repeat) and counted the gap before it.
      */
@@ -94,8 +100,7 @@ final readonly class LiveGameState
         $at = is_string($data['at'] ?? null) ? $data['at'] : $event->at;
         // Everything of the game is seen only from its start on; a `playing` of an agent that joined it late is not one.
         // A `playing` repeated during the game (its end moved) is not a start either.
-        $atStart = $event->event === 'phase' && in_array($data['phase'] ?? null, ['setup', 'entry', 'playing'], true)
-            && ($data['reason'] ?? null) !== 'joined-mid-game'
+        $atStart = self::opens($event)
             && ! ($data['phase'] === 'playing' && ($this->phase === 'playing' || $this->hits > 0));
         $incompleteSince = $this->incompleteSince;
         if (
@@ -115,6 +120,8 @@ final readonly class LiveGameState
         $powers = $this->powers;
         $unconfirmed = $this->unconfirmed;
         $pickups = $this->pickups;
+        // A game taken for another file (see found()) is named by the console at its end: those rules are not its.
+        $renamed = $this->game !== null && $event->game !== null && $event->game !== $this->game;
         $state = [
             'game'          => $event->game ?? $this->game,
             'phase'         => $this->phase,
@@ -235,11 +242,11 @@ final readonly class LiveGameState
             $event->gameStart ?? $this->gameStart,
             $this->partial || $event->partial,
             $hitMatrix,
-            $this->rules,
+            $renamed ? null : $this->rules,
             $incompleteSince,
             $at ?? $this->lastAt,
             $streaks,
-            $this->rulesVersion,
+            $renamed ? null : $this->rulesVersion,
             $overAt,
             $this->resultsImported,
             $downedAt,
@@ -303,6 +310,44 @@ final readonly class LiveGameState
         return self::fromArray(
             ['game' => $file ?? $this->game, 'rules' => $rules ?? $this->rules, 'rulesVersion' => $version] + $this->toArray(),
         );
+    }
+
+    /**
+     * A game an agent joined without learning its file, found in the results folder. The console names the file when the
+     * game is over; another name then replaces this one and its rules.
+     */
+    public function found(string $file, string $start): self {
+        return self::fromArray(['game' => $file, 'gameStart' => $this->gameStart ?? $start] + $this->toArray());
+    }
+
+    /**
+     * A search for the file of the game found none; `$version` says how often and when.
+     */
+    public function searched(string $version): self {
+        return self::fromArray(['rulesVersion' => $version] + $this->toArray());
+    }
+
+    /**
+     * The same game with nothing counted yet, for the kept events to be applied to.
+     */
+    public function uncounted(): self {
+        $empty = new self($this->systemId, $this->run, $this->gameSeq);
+        return self::fromArray([
+            'game'         => $this->game,
+            'gameStart'    => $this->gameStart,
+            'rules'        => $this->rules,
+            'rulesVersion' => $this->rulesVersion,
+            'ranking'      => $this->ranking,
+            'partial'      => $this->partial,
+            'lostEvents'   => $this->lostEvents,
+        ] + $empty->toArray());
+    }
+
+    /**
+     * The state counted from another run of the agent, ready for this run's numbering.
+     */
+    public function renumbered(): self {
+        return self::fromArray(['lastSeq' => 0] + $this->toArray());
     }
 
     public function withResultsImported(): self {

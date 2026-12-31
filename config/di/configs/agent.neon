@@ -14,6 +14,7 @@ services:
 	agent.live.modeNames: App\Agent\Live\LiveModeNames
 	agent.live.hiddenEnd: App\Gate\Settings\GateLiveHiddenEnd
 	agent.live.rules: App\Agent\Live\ResultFileLiveRules
+	agent.live.history: App\Agent\Live\ArchivedLiveHistory
 	agent.live.intake: App\Agent\Live\LiveEventIntake
 	agent.events: App\Agent\Timeline\LiveEventArchive
 	agent.timelines: App\Agent\Timeline\GameTimelines(logger: null)

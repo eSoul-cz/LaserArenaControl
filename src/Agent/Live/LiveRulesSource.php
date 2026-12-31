@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Agent\Live;
 
+use DateTimeImmutable;
+
 /**
  * Where the scoring rules of a running game come from.
  */
@@ -22,4 +24,13 @@ interface LiveRulesSource
      * @return LiveRules|null Null when the rules cannot be read
      */
     public function rulesFor(int $systemId, string $game, ?string $gameTime): ?LiveRules;
+
+    /**
+     * The game being played at a time, for an agent that joined it without learning its file: the newest one of the
+     * results folder that has started, has not ended and can still be running then.
+     *
+     * @param DateTimeImmutable $at The console's time
+     * @return array{file: string, start: string}|null The file and when play started (`Y-m-d\TH:i:s`)
+     */
+    public function runningGame(int $systemId, DateTimeImmutable $at): ?array;
 }

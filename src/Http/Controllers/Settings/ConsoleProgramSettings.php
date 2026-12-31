@@ -9,6 +9,7 @@ use App\Agent\Commands\AgentCommandService;
 use App\Agent\Commands\AgentCommandType;
 use App\Agent\Commands\AgentUnavailableException;
 use App\Agent\Update\AgentReleases;
+use App\Core\Telemetry\Telemetry;
 use App\Devices\ConsolePairing;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceRegistryException;
@@ -112,14 +113,25 @@ class ConsoleProgramSettings extends Controller
         } catch (DeviceRegistryException $e) {
             return $this->refuse(lang('Nejdřív program připojte.', context: 'errors'), 409, $e->getMessage());
         }
+        $warning = null;
         if ($version !== '' && $this->status->forSystem($systemId)->isOnline()) {
             try {
-                $this->commands->send($systemId, AgentCommandType::UPDATE, timeoutSeconds: 10);
+                $reply = $this->commands->send($systemId, AgentCommandType::UPDATE, timeoutSeconds: 10);
+                if ( ! $reply->tookUpdate()) {
+                    Telemetry::logger(LOG_DIR, 'agent')->warning(
+                        'The program did not take the chosen version.',
+                        ['system' => $systemId, 'version' => $version, 'code' => $reply->code, 'message' => $reply->message],
+                    );
+                    $warning = sprintf(
+                        lang('Volba je uložená, ale program verzi teď neinstaluje. Jeho odpověď: %s', context: 'errors'),
+                        $reply->message ?? $reply->code ?? '–',
+                    );
+                }
             } catch (AgentUnavailableException | ConnectionTimeoutException) {
                 // The choice is saved; the program asks for it again by itself.
             }
         }
-        return $this->respond(new SuccessResponse());
+        return $this->respond(new SuccessResponse(values: $warning === null ? null : ['warning' => $warning]));
     }
 
     /**

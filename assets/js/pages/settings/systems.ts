@@ -1,7 +1,7 @@
 import DraggableGrid from '../../components/draggableGrid';
 import {fetchPost, ResponseError} from '../../includes/apiClient';
 import {startLoading, stopLoading} from '../../loaders';
-import {triggerNotificationError} from '../../includes/notifications';
+import {triggerNotification, triggerNotificationError} from '../../includes/notifications';
 import {addSystemVests, deleteVest} from '../../api/endpoints/settings/systems';
 
 export default function initSystemsSettings() {
@@ -72,7 +72,18 @@ function initConsolePrograms(): void {
 				if (form.hasAttribute('data-download')) {
 					await download(form.action, data);
 				} else {
-					await fetchPost(form.action, data);
+					const response = await fetchPost(form.action, data);
+					// Saved, but the program said it does not do it: the page stays, so that the reply can be read.
+					const warning = response?.values?.warning;
+					if (warning) {
+						stopLoading();
+						triggerNotification({type: 'warning', content: warning}, false);
+						const box = document.querySelector<HTMLElement>(`[data-console-version][data-system="${form.dataset.system}"]`);
+						if (box) {
+							await refreshConsoleVersion(box);
+						}
+						return;
+					}
 				}
 				const url = new URL(window.location.href);
 				url.searchParams.set('system', form.dataset.system);
@@ -87,31 +98,28 @@ function initConsolePrograms(): void {
 
 /** While a chosen version is not running yet, the card asks what became of it, without reloading the page. */
 function watchConsoleVersion(box: HTMLElement): void {
-	if (!box.querySelector('[data-pending]')) {
-		return;
-	}
-	const timer = window.setInterval(async () => {
-		if (document.hidden) {
-			return;
-		}
-		try {
-			const response = await fetch(box.dataset.consoleVersion, {headers: {Accept: 'text/html'}});
-			if (!response.ok) {
-				return;
-			}
-			box.innerHTML = await response.text();
-		} catch {
-			return; // LAC is away for a moment, the next round asks again
-		}
-		const state = box.querySelector<HTMLElement>('.console-program-version-state');
-		const agent = box.closest('.console-program')?.querySelector('.console-program-agent');
-		if (agent && state?.dataset.agent) {
-			agent.textContent = state.dataset.agent;
-		}
-		if (!state?.hasAttribute('data-pending')) {
-			window.clearInterval(timer);
+	window.setInterval(async () => {
+		if (!document.hidden && box.querySelector('[data-pending]')) {
+			await refreshConsoleVersion(box);
 		}
 	}, 5000);
+}
+
+async function refreshConsoleVersion(box: HTMLElement): Promise<void> {
+	try {
+		const response = await fetch(box.dataset.consoleVersion, {headers: {Accept: 'text/html'}});
+		if (!response.ok) {
+			return;
+		}
+		box.innerHTML = await response.text();
+	} catch {
+		return; // LAC is away for a moment, the next round asks again
+	}
+	const agent = box.closest('.console-program')?.querySelector('.console-program-agent');
+	const state = box.querySelector<HTMLElement>('.console-program-version-state');
+	if (agent && state?.dataset.agent) {
+		agent.textContent = state.dataset.agent;
+	}
 }
 
 /** Saves the file the form's action answers with. */

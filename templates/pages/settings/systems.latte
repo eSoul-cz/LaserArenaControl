@@ -401,7 +401,7 @@
 						</select>
 						<button type="submit" form="program-version-{$system->id}" class="btn btn-outline-primary">{_'Nastavit verzi', context: 'settings'}</button>
 					</div>
-					<div data-console-version="{link ['settings', 'systems', $system->id, 'program', 'version']}">
+					<div data-console-version="{link ['settings', 'systems', $system->id, 'program', 'version']}" data-system="{$system->id}">
 						{include '../../components/settings/consoleProgramVersion.latte', agentStatus: $agentStatus, damagedChoice: $damagedChoice}
 					</div>
 				</div>

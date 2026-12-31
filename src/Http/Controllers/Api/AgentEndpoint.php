@@ -24,6 +24,8 @@ use Psr\Http\Message\ResponseInterface;
  * - `POST /api/agent/v0/messages`: NDJSON, the agent's messages (`hello`, `state`, `ping`, `result`, ...); the
  *   answer is NDJSON with LAC's messages (`welcome`, `pong`, `error`).
  * - `POST /api/agent/v0/results`: the raw `.game` file; see {@see AgentResultUploader} for the answers.
+ * - `GET /api/agent/v0/check?system=…`: the agent's self-test, which must not take a command of the program that runs
+ *   ({@see AgentMessageHandler::check()}).
  */
 class AgentEndpoint extends ApiController
 {
@@ -100,6 +102,15 @@ class AgentEndpoint extends ApiController
             sync: $request->getGet('process') === 'sync',
         );
         return $this->respond($outcome->body, $outcome->status);
+    }
+
+    public function check(Request $request): ResponseInterface {
+        $device = $this->authenticate($request);
+        if ($device === null) {
+            return $this->unauthorized();
+        }
+        $system = $request->getGet('system', '');
+        return $this->respond($this->messages->check($device, is_string($system) ? $system : ''));
     }
 
     /**

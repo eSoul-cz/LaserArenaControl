@@ -46,7 +46,7 @@ private/lac-agent/1.1.0/SHA256SUMS
 
 LAC never updates a console PC by itself.
 Choose **Verze programu na PC konzole** for a system (in the same place as the switch) and its program downloads that version, waits for a running game to end, restarts and reports to LAC.
-A version that does not reach LAC is replaced by the previous one again, and not tried a second time on that PC.
+A version that does not reach LAC is replaced by the previous one again, and not tried again on that PC until another version is installed.
 The settings then say which version failed and which runs, when the program that was brought back is new enough to report it.
 While the chosen version is not running yet, the settings ask for its state every few seconds.
 With no version chosen nothing is offered.

@@ -78,7 +78,7 @@ const warnings = computed(() => liveWarnings(view.value?.shown ? view.value : nu
 const standings = computed(() => teamStandings(view.value));
 const numbersHidden = computed(() => teamNumbersHidden(view.value));
 const players = computed(() => view.value?.players ?? []);
-const teamStyle = (key: number) => {
+const teamStyle = (key: number | null) => {
     const team = props.teams.find((item) => item.key === key);
     return team ? { '--team-color': team.color, '--team-text': team.textColor } : undefined;
 };

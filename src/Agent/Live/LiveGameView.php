@@ -38,12 +38,13 @@ final readonly class LiveGameView
     public const int INTERRUPTED_AFTER_SECONDS = 20;
 
     /**
-     * @param list<array{vest: int, name: string, team: int, position: int|null, code: string|null, hits: int, deaths: int, ownHits: int, score: int|null, streak: int, bestStreak: int, deadFor: float|null, hitAt: string|null, power: array{type: string, since: string, left: int|null}|null, genitive: string}> $players In the order to show them
+     * @param list<array{vest: int, name: string, team: int|null, position: int|null, code: string|null, hits: int, deaths: int, ownHits: int, score: int|null, streak: int, bestStreak: int, deadFor: float|null, hitAt: string|null, power: array{type: string, since: string, left: int|null}|null, genitive: string}> $players In the order to show them
      * @param list<array{team: int, name: string, players: int, hits: int, score: int|null}> $teams Best first; none in a solo game
      * @param string|null $unscored Why there are no scores: `rules` (not known) or a {@see LiveRules} reason
      * @param string|null $incompleteSince `H:i`: hits from then on may be missing from the counts
      * @param bool $awaitingResults The game is over and its result file is not imported yet, within the set time
      * @param bool $busLost Why the game is not followed: the agent answers and does not hear the console's bus
+     * @param bool $teamsHidden The teams are secret or change during the game: no player has one and there are no totals
      * @param array<int, string> $mines The names of the minipods by their unit, where the result file has one
      * @param list<array<string, mixed>> $lives What minipods took
      * @param list<array<string, mixed>> $pickups The last pickups of powers
@@ -80,6 +81,7 @@ final readonly class LiveGameView
         public array   $lives = [],
         public array   $pickups = [],
         public bool    $busLost = false,
+        public bool    $teamsHidden = false,
     ) {
     }
 
@@ -167,6 +169,7 @@ final readonly class LiveGameView
             $before->lives,
             $before->pickups,
             $this->busLost,
+            $before->teamsHidden,
         );
     }
 
@@ -205,6 +208,7 @@ final readonly class LiveGameView
             true,
             $this->awaitingResults,
             busLost: $this->busLost,
+            teamsHidden: $this->teamsHidden,
         );
     }
 
@@ -239,6 +243,8 @@ final readonly class LiveGameView
         $heardAt = max($updatedAt?->getTimestamp() ?? 0, $agentSeenAt?->getTimestamp() ?? 0);
         $rules = $state->rules === null ? null : LiveRules::fromArray($state->rules);
         $ranked = self::ranked($ranking['players'] ?? null);
+        $teamsHidden = ($rules->teamsHidden ?? false)
+            || LiveRules::isColourGame(is_string($ranking['mode'] ?? null) ? $ranking['mode'] : '');
         // Rules that do not know the players of the ranking are another game's: the screen does without them.
         if ($rules !== null && ! $rules->agreesWith($ranked)) {
             $rules = null;
@@ -252,6 +258,15 @@ final readonly class LiveGameView
         $powers = $running ? self::activePowers($state->powers, $state->downedAt, $state->pods, $now, $powerSeconds) : [];
         $players = self::players($ranked, $rules, $state->hitMatrix, $scores['players'] ?? null, $state->streaks, $down, $powers);
         $incompleteSince = self::parse($state->incompleteSince, $zone);
+        $teams = [];
+        $lives = self::timed($state->lives, self::parse($state->gameStart, $zone) ?? $start, $zone);
+        if ($teamsHidden) {
+            // Neither a colour nor a total: what a team lost tells of it too.
+            $players = array_map(static fn (array $player): array => ['team' => null] + $player, $players);
+            $lives = array_values(array_filter($lives, static fn (array $life): bool => ($life['team'] ?? null) === null));
+        } else {
+            $teams = self::teams($ranking['teams'] ?? null, $rules, $players, $scores['teams'] ?? null);
+        }
         // Only a game with a known result file: without its name the screens could not tell that the results are in.
         $overAt = self::parse($state->overAt, $zone);
         $awaitingResults = $state->game !== null && $overAt !== null && ! $state->resultsImported
@@ -289,7 +304,7 @@ final readonly class LiveGameView
             $mode,
             $state->partial,
             $players,
-            self::teams($ranking['teams'] ?? null, $rules, $players, $scores['teams'] ?? null),
+            $teams,
             $state->lostEvents,
             $state->updatedAt,
             $scores !== null ? null : ($rules->unsupported ?? 'rules'),
@@ -298,9 +313,10 @@ final readonly class LiveGameView
             $rules?->gameNumber,
             awaitingResults: $awaitingResults,
             mines: $rules->mines ?? [],
-            lives: self::timed($state->lives, self::parse($state->gameStart, $zone) ?? $start, $zone),
+            lives: $lives,
             pickups: self::timed($state->pickups, self::parse($state->gameStart, $zone) ?? $start, $zone),
             busLost: $busLost,
+            teamsHidden: $teamsHidden,
         );
     }
 
@@ -348,6 +364,7 @@ final readonly class LiveGameView
             'incompleteSince'  => $this->incompleteSince,
             'interrupted'      => $this->interrupted,
             'busLost'          => $this->busLost,
+            'teamsHidden'      => $this->teamsHidden,
             'gameNumber'       => $this->gameNumber,
             'hidden'           => $this->hidden,
             'frozen'           => $this->frozen,

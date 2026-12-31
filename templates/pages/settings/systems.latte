@@ -300,6 +300,7 @@
 	{var $registered = $agentStatus->state !== App\Agent\AgentStatus::NONE}
 	{var $online = $agentStatus->state === App\Agent\AgentStatus::ONLINE}
 	{var $drives = $agentStatus->drivesConsole()}
+	{var $controllable = $system->type->controllableByProgram()}
 	{var $skew = $agentStatus->clockSkew()}
 	<section class="card text-start mb-4 console-program" data-agent-state="{$agentStatus->state}"
 			 aria-labelledby="console-program-{$system->id}">
@@ -370,13 +371,17 @@
 						</button>
 						<button type="submit" form="program-control-{$system->id}" name="control" value="1"
 								class="btn {if $drives}btn-primary{else}btn-outline-primary{/if}"
-								aria-pressed="{if $drives}true{else}false{/if}" n:attr="disabled: !$drives && !$online">
+								aria-pressed="{if $drives}true{else}false{/if}" n:attr="disabled: !$drives && (!$online || !$controllable)">
 							{_'Nový program', context: 'settings'}
 						</button>
 					</div>
 					<div class="form-text">
-						{_'Přepnutí platí hned. Živý přenos a výsledky z programu fungují při obou volbách. Nový program zatím umí ovládat jen konzoli EVO-6.', context: 'settings'}
-						<span n:if="!$drives && !$online">{_'Na nový program lze přepnout, až bude připojený.', context: 'errors'}</span>
+						{_'Přepnutí platí hned. Živý přenos a výsledky z programu fungují při obou volbách.', context: 'settings'}
+						{if !$controllable}
+							<strong class="d-block">{_'Konzoli tohoto typu nový program ovládat neumí, ovládá se dosavadním způsobem. Program na ní může dál naslouchat.', context: 'errors'}</strong>
+						{elseif !$drives && !$online}
+							<span>{_'Na nový program lze přepnout, až bude připojený.', context: 'errors'}</span>
+						{/if}
 					</div>
 				</div>
 			{/if}

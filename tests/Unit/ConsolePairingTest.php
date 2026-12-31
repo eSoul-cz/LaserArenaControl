@@ -11,6 +11,7 @@ use App\Devices\PairingException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Tests\Support\Agent\InMemoryDeviceStore;
 use ZipArchive;
@@ -25,6 +26,13 @@ final class ConsolePairingTest extends TestCase
 
     protected function setUp(): void {
         $this->registry = new DeviceRegistry(new InMemoryDeviceStore(), new MockClock('2026-12-22 10:00:00'));
+    }
+
+    /**
+     * Never the installation's private directory: a program kept there would turn every download into an archive.
+     */
+    private function pairing(string $programFile = '', string $caFile = ''): ConsolePairing {
+        return new ConsolePairing($this->registry, $programFile, $caFile, sys_get_temp_dir() . '/no-such-directory/');
     }
 
     protected function tearDown(): void {
@@ -51,7 +59,7 @@ final class ConsolePairingTest extends TestCase
 
     #[Test]
     public function a_new_console_pc_gets_the_pairing_file_of_the_agreed_format(): void {
-        $download = new ConsolePairing($this->registry)->pair(3, 'Sál', ' https://192.168.1.10/ ');
+        $download = $this->pairing()->pair(3, 'Sál', ' https://192.168.1.10/ ', true);
 
         self::assertSame('lac-agent-pairing.json', $download->fileName);
         $data = self::json($download);
@@ -73,11 +81,11 @@ final class ConsolePairingTest extends TestCase
 
     #[Test]
     public function a_second_file_ends_the_first_token_and_the_control(): void {
-        $pairing = new ConsolePairing($this->registry);
-        $first = self::json($pairing->pair(3, 'Sál', 'https://lac.arena'))['token'];
+        $pairing = $this->pairing();
+        $first = self::json($pairing->pair(3, 'Sál', 'https://lac.arena', true))['token'];
         $this->registry->setConsoleControl(3, true);
 
-        $second = self::json($pairing->pair(3, 'Sál', 'https://lac.arena'))['token'];
+        $second = self::json($pairing->pair(3, 'Sál', 'https://lac.arena', true))['token'];
 
         self::assertIsString($first);
         self::assertIsString($second);
@@ -89,7 +97,7 @@ final class ConsolePairingTest extends TestCase
 
     #[Test]
     public function lac_over_http_is_allowed_to_the_program_in_so_many_words(): void {
-        $data = self::json(new ConsolePairing($this->registry, caFile: $this->file(self::CERTIFICATE))->pair(3, 'Sál', 'http://10.0.0.2:8080'));
+        $data = self::json($this->pairing(caFile: $this->file(self::CERTIFICATE))->pair(3, 'Sál', 'http://10.0.0.2:8080', true));
 
         self::assertTrue($data['allowInsecureHTTP']);
         self::assertSame('', $data['caCertificate'], 'no certificate without TLS');
@@ -99,14 +107,14 @@ final class ConsolePairingTest extends TestCase
     public function only_the_certificates_of_the_configured_file_leave_lac(): void {
         $ca = $this->file("-----BEGIN PRIVATE KEY-----\nc2VjcmV0\n-----END PRIVATE KEY-----\r\n" . str_replace("\n", "\r\n", self::CERTIFICATE) . "\r\n");
 
-        $data = self::json(new ConsolePairing($this->registry, caFile: $ca)->pair(3, 'Sál', 'https://lac.arena'));
+        $data = self::json($this->pairing(caFile: $ca)->pair(3, 'Sál', 'https://lac.arena', true));
 
         self::assertSame(self::CERTIFICATE . "\n", $data['caCertificate']);
     }
 
     #[Test]
     public function the_program_comes_in_one_archive_with_its_pairing_file(): void {
-        $download = new ConsolePairing($this->registry, programFile: $this->file('MZ program'))->pair(3, 'Sál', 'https://lac.arena');
+        $download = $this->pairing(programFile: $this->file('MZ program'))->pair(3, 'Sál', 'https://lac.arena', true);
 
         self::assertSame('lac-agent.zip', $download->fileName);
         $zip = new ZipArchive();
@@ -134,13 +142,33 @@ final class ConsolePairingTest extends TestCase
     #[Test]
     #[DataProvider('refused')]
     public function a_refused_request_leaves_the_connected_program_as_it_is(string $url, string $ca, string $program): void {
-        $token = self::json(new ConsolePairing($this->registry)->pair(3, 'Sál', 'https://lac.arena'))['token'];
+        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true))['token'];
         self::assertIsString($token);
 
         try {
-            new ConsolePairing($this->registry, programFile: $program, caFile: $ca)->pair(3, 'Sál', $url);
+            $this->pairing($program, $ca)->pair(3, 'Sál', $url, true);
             self::fail('refused');
         } catch (PairingException) {
+            self::assertNotNull($this->registry->authenticate($token));
+        }
+    }
+
+    #[Test]
+    public function a_console_the_program_cannot_drive_is_only_listened_to(): void {
+        self::assertSame(['control' => false], self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', false))['options']);
+    }
+
+    #[Test]
+    public function a_download_that_cannot_be_made_leaves_the_old_token(): void {
+        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true))['token'];
+        self::assertIsString($token);
+        $agent = $this->registry->agentForSystem(3);
+        self::assertNotNull($agent);
+
+        try {
+            $this->registry->rotate($agent->id, static fn () => throw new RuntimeException('disk full'));
+            self::fail('the failure is passed on');
+        } catch (RuntimeException) {
             self::assertNotNull($this->registry->authenticate($token));
         }
     }

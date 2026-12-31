@@ -20,6 +20,13 @@ enum SystemType: string
         };
     }
 
+    /**
+     * Whether the program on the console PC (`lac-agent`) can drive a console of this type; it can listen to others.
+     */
+    public function controllableByProgram(): bool {
+        return $this === self::EVO6;
+    }
+
     public function isActive(): bool {
         return match ($this) {
             self::EVO5, self::EVO6 => true,

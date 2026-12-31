@@ -39,6 +39,12 @@ class ConsoleProgramSettings extends Controller
             return $this->refuse(lang('Chyba při validaci dat'), 400);
         }
         $systemId = (int) $system->id;
+        if ($control === '1' && ! $system->type->controllableByProgram()) {
+            return $this->refuse(
+                lang('Konzoli tohoto typu nový program ovládat neumí, ovládá se dosavadním způsobem. Program na ní může dál naslouchat.', context: 'errors'),
+                409,
+            );
+        }
         // Switching to a program that is not there only breaks loading; the way back is always open.
         if ($control === '1' && ! $this->status->forSystem($systemId)->isOnline()) {
             return $this->refuse(lang('Na nový program lze přepnout, až bude připojený.', context: 'errors'), 409);
@@ -53,7 +59,12 @@ class ConsoleProgramSettings extends Controller
     public function pairing(System $system, Request $request): ResponseInterface {
         $url = $request->getPost('lac', '');
         try {
-            $download = $this->pairing->pair((int) $system->id, $system->name, is_string($url) ? $url : '');
+            $download = $this->pairing->pair(
+                (int) $system->id,
+                $system->name,
+                is_string($url) ? $url : '',
+                $system->type->controllableByProgram(),
+            );
         } catch (PairingException $e) {
             return $this->refuse($e->getMessage(), 400);
         } catch (DeviceRegistryException $e) {

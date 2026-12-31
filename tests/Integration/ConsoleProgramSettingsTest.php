@@ -7,10 +7,12 @@ namespace Tests\Integration;
 use App\Core\App;
 use App\Devices\DeviceRegistry;
 use App\Models\System;
+use App\Models\SystemType;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Tests\Support\InProcessClient;
+use ZipArchive;
 
 /**
  * Connecting a console PC and switching its control in the settings, through the real application: the pairing file's
@@ -23,9 +25,11 @@ final class ConsoleProgramSettingsTest extends TestCase
     private const int SYSTEM_ID = 1;
 
     private DeviceRegistry $registry;
+    private SystemType $systemType;
 
     protected function setUp(): void {
-        System::get(self::SYSTEM_ID);
+        $this->systemType = System::get(self::SYSTEM_ID)->type;
+        $this->type(SystemType::EVO6);
         $registry = App::getServiceByType(DeviceRegistry::class);
         self::assertInstanceOf(DeviceRegistry::class, $registry);
         $this->registry = $registry;
@@ -33,6 +37,7 @@ final class ConsoleProgramSettingsTest extends TestCase
     }
 
     protected function tearDown(): void {
+        $this->type($this->systemType);
         $this->revoke();
     }
 
@@ -70,20 +75,7 @@ final class ConsoleProgramSettingsTest extends TestCase
         return (string) $response->getBody();
     }
 
-    #[Test]
-    public function a_console_pc_is_paired_switched_to_and_disconnected(): void {
-        $download = $this->program('pairing', '{"lac":"https://192.168.1.10"}');
-
-        self::assertSame(200, $download->getStatusCode(), (string) $download->getBody());
-        self::assertSame('attachment; filename="lac-agent-pairing.json"', $download->getHeaderLine('Content-Disposition'));
-        self::assertSame('no-store', $download->getHeaderLine('Cache-Control'));
-        $token = json_decode((string) $download->getBody(), true, flags: JSON_THROW_ON_ERROR)['token'];
-        self::assertStringNotContainsString($token, $this->settingsPage(), 'the token is in the download only');
-
-        // The program is not there yet: nothing to switch to.
-        self::assertSame(409, $this->program('control', '{"control":"1"}')->getStatusCode());
-        self::assertFalse($this->programStatus()['control']);
-
+    private function hello(string $token): void {
         $hello = InProcessClient::send(
             'POST',
             '/api/agent/v0/messages',
@@ -92,6 +84,79 @@ final class ConsoleProgramSettingsTest extends TestCase
         );
         self::assertSame(200, $hello->getStatusCode());
         self::assertStringContainsString('"welcome"', (string) $hello->getBody());
+    }
+
+    /**
+     * The token of the download: the pairing file itself, or the one in the archive with the program.
+     */
+    private static function token(ResponseInterface $download): string {
+        $content = (string) $download->getBody();
+        if (str_contains($download->getHeaderLine('Content-Disposition'), 'filename="lac-agent.zip"')) {
+            $file = (string) tempnam(sys_get_temp_dir(), 'pairing-test-');
+            file_put_contents($file, $content);
+            $zip = new ZipArchive();
+            self::assertTrue($zip->open($file, ZipArchive::RDONLY));
+            $content = (string) $zip->getFromName('lac-agent-pairing.json');
+            $zip->close();
+            unlink($file);
+        }
+        $token = json_decode($content, true, flags: JSON_THROW_ON_ERROR)['token'];
+        self::assertIsString($token);
+        return $token;
+    }
+
+    /**
+     * Saved as the settings save it, so that nothing cached keeps the earlier type for the tests that follow.
+     */
+    private function type(SystemType $type): void {
+        $system = System::get(self::SYSTEM_ID);
+        $system->type = $type;
+        self::assertTrue($system->save());
+        $system->clearCache();
+        System::clearModelCache();
+    }
+
+    #[Test]
+    public function a_new_token_has_to_say_hello_before_the_switch_can_be_turned_on(): void {
+        $this->hello(self::token($this->program('pairing', '{"lac":"https://192.168.1.10"}')));
+        self::assertSame('online', $this->programStatus()['state']);
+
+        $token = self::token($this->program('pairing', '{"lac":"https://192.168.1.10"}'));
+
+        self::assertSame('offline', $this->programStatus()['state'], 'the program of the old token cannot call any more');
+        self::assertSame(409, $this->program('control', '{"control":"1"}')->getStatusCode());
+        $this->hello($token);
+        self::assertSame(200, $this->program('control', '{"control":"1"}')->getStatusCode());
+    }
+
+    #[Test]
+    public function a_console_the_program_cannot_drive_stays_on_the_old_control_and_is_listened_to(): void {
+        $this->type(SystemType::EVO5);
+        $this->hello(self::token($this->program('pairing', '{"lac":"https://192.168.1.10"}')));
+
+        $refused = $this->program('control', '{"control":"1"}');
+
+        self::assertSame(409, $refused->getStatusCode());
+        self::assertStringContainsString('ovládat neumí', json_decode((string) $refused->getBody(), true)['title']);
+        self::assertFalse($this->programStatus()['control']);
+        self::assertSame('online', $this->programStatus()['state']);
+        self::assertStringContainsString('ovládat neumí', $this->settingsPage());
+    }
+
+    #[Test]
+    public function a_console_pc_is_paired_switched_to_and_disconnected(): void {
+        $download = $this->program('pairing', '{"lac":"https://192.168.1.10"}');
+
+        self::assertSame(200, $download->getStatusCode(), (string) $download->getBody());
+        self::assertSame('no-store', $download->getHeaderLine('Cache-Control'));
+        $token = self::token($download);
+        self::assertStringNotContainsString($token, $this->settingsPage(), 'the token is in the download only');
+
+        // The program is not there yet: nothing to switch to.
+        self::assertSame(409, $this->program('control', '{"control":"1"}')->getStatusCode());
+        self::assertFalse($this->programStatus()['control']);
+
+        $this->hello($token);
 
         self::assertSame(200, $this->program('control', '{"control":"1"}')->getStatusCode());
         self::assertTrue($this->programStatus()['control']);

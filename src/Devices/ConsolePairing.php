@@ -12,8 +12,9 @@ use ZipArchive;
  * program `lac-agent` sets itself up from (format version 1: `lac-agent-pairing.json`, unknown keys are an error).
  * With the program's binary at hand, both come in one archive.
  *
- * The file asks the program to take commands: whether LAC sends any is the system's switch in the settings
- * ({@see DeviceRegistry::setConsoleControl()}), off for a new program and after a new token.
+ * For a console the program can drive, the file asks it to take commands: whether LAC sends any is the system's switch
+ * in the settings ({@see DeviceRegistry::setConsoleControl()}), off for a new program and after a new token. For another
+ * console it only listens.
  */
 readonly class ConsolePairing
 {
@@ -22,7 +23,8 @@ readonly class ConsolePairing
 
     /**
      * @param string $programFile The program's binary to hand out, relative to the application or absolute; empty for
-     *                            `private/lac-agent.exe`. Without the file only the pairing file is downloaded.
+     *                            `lac-agent.exe` in the private directory. Without the file only the pairing file is
+     *                            downloaded.
      * @param string $caFile      PEM file of the certificate authority (or the self-signed certificate) of LAC, when
      *                            Windows does not trust LAC's certificate by itself
      */
@@ -30,48 +32,58 @@ readonly class ConsolePairing
         private DeviceRegistry $registry,
         private string         $programFile = '',
         private string         $caFile = '',
+        private string         $privateDir = PRIVATE_DIR,
     ) {
     }
 
     public function programFile(): ?string {
-        $file = $this->programFile === '' ? PRIVATE_DIR . self::PROGRAM_NAME : $this->path($this->programFile);
+        $file = $this->programFile === '' ? $this->privateDir . self::PROGRAM_NAME : $this->path($this->programFile);
         return is_file($file) && is_readable($file) ? $file : null;
     }
 
     /**
-     * The old token of an already connected program stops working.
+     * The old token of an already connected program stops working, once the download with the new one is ready.
      *
-     * @param string $lacUrl The address of LAC as the console PC reaches it
+     * @param string $lacUrl  The address of LAC as the console PC reaches it
+     * @param bool   $control Whether the program can drive this system's console
      *
      * @throws PairingException
      * @throws DeviceRegistryException
      */
-    public function pair(int $systemId, string $name, string $lacUrl): PairingDownload {
+    public function pair(int $systemId, string $name, string $lacUrl, bool $control): PairingDownload {
         // Everything that can be refused is refused before a token is issued: issuing one ends the old one.
         [$url, $secure] = $this->checkUrl($lacUrl);
         $ca = $secure ? $this->caCertificate() : '';
         if ($this->programFile !== '' && $this->programFile() === null) {
             throw new PairingException(lang('Soubor programu z nastavení LAC_AGENT_PROGRAM se nepodařilo přečíst.', context: 'errors'));
         }
+        $file = fn (string $token): PairingDownload => $this->download([
+            'pairing'           => 1,
+            'lac'               => $url,
+            'system'            => (string) $systemId,
+            'token'             => $token,
+            'allowInsecureHTTP' => ! $secure,
+            'caCertificate'     => $ca,
+            'options'           => ['control' => $control],
+        ]);
 
         $agent = $this->registry->agentForSystem($systemId);
-        $issued = $agent === null
-            ? $this->registry->register(DeviceType::AGENT, $name, $systemId)
-            : $this->registry->rotate($agent->id);
+        if ($agent === null) {
+            return $file($this->registry->register(DeviceType::AGENT, $name, $systemId)->token);
+        }
+        $download = null;
+        $this->registry->rotate($agent->id, static function (string $token) use ($file, &$download): void {
+            $download = $file($token);
+        });
+        assert($download instanceof PairingDownload);
+        return $download;
+    }
 
-        $json = json_encode(
-            [
-                'pairing'           => 1,
-                'lac'               => $url,
-                'system'            => (string) $systemId,
-                'token'             => $issued->token,
-                'allowInsecureHTTP' => ! $secure,
-                'caCertificate'     => $ca,
-                'options'           => ['control' => true],
-            ],
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
-        ) . "\n";
-
+    /**
+     * @param array<string, mixed> $pairing
+     */
+    private function download(array $pairing): PairingDownload {
+        $json = json_encode($pairing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
         $program = $this->programFile();
         return $program === null
             ? new PairingDownload(self::FILE_NAME, 'application/json', $json)

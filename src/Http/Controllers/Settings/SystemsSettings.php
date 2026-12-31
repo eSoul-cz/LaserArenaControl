@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
 use App\Devices\ConsolePairing;
+use App\Devices\DeviceRegistry;
 use App\GameModels\Vest;
 use App\Http\Requests\Settings\CreateSystemData;
 use App\Http\Requests\Settings\SaveSystemsData;
@@ -28,6 +29,7 @@ class SystemsSettings extends Controller
         private readonly Mapper $mapper,
         private readonly AgentStatusReader $agentStatus,
         private readonly ConsolePairing $pairing,
+        private readonly DeviceRegistry $registry,
     ) {
     }
 
@@ -168,6 +170,10 @@ class SystemsSettings extends Controller
                 );
             }
             $system->clearCache();
+            // A console the program cannot drive is not left switched to it.
+            if ( ! $system->type->controllableByProgram()) {
+                $this->registry->setConsoleControl((int) $system->id, false);
+            }
         }
 
         foreach ($data->vests as $id => $vestData) {

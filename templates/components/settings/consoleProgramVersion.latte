@@ -22,9 +22,9 @@
 	{elseif $chosen !== null && $chosen === $running}
 		<p class="text-success mb-2">{_'Program běží ve vybrané verzi %s.', context: 'settings', format: [$chosen]}</p>
 	{elseif $chosen !== null && $online && $running !== null}
-		<div class="alert alert-info mb-2">{_'Program zatím běží ve verzi %s, vybraná je %s. Stáhne si ji sám: obvykle hned, při hře až po jejím konci, nejpozději do 6 hodin. Když zůstane u staré, nová verze na tomto počítači nefungovala.', context: 'settings', format: [$running, $chosen]}</div>
+		<div class="alert alert-info mb-2">{_'Program zatím běží ve verzi %s, vybraná je %s. Stáhne si ji sám, obvykle hned; když běží hra, počká a zkusí to později. Když zůstane u staré, nová verze na tomto počítači nefungovala.', context: 'settings', format: [$running, $chosen]}</div>
 	{elseif $chosen !== null}
-		<div class="alert alert-info mb-2">{_'Vybranou verzi %s si program stáhne, až bude připojený: po spuštění počítače asi do minuty, jinak nejpozději do 6 hodin.', context: 'settings', format: [$chosen]}</div>
+		<div class="alert alert-info mb-2">{_'Vybranou verzi %s si program stáhne, až bude připojený, obvykle asi minutu po spuštění počítače.', context: 'settings', format: [$chosen]}</div>
 	{elseif $running !== null}
 		<p class="mb-2">{_'Program běží ve verzi %s. Dokud žádnou nevyberete, LAC ho neaktualizuje.', context: 'settings', format: [$running]}</p>
 	{/if}

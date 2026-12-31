@@ -230,6 +230,35 @@ final class AgentCommandsTest extends TestCase
     }
 
     #[Test]
+    public function a_poll_that_a_newer_one_replaced_takes_no_command(): void {
+        $id = $this->agent->device->id;
+        $queue = new RedisAgentCommandQueue($this->redis, App::getServiceByType(ClockInterface::class));
+
+        // The network cut the connection of the older poll, LAC still waits in it; the agent has asked again since.
+        $pid = pcntl_fork();
+        self::assertNotSame(-1, $pid);
+        if ($pid === 0) {
+            try {
+                usleep(300000);
+                $other = new Redis();
+                $redis = App::getContainer()->getParameter('redis');
+                $other->connect($redis['host'], $redis['port']);
+                $newer = new RedisAgentCommandQueue($other, new NativeClock());
+                $newer->drain($id, 's', 1);
+                $newer->push($id, 's', new AgentCommand('c-start', AgentCommandType::START), 30);
+            } finally {
+                posix_kill(posix_getpid(), SIGKILL);
+            }
+        }
+
+        $older = $queue->drain($id, 's', 5);
+        pcntl_waitpid($pid, $status);
+
+        self::assertSame([], $older);
+        self::assertSame(['c-start'], array_map(static fn (AgentCommand $c): string => $c->id, $queue->drain($id, 's')), 'the command waits for the next request');
+    }
+
+    #[Test]
     public function a_waiting_poll_wakes_when_a_command_is_queued(): void {
         $id = $this->agent->device->id;
         $queue = new RedisAgentCommandQueue($this->redis, App::getServiceByType(ClockInterface::class));

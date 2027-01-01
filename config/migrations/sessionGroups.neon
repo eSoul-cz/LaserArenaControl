@@ -59,6 +59,24 @@ tables:
 				refColumn: id
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# Names a person has played under that no game of theirs may say: of games taken from them, and of entries merged into
+	# them. A game that comes to the group by hand finds its people by these too (App\Groups\Application\GameLinks)
+	session_person_names:
+		order: 79
+		definition: '''
+		(
+			`member_id` int unsigned NOT NULL,
+			`name` varchar(50) NOT NULL,
+			PRIMARY KEY (`member_id`, `name`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: member_id
+				refTable: roster_members
+				refColumn: id
+				onDelete: CASCADE
+				onUpdate: CASCADE
 	# Two people the staff said are not one, although their names look alike; member_id < other_id
 	session_distinct:
 		order: 78

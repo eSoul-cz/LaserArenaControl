@@ -104,7 +104,7 @@ final class DbInstallRepeatTest extends TestCase
     public function an_installation_of_lg_domain_alpha1_gets_the_roster_link_of_alpha2(): void {
         // LAC's tables of the session groups point to the library's, so they go first
         $tables = [
-            'session_team_games', 'session_team_people', 'session_teams', 'session_distinct', 'session_payments', 'session_people',
+            'session_team_games', 'session_team_people', 'session_teams', 'session_distinct', 'session_payments', 'session_people', 'session_person_names',
             'session_queue', 'session_loads', 'session_undo', 'session_divide_undo', 'session_merge_undo', 'session_tablets', 'session_join_entries', 'session_join_links', 'session_group_state',
             'group_payments', 'session_group_reservations', 'roster_members', 'session_groups', 'rosters',
         ];

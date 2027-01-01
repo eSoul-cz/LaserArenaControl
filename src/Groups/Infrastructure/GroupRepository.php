@@ -981,6 +981,43 @@ final readonly class GroupRepository
         $this->db->query('UPDATE [session_join_entries] SET %a WHERE [member_id] = %i', ['member_id' => $to, 'owned' => 0], $from);
     }
 
+    /**
+     * The names the people of the group have played under: those their games say, and those remembered of games taken
+     * from them and of entries merged into them.
+     *
+     * @return list<array{int,string}> Person and name
+     */
+    public function playedNames(int $groupId): array {
+        return array_map(
+            static fn (Row $row): array => [(int) $row->member_id, (string) $row->name],
+            $this->db->query(
+                'SELECT [g.roster_member_id] AS [member_id], [g.name] FROM [game_players] [g]
+                 JOIN [session_people] [p] ON [p.member_id] = [g.roster_member_id] WHERE [p.group_id] = %i
+                 UNION
+                 SELECT [n.member_id], [n.name] FROM [session_person_names] [n]
+                 JOIN [session_people] [p] ON [p.member_id] = [n.member_id] WHERE [p.group_id] = %i',
+                $groupId,
+                $groupId,
+            )->fetchAll(),
+        );
+    }
+
+    public function rememberName(int $memberId, string $name): void {
+        if ($name !== '') {
+            $this->db->query('INSERT IGNORE INTO [session_person_names] %v', ['member_id' => $memberId, 'name' => $name]);
+        }
+    }
+
+    /** The names remembered of a person become names of who they are merged into */
+    public function moveNames(int $from, int $into): void {
+        $this->db->query(
+            'INSERT IGNORE INTO [session_person_names] ([member_id], [name])
+             SELECT %i, [name] FROM [session_person_names] WHERE [member_id] = %i',
+            $into,
+            $from,
+        );
+    }
+
     public function linkPlayer(int $playerId, ?int $memberId): void {
         $this->db->query('UPDATE [game_players] SET %a WHERE [id] = %i', ['roster_member_id' => $memberId], $playerId);
     }

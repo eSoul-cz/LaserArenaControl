@@ -128,7 +128,17 @@ console commands go to an OTLP/HTTP collector through `lsr/otel`. **Off unless `
 (and `OTEL_SDK_DISABLED` is not). The Prometheus metrics of RoadRunner stay beside it. The standard `OTEL_*` variables
 configure it; set them in the environment of the `php` container, for the web workers and the scheduler alike.
 
-- Name the arena in `OTEL_RESOURCE_ATTRIBUTES` (e.g. `lac.arena=pisek`); the service name is `laser-arena-control`.
+On an arena (`docker-compose.arena.yml`) write them to `.env` and run `docker compose up -d`; the compose file hands
+these three to the container. An installation made from an earlier compose file needs its new `environment:` lines.
+
+```dotenv
+OTEL_EXPORTER_OTLP_ENDPOINT=https://<collector>          # the one variable that switches the export on
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<token> # only for a collector that asks for a token
+OTEL_RESOURCE_ATTRIBUTES=service.namespace=<arena>        # tells the arenas apart, e.g. pisek
+```
+
+- Name the arena in `OTEL_RESOURCE_ATTRIBUTES` as `service.namespace` (e.g. `service.namespace=pisek`), which Prometheus
+  keeps as a label; the service name is `laser-arena-control`. Without it the alerts cannot tell arenas apart.
 - What leaves is listed, everything else is dropped. Spans and metrics name the route pattern (`/results/{code}`),
   never the path or query, and no SQL; of an exception the class and the trace, never the message. A log record is
   exported as its listed message template (`LogRedactionFilter::MESSAGES`, otherwise `Message not exported`), the
@@ -143,12 +153,13 @@ configure it; set them in the environment of the `php` container, for the web wo
 
 Gauges for alerts, reported every minute by the scheduler:
 
-| Metric                                                                                                | Alert when                      |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `lac.agent.offline` (of `lac.agent.registered`)                                                       | above 0 while the arena is open |
-| `lac.import.pending` by `lac.import.state` (result files of the last day: queued, processing, failed) | above 0 for 15 min              |
-| `lac.outbox.pending`, `lac.outbox.failing`, `lac.outbox.oldest.age` (s; only with `LIGA_OUTBOX`)      | the age is above 1 h            |
-| `lac.certificate.expires_in` (s; only with `LAC_TLS_CERT`, the PEM file of the arena's certificate)   | below 14 days                   |
+| Metric                                                                                                                             | Alert when                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `lac.agent.connected`, `lac.agent.silence` (s), `lac.system.activity.age` (s) by `lac.system`, the first two also `lac.agent.mode` | the program is silent for 10 min and the system was used since |
+| `lac.agent.results` by `lac.agent.result.state` (waiting, refused), `lac.agent.clock_skew` (s)                                     | no rule yet                                                    |
+| `lac.import.pending` by `lac.import.state` (result files of the last day: queued, processing, failed)                              | above 0 for 15 min                                             |
+| `lac.outbox.pending`, `lac.outbox.failing`, `lac.outbox.oldest.age` (s; only with `LIGA_OUTBOX`)                                   | the age is above 1 h                                           |
+| `lac.certificate.expires_in` (s; only with `LAC_TLS_CERT`, the PEM file of the arena's certificate)                                | below 14 days                                                  |
 
 A failing scheduled job counts in `lsr.scheduler.executions` with `lsr.operation.outcome=failure`.
 

@@ -66,12 +66,13 @@ final class RankingTest extends TestCase
                 [$this->player(1, 'A', 1, 0), $this->player(3, 'C', 1, 0), $this->player(4, 'D', 1, 1)],
                 [new RankingSide(0, 'Red', 12, 300), new RankingSide(1, 'Green', 13, 200)],
                 winner: 0,
+                code: 'later',
             ),
-            $this->game([$this->player(1, 'A', 1, 0), $this->player(2, 'B', 1, 0), $this->player(4, 'D', 1, 1)], $win, winner: 0),
+            $this->game([$this->player(1, 'A', 1, 0), $this->player(2, 'B', 1, 0), $this->player(4, 'D', 1, 1)], $win, winner: 0, code: 'first'),
         ], $teams);
 
         self::assertEquals(
-            new RankedTeam(1, 12, 'Draci II', 3, ['A', 'C'], 6, 2, 0, 0, 800, 2),
+            new RankedTeam(1, 12, 'Draci II', 3, ['A', 'C'], 6, 2, 0, 0, 800, 2, [['code' => 'later', 'color' => 0], ['code' => 'first', 'color' => 0]]),
             $ranking->teams[0],
         );
         self::assertCount(2, $ranking->teams);
@@ -139,8 +140,8 @@ final class RankingTest extends TestCase
      * @param list<RankingPlayer> $players
      * @param list<RankingSide>   $sides
      */
-    private function game(array $players, array $sides = [], bool $solo = false, ?int $winner = null): RankingGame {
-        return new RankingGame($solo, $players, $sides, $winner);
+    private function game(array $players, array $sides = [], bool $solo = false, ?int $winner = null, string $code = ''): RankingGame {
+        return new RankingGame($solo, $players, $sides, $winner, $code);
     }
 
     private function player(int $id, string $name, int $skill, int $color = 0): RankingPlayer {

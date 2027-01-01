@@ -41,6 +41,23 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
 - The session group keeps the payments. A payment saved through the old group endpoint (`POST /gameGroups/{id}`) is
   copied to it: what it adds to the paid games of a name, or takes off.
 
+## Sending to LaserLiga
+
+With the address and the key of LaserLiga set, a changed group goes to `POST /api/session-groups` within seconds (job
+`groupSync`): its name and whether it is archived, its people with the account code of those who have one, its teams,
+its finished games with who wore which vest, and the ranking exactly as LAC shows and prints it.
+
+Nothing else leaves the arena: no payment, price or reservation, no stars, preferred vest, label of its own, free or
+paused mark, no queue, tablet or code to join.
+
+- What is sent is the present state: one message replaces the group on LaserLiga. While LaserLiga cannot be reached the
+  group waits and is sent once it can; a LaserLiga that does not know the address yet (404) is asked again after an
+  hour, so **update LaserLiga first**.
+- A deleted group is removed from LaserLiga.
+- The groups there are when this version is installed are not sent. Only one that changes afterwards goes out, so no
+  history is uploaded at once; archiving by the daily clean-up alone does not count.
+- The printed sheet's QR code opens the group's page once LaserLiga named it, until then the latest game of the group.
+
 ## Code
 
 `src/Groups`: `Domain` (rules without the framework), `Application`, `Infrastructure`, `Http`; routes

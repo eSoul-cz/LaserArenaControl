@@ -14,10 +14,11 @@ final readonly class RankingGame
      *                                     null for a draw
      */
     public function __construct(
-        public bool  $solo,
-        public array $players,
-        public array $sides,
-        public ?int  $winner = null,
+        public bool   $solo,
+        public array  $players,
+        public array  $sides,
+        public ?int   $winner = null,
+        public string $code = '',
     ) {
     }
 }

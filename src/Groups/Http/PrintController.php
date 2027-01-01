@@ -9,6 +9,7 @@ use App\Groups\Application\GroupChanges;
 use App\Groups\Application\GroupDetails;
 use App\Groups\Application\GroupError;
 use App\Groups\Infrastructure\GroupRepository;
+use App\Groups\Infrastructure\GroupSyncRepository;
 use DateTimeImmutable;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Encoding\Encoding;
@@ -20,9 +21,10 @@ use Psr\Http\Message\ResponseInterface;
 class PrintController extends GroupController
 {
     public function __construct(
-        private readonly GroupDetails    $details,
-        private readonly GroupChanges    $changes,
-        private readonly GroupRepository $repository,
+        private readonly GroupDetails        $details,
+        private readonly GroupChanges        $changes,
+        private readonly GroupRepository     $repository,
+        private readonly GroupSyncRepository $sent,
     ) {
     }
 
@@ -34,25 +36,26 @@ class PrintController extends GroupController
             return $this->respond($e->getMessage(), $e->status);
         }
 
-        // LAC has no address of the group on LaserLiga; its page is one tap from the page of a game set to the group
         $games = $this->repository->groupGames([$groupId])[$groupId] ?? [];
         usort($games, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+        // The group's page, once LaserLiga said where it is. Until then its latest game, whose page is one tap from it.
+        $url = $this->sent->url($groupId);
         $latest = array_last($games);
-        $url = null;
-        $qr = null;
-        if ($latest !== null) {
+        if ($url === null && $latest !== null) {
             /** @var string $liga */
             $liga = Info::get('liga_api_url');
             $url = trailingSlashIt($liga) . 'g/' . $latest['code'];
+        }
+        $qr = null;
+        if ($url !== null) {
             $qr = new Builder(
                 writer: new SvgWriter(),
-                data: $url . '?mtm_campaign=QR&mtm_kwd=group',
+                data: $url . (str_contains($url, '?') ? '&' : '?') . 'mtm_campaign=QR&mtm_kwd=group',
                 encoding: new Encoding('UTF-8'),
                 errorCorrectionLevel: ErrorCorrectionLevel::Low,
                 margin: 0,
             )->build()->getString();
         }
-
         $this->title = 'Pořadí skupiny';
         $this->params['group'] = $group;
         $this->params['date'] = $games === [] ? new DateTimeImmutable() : $games[0]['start'];

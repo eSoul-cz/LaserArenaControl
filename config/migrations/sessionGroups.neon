@@ -288,6 +288,24 @@ tables:
 				refColumn: id
 				onDelete: CASCADE
 				onUpdate: CASCADE
+	# What LaserLiga was sent of each group (App\Groups\Application\GroupSync). No foreign key on the group: the row of
+	# a deleted group says that LaserLiga has to be told.
+	session_group_sync:
+		order: 79
+		definition: '''
+		(
+			`group_id` int unsigned NOT NULL,
+			-- The revision of the group that was last looked at; the group is behind while its revision is another one
+			`sent_revision` int unsigned NOT NULL DEFAULT 0,
+			-- SHA-256 of the message LaserLiga took last; NULL: never sent; empty: sent, what it has is not known
+			`sent_hash` varchar(64) NULL,
+			-- The page of the group on LaserLiga, for the printed sheet
+			`url` varchar(255) NULL,
+			-- The group is not tried again before this (unix time)
+			`retry_at` int unsigned NULL,
+			PRIMARY KEY (`group_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
 	# What the last payment clicks of a group changed, to take each back once; `change` is empty once it was
 	session_undo:
 		order: 79

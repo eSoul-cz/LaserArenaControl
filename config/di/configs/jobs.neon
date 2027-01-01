@@ -20,5 +20,6 @@ services:
 	cron.clearGroups: App\Cron\ClearGroupsJob
 	cron.ligaOutbox: App\Cron\LigaOutboxJob
 	cron.groupPhone: App\Cron\GroupPhoneJob
+	cron.groupSync: App\Cron\GroupSyncJob
 	cron.liveEventsCleanup: App\Cron\LiveEventsCleanupJob
 	cron.arenaMetrics: App\Cron\ArenaMetricsJob(certificate: %telemetry.certificate%)

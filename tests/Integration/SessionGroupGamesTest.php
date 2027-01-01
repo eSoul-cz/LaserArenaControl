@@ -12,7 +12,10 @@ use App\DataObjects\Import\ResultFileImportStatus;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
+use App\Game\Application\Edit\EditedGame;
+use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\GameReader;
+use App\Game\Application\Query\StoredGame;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Evo5\Game as ConsoleGame;
@@ -559,6 +562,24 @@ final class SessionGroupGamesTest extends TestCase
         $this->ok('POST', $path . '/undo', ['undo' => $second]);
 
         self::assertSame([], $this->ok('POST', $path . '/undo', ['undo' => $first])['payments']);
+    }
+
+    #[Test]
+    public function an_edit_of_a_stored_game_is_a_new_revision_of_its_groups(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $code = $detail['gamesPlayed'][0]['code'];
+
+        $this->service(StoredGameEdits::class)->edit(
+            $code,
+            static function (StoredGame $stored): EditedGame {
+                $stored->game->player(1)->skill = 1;
+                return new EditedGame($stored->game);
+            },
+            false,
+        );
+
+        self::assertGreaterThan($detail['revision'], $this->ok('GET', '/groups/' . $group)['revision']);
     }
 
     /**

@@ -9,7 +9,7 @@ services:
 	resultFileImportStateRepository: App\Services\ResultFileImportStateRepository
 	resultFileVersionFactory: App\Services\ResultFileVersionFactory
 	resultsDirectoryScanner: App\Services\ResultsDirectoryScanner
-	gamesLoad: App\Tools\GameLoading\GameLoader
+	gamesLoad: App\Tools\GameLoading\GameLoader(logger: @results.logger)
 	gameModeProvider: App\Services\GameModeProvider
 
 	lasermaxx.regression: App\Game\Application\SwitchedRegressionStatCalculator

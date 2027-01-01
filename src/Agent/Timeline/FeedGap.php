@@ -27,7 +27,8 @@ final class FeedGap
     }
 
     /**
-     * The first thing heard after the bus came back: a `peers` event of a partial game, which itself is not kept.
+     * The first thing heard after the bus came back: a `peers` event of a partial game with nobody in it. The event
+     * itself is not kept.
      */
     public static function busBack(LiveEvent $peers, int $gameSeq): LiveEvent {
         return self::note($peers, $peers->seq, $gameSeq, self::BUS);

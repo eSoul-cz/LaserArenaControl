@@ -36,6 +36,7 @@ use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\LgDomain\Repository\TimelineRepository;
 use Lsr\LgDomain\Timeline\GameEvent;
+use Lsr\LgDomain\Timeline\GapReason;
 use Lsr\LgDomain\Timeline\HitCompleteness;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 use Lsr\Roadrunner\Tasks\TaskProducer;
@@ -231,6 +232,67 @@ final class GameTimelinesTest extends TestCase
 
         self::assertSame(self::stored($code), $late);
         self::assertSame(range(1, 7), array_column($late, 'seq'));
+    }
+
+    #[Test]
+    #[DataProvider('tables')]
+    public function what_was_not_heard_is_in_the_timeline_and_the_same_when_built_again(bool $unified): void {
+        $this->unified($unified);
+        // The agent starts in mid-game: the game is partial from then on
+        $joined = ['partial' => true] + $this->event('phase', ['phase' => 'playing', 'reason' => 'joined-mid-game'], '15:43:00');
+        $heard = [
+            $joined,
+            ['partial' => true] + $this->hit('15:43:10', 2, 3, team: 1),
+            // A program joins the bus of the partial game: the list of peers changes, nothing was lost
+            ['partial' => true] + $this->event('peers', ['peers' => ['LMXUPDATER']], '15:44:00'),
+            ['partial' => true] + $this->hit('15:45:00', 3, 2, team: 0),
+            // The console's bus was lost; a peers event with nobody in it is the first thing after it is back
+            ['partial' => true] + $this->event('peers', ['peers' => []], '15:47:00'),
+            ['partial' => true] + $this->hit('15:47:05', 2, 3, team: 1),
+        ];
+        // The screens count the lost bus, and so does the state after it is gone
+        self::assertSame(200, $this->send(...$heard)->getStatusCode());
+        $code = $this->import((string) file_get_contents(self::GAME));
+        $this->clearLive();
+        $this->send(['type' => 'hello', 'v' => 0, 'system' => '1', 'run' => self::RUN]);
+        // Two events the agent's full buffer dropped, told by the first that survived
+        $this->seq += 2;
+        self::assertSame(200, $this->send(
+            ['partial' => true, 'dropped' => 2] + $this->hit('15:49:00', 3, 2, team: 0),
+            ['partial' => true, 'dropped' => 2] + $this->phase('over', '15:56:38'),
+        )->getStatusCode());
+        $live = self::stored($code);
+
+        $gaps = array_values(array_map(
+            static fn (array $row): array => [$row['code'], $row['t'], $row['data']['to'] ?? null],
+            array_filter($live, static fn (array $row): bool => $row['type'] === 'gap'),
+        ));
+        self::assertSame(
+            [
+                [GapReason::LateStart->value, 0, 82_000],
+                [GapReason::BusLost->value, 202_000, 322_000],
+                [GapReason::EventsLost->value, 327_000, 442_000],
+            ],
+            $gaps,
+        );
+        self::assertSame(
+            [1, 0, 1, 0],
+            array_values(array_map(static fn (array $row): int => $row['data']['targetTeam'], array_filter($live, static fn (array $row): bool => $row['type'] === 'hit'))),
+        );
+
+        // Built again from the kept events alone, all at once
+        $timelines = App::getServiceByType(TimelineRepository::class);
+        self::assertInstanceOf(TimelineRepository::class, $timelines);
+        $timelines->remove($code);
+        DB::query('UPDATE %n SET [game_code] = NULL', LiveEventArchive::TABLE);
+        $this->importAgain((string) file_get_contents(self::GAME));
+        self::assertSame($live, self::stored($code));
+
+        // And it stays when the kept events are gone
+        $this->timelines('+31 days', new RecordingLogger())->cleanUp();
+        $this->importAgain((string) file_get_contents(self::GAME));
+        self::assertSame(0, $this->kept());
+        self::assertSame($live, self::stored($code));
     }
 
     #[Test]
@@ -433,8 +495,8 @@ final class GameTimelinesTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function hit(string $time, int $shooter, int $target, bool $late = false, string $gameStart = '2018-01-15T15:41:39', int $gameSeq = 1): array {
-        return ['gameSeq' => $gameSeq] + $this->event('hit', ['shooter' => $shooter, 'target' => $target] + ($late ? ['late' => true] : []), $time, $gameStart);
+    private function hit(string $time, int $shooter, int $target, bool $late = false, string $gameStart = '2018-01-15T15:41:39', int $gameSeq = 1, ?int $team = null): array {
+        return ['gameSeq' => $gameSeq] + $this->event('hit', ['shooter' => $shooter, 'target' => $target] + ($late ? ['late' => true] : []) + ($team === null ? [] : ['targetTeam' => $team]), $time, $gameStart);
     }
 
     /** @return array<string, mixed> */

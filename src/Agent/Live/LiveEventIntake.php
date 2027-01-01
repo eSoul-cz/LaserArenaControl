@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\Live;
 
+use App\Agent\Timeline\FeedGap;
 use App\Agent\Timeline\GameTimelines;
 use App\Services\EventService;
 use DateTimeImmutable;
@@ -345,6 +346,8 @@ readonly class LiveEventIntake
         $games = [];
         /** @var array<int, list<LiveEvent>> $ring */
         $ring = [];
+        /** @var array<int, list<LiveEvent>> $gaps What the timelines are to know was not heard, by game of the feed */
+        $gaps = [];
         /** @var list<LiveUpdate> $updates */
         $updates = [];
         $started = false;
@@ -361,6 +364,10 @@ readonly class LiveEventIntake
             $dropped = max($dropped, $event->dropped ?? 0);
             $merged = max($merged, $event->merged ?? 0);
             $replayed = $this->isReplay($event, $consoleNow);
+            $missedOf = $event->gameSeq ?? $current;
+            if ($missed && $missedOf !== null && $event->seq > 1) {
+                $gaps[$missedOf][] = FeedGap::lostBefore($event, $missedOf);
+            }
 
             if ($event->event === 'peers') {
                 $list = $event->data['peers'] ?? [];
@@ -370,6 +377,10 @@ readonly class LiveEventIntake
                 $running = $current === null ? null : $games[$current] ?? $this->store->game($systemId, $run, $current);
                 if (($missed || ($event->partial && $event->gameSeq === $current)) && $running !== null) {
                     $games[$current] = $running->withMissed($event->at);
+                }
+                // Only the agent back on the bus knows nobody there yet; a list that changes in a partial game says nothing
+                if ($event->partial && $list === [] && $event->gameSeq === $current && $current !== null) {
+                    $gaps[$current][] = FeedGap::busBack($event, $current);
                 }
                 $updates[] = new LiveUpdate($systemId, $run, null, $event, $replayed);
                 continue;
@@ -478,7 +489,11 @@ readonly class LiveEventIntake
         }
 
         // Kept before the batch is confirmed: a failure here has the agent send it again
-        $late = $this->timelines?->keep($systemId, $run, $ring) ?? [];
+        $kept = $ring;
+        foreach ($gaps as $gameSeq => $notes) {
+            $kept[$gameSeq] = [...($kept[$gameSeq] ?? []), ...$notes];
+        }
+        $late = $this->timelines?->keep($systemId, $run, $kept) ?? [];
 
         $this->store->commit(
             $system->with($lastSeq, $lost, $peers, $current, $now, $dropped, $merged, $runningUntil),

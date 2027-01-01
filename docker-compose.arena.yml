@@ -68,6 +68,10 @@ services:
       LAC_RUN_AS: ${LAC_RUN_AS:-www-data}
       # `debug` in .env while a fault is being looked for
       RR_LOG_LEVEL: ${RR_LOG_LEVEL:-info}
+      # The export of the state and the alerts (README, "OpenTelemetry"): off while the endpoint is empty
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-}
     volumes:
       - ./.env:/var/www/.env:ro
       - ${LAC_PRIVATE_DIR:-/home/lac/private}:/var/www/private

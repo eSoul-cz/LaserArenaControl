@@ -99,35 +99,31 @@ EndFunc
 
 ; What the newest lines of the console's event list say about the game: "IDLE" (nothing is being played and no
 ; results wait), "ARMED" (set up, not started), "BUSY" (being set up, played, or its results not downloaded),
-; "NONE" (none of the last lines says anything) or "" (the list cannot be found).
+; "NONE" (the lines prove nothing) or "" (the list cannot be found).
+; "packs standby" proves idle only with an older line of a game above it: a console restarted during a game
+; starts a new list in standby while the packs play on.
 Func GetEventState($win)
 	Local $list = FindEventList($win)
 	If $list = 0 Then Return ""
 	Local $last = ControlListView($win, "", $list, "GetItemCount") - 1
-	Local $downloaded = False
-	; "packs standby" does not end the reading: a console restarted during a game writes it next to its warning
-	Local $standby = False
+	Local $standby = False, $downloaded = False
 	For $i = $last To 0 Step -1
 		If $last - $i >= 100 Then ExitLoop
 		Local $text = ControlListView($win, "", $list, "GetText", $i, 1)
+		Local $state = ""
 		Select
-			Case StringRegExp($text, "(?i)appears to be running")
-				Return "BUSY"
 			Case StringRegExp($text, "(?i)^packs standby")
 				$standby = True
-			Case StringRegExp($text, "(?i)^game setup")
-				If $standby Then Return "IDLE"
-				Return "ARMED"
-			Case StringRegExp($text, "(?i)^(setup game|game entry|play started|downloading scores)|spare packs added")
-				If $standby Then Return "IDLE"
-				Return "BUSY"
 			Case StringRegExp($text, "(?i)^scores downloaded")
 				$downloaded = True
+			Case StringRegExp($text, "(?i)^game setup")
+				$state = "ARMED"
 			Case StringRegExp($text, "(?i)^play stopped")
-				If $downloaded Or $standby Then Return "IDLE"
-				Return "BUSY"
+				$state = $downloaded ? "IDLE" : "BUSY"
+			Case StringRegExp($text, "(?i)^(game entry|play started|downloading scores)|spare packs added")
+				$state = "BUSY"
 		EndSelect
+		If $state <> "" Then Return $standby ? "IDLE" : $state
 	Next
-	If $standby Then Return "IDLE"
 	Return "NONE"
 EndFunc

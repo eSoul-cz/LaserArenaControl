@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Agent\State\AgentStateStore;
 use App\Core\App;
 use App\Gate\Hiding\HidingMode;
 use App\Gate\Hiding\ResultsHiding;
@@ -90,6 +91,7 @@ final class NewGameLoadTest extends TestCase
         $body = file_get_contents(self::BODY);
         self::assertIsString($body);
 
+        $before = time();
         $response = InProcessClient::send('POST', '/api/game/load/' . $this->system->id, $body);
 
         $answer = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
@@ -97,6 +99,10 @@ final class NewGameLoadTest extends TestCase
         // What the console is told to load: the seeded mode's name with the chosen variations.
         self::assertSame('1-TEAM-DEATHMACH-BM-L9', $answer['values']['mode']);
         self::assertSame('1', $answer['values']['group']);
+
+        // The alert for a silent console program reads when the system was last used
+        $state = App::getServiceByType(AgentStateStore::class);
+        self::assertGreaterThanOrEqual($before, $state?->lastLoadAt((int) $this->system->id)?->getTimestamp());
 
         $file = file_get_contents($this->loadDir . '0000.game');
         self::assertIsString($file);

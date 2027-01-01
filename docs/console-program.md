@@ -39,6 +39,10 @@ Restart the application after changing them (`docker compose restart php` on an 
 The settings show whether the program is connected, how many results wait or were refused, the last result and a difference of more than 2 s between the clocks of the two computers.
 With the new program chosen and not connected, the new game page says so without being opened.
 
+The download also lets the program read powers, mines and vests that fired no shots yet from the console's lists, for the live screen.
+Keep the LMXradio Monitor window open on the console PC: only it shows what players pick up from the minipods.
+A console PC connected with an older download gets them by a new download, or by `powers` and `noShots` under `live` in `lac-agent.json`.
+
 ## Going back to an earlier LAC release
 
 A release without the switch drives a console through the program only with `FEATURE_AGENTCONTROL=true` in `.env`.

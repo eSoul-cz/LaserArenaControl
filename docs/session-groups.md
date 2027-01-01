@@ -33,7 +33,9 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
   account, else by the name; who is new joins the group. They owe the game like anybody else.
 - A game given to a group from the game list links its players as taking a group over does: by the account, else by the
   name, else as a new person. Moved to another group or taken out, the old group's people no longer play it; what they
-  paid for it goes to who plays it now, or stays with them as paid ahead.
+  paid for it goes to who plays it now, or stays with them as paid ahead. A stored game keeps the names of when it was
+  played, so here a name also finds the one person who played under it before (renamed since, or merged into another);
+  a name two people have had is not guessed between.
 - Which games are paid is worked out from the payments: a game paid ahead pays the person's oldest unpaid game.
   A game that runs or is loaded is paid under its load, and the import makes that the payment of the result.
 - A result the staff gave to another person, or to nobody, stays: another import of the file does not bring the old name

@@ -32,6 +32,7 @@ final readonly class MergeJournal
     private const array KEYS = [
         'roster_members'       => ['id'],
         'session_people'       => ['member_id'],
+        'session_person_names' => ['member_id', 'name'],
         'session_distinct'     => ['member_id', 'other_id'],
         'session_payments'     => ['id'],
         'session_teams'        => ['id'],
@@ -55,6 +56,7 @@ final readonly class MergeJournal
         $queries = [
             'roster_members'      => ['SELECT * FROM [roster_members] WHERE [id] IN %in', $two],
             'session_people'      => ['SELECT * FROM [session_people] WHERE [member_id] IN %in', $two],
+            'session_person_names' => ['SELECT * FROM [session_person_names] WHERE [member_id] IN %in', $two],
             'session_distinct'    => ['SELECT * FROM [session_distinct] WHERE [member_id] IN %in OR [other_id] IN %in', $two, $two],
             'session_payments'    => ['SELECT * FROM [session_payments] WHERE [member_id] IN %in', $two],
             'session_teams'       => ['SELECT * FROM [session_teams] WHERE [group_id] = %i', $groupId],

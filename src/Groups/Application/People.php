@@ -284,6 +284,9 @@ final readonly class People
 
         $before = $this->merges->capture($groupId, $personId, $into);
         $this->repository->relinkPlayers($personId, $into);
+        // Their games say these names; one taken from them before finds who stays by them
+        $this->repository->moveNames($personId, $into);
+        $this->repository->rememberName($into, mb_substr($from->displayName(), 0, 50));
         $this->repository->moveJoinEntries($personId, $into);
 
         $payments = $this->repository->payments([$personId, $into]);

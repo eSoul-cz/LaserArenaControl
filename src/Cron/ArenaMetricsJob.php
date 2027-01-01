@@ -7,6 +7,7 @@ namespace App\Cron;
 use App\Agent\AgentStatusReader;
 use App\Agent\AgentSystems;
 use App\Agent\State\AgentStateStore;
+use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
 use App\Services\LaserLiga\Outbox\LaserLigaOutbox;
@@ -127,40 +128,61 @@ final readonly class ArenaMetricsJob extends CronJob
         if ($devices === []) {
             return;
         }
-        $fileAges = $this->importStates->newestFileAges();
         $now = $this->clock->now()->getTimestamp();
+        // A system, or the result files, failing does not take the other numbers away
+        $failure = null;
+        $fileAges = [];
+        try {
+            $fileAges = $this->importStates->newestFileAges();
+        } catch (Throwable $e) {
+            $failure = $e;
+        }
         foreach ($devices as $device) {
-            $systemId = (int) $device->systemId;
-            $status = $this->agentStatus->forDevice($device);
-            $system = ['lac.system' => $systemId];
-            $attributes = $system + ['lac.agent.mode' => $status->drivesConsole() ? 'control' : 'listen'];
+            try {
+                $this->agent($device, $now, $fileAges);
+            } catch (Throwable $e) {
+                $failure ??= $e;
+            }
+        }
+        if ($failure !== null) {
+            throw $failure;
+        }
+    }
 
-            $this->agentConnected->record((int) $status->isOnline(), $attributes);
-            if ($status->isOnline()) {
-                $this->agentSilence->record(0, $attributes);
-                $this->agentClockSkew->record($status->clockSkew() ?? 0, $system);
-                $queue = $status->connection?->state['queue'] ?? null;
-                if ($queue !== null) {
-                    $this->agentResults->record($queue['pending'] ?? 0, $system + ['lac.agent.result.state' => 'waiting']);
-                    $this->agentResults->record($queue['rejected'] ?? 0, $system + ['lac.agent.result.state' => 'refused']);
-                }
-            } elseif ($status->lastSeenAt !== null) {
-                $this->agentSilence->record(max(0, $now - $status->lastSeenAt->getTimestamp()), $attributes);
-            }
+    /**
+     * @param array<string, int> $fileAges Age of the newest result file by system type
+     */
+    private function agent(Device $device, int $now, array $fileAges): void {
+        $systemId = (int) $device->systemId;
+        $status = $this->agentStatus->forDevice($device);
+        $system = ['lac.system' => $systemId];
+        $attributes = $system + ['lac.agent.mode' => $status->drivesConsole() ? 'control' : 'listen'];
 
-            // Signs that the arena works which do not need the program: an alert compares them with its silence
-            $ages = [];
-            $loadAt = $this->agentState->lastLoadAt($systemId);
-            if ($loadAt !== null) {
-                $ages[] = max(0, $now - $loadAt->getTimestamp());
+        $this->agentConnected->record((int) $status->isOnline(), $attributes);
+        if ($status->isOnline()) {
+            $this->agentSilence->record(0, $attributes);
+            $this->agentClockSkew->record($status->clockSkew() ?? 0, $system);
+            $queue = $status->connection?->state['queue'] ?? null;
+            if ($queue !== null) {
+                $this->agentResults->record($queue['pending'] ?? 0, $system + ['lac.agent.result.state' => 'waiting']);
+                $this->agentResults->record($queue['rejected'] ?? 0, $system + ['lac.agent.result.state' => 'refused']);
             }
-            $type = $this->systems->find($systemId)?->type;
-            if ($type !== null && isset($fileAges[$type])) {
-                $ages[] = $fileAges[$type];
-            }
-            if ($ages !== []) {
-                $this->systemActivityAge->record(min($ages), $system);
-            }
+        } elseif ($status->lastSeenAt !== null) {
+            $this->agentSilence->record(max(0, $now - $status->lastSeenAt->getTimestamp()), $attributes);
+        }
+
+        // Signs that the arena works which do not need the program: an alert compares them with its silence
+        $ages = [];
+        $loadAt = $this->agentState->lastLoadAt($systemId);
+        if ($loadAt !== null) {
+            $ages[] = max(0, $now - $loadAt->getTimestamp());
+        }
+        $type = $this->systems->find($systemId)?->type;
+        if ($type !== null && isset($fileAges[$type])) {
+            $ages[] = $fileAges[$type];
+        }
+        if ($ages !== []) {
+            $this->systemActivityAge->record(min($ages), $system);
         }
     }
 

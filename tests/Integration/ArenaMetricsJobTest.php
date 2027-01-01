@@ -11,6 +11,8 @@ use App\Cron\ArenaMetricsJob;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
+use App\Models\System;
+use App\Models\SystemType;
 use App\Services\ResultFileImportStateRepository;
 use DateTimeImmutable;
 use Lsr\Core\App;
@@ -53,6 +55,7 @@ final class ArenaMetricsJobTest extends TestCase
 
     protected function tearDown(): void {
         DB::getConnection()->rollback();
+        System::clearQueryCache();
     }
 
     #[Test]
@@ -162,10 +165,27 @@ final class ArenaMetricsJobTest extends TestCase
         self::assertSame([], $this->agentValues());
     }
 
-    private function register(): Device {
+    #[Test]
+    public function a_system_that_cannot_be_read_does_not_take_the_others_with_it(): void {
+        $second = new System();
+        $second->name = 'Second system';
+        $second->type = SystemType::EVO5;
+        self::assertTrue($second->save());
+        $secondId = (int) $second->id;
+        $broken = $this->register();
+        $this->connect($this->register($secondId), silentFor: 10);
+        $this->state->failing = $broken->id;
+
+        $values = $this->agentValues();
+
+        self::assertSame(1, $values['lac.agent.connected ' . $secondId . ' listen'] ?? null);
+        self::assertSame(0, $values['lac.agent.silence ' . $secondId . ' listen'] ?? null);
+    }
+
+    private function register(int $system = 1): Device {
         $registry = App::getServiceByType(DeviceRegistry::class);
         self::assertNotNull($registry);
-        return $registry->register(DeviceType::AGENT, 'Test agent', 1)->device;
+        return $registry->register(DeviceType::AGENT, 'Test agent ' . $system, $system)->device;
     }
 
     /**

@@ -68,6 +68,7 @@ final class LogRedactionFilter implements LogFilterInterface
         'Skipping unknown unfinished game event.',
         'The mapped mode is not in the catalogue.',
         'The snapshot of a load was not stored.',
+        'The time of a load was not stored.',
         'This version of the file lost the results of vest(s) ',
         'Thrown Exception (',
         'TournamentProvider::assertProgressionSlotEditable blocked slot',

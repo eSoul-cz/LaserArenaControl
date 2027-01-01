@@ -148,7 +148,8 @@ What the live state forgets after 6 hours is kept for every game (`App\Agent\Tim
   the batch (one insert, unique by system, run and `seq`). If that fails, the request fails and the agent sends the batch
   again. A `ranking` (player names), `remaining`, `scores` and `peers` are not kept. What LAC did not hear is noted
   there as a `gap` (`FeedGap`): events the numbers of the feed show as lost (`lost`), and a `peers` of a partial game,
-  which the agent sends when it has the console's bus again (`bus`).
+  with an empty list, as the agent sends when it has the console's bus again (`bus`); a list that only
+  changes in a partial game notes nothing.
 - **At import** `GameTimelines::attach()` takes the games of the feed with the file's name that started within 5 s of the
   result's start (one without a start, after an agent restart, only when every event lies inside the played time), builds
   the timeline (`TimelineBuilder`) and saves it to `game_events` and `game_timelines` under the game's code, replacing what

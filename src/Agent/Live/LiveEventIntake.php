@@ -378,7 +378,8 @@ readonly class LiveEventIntake
                 if (($missed || ($event->partial && $event->gameSeq === $current)) && $running !== null) {
                     $games[$current] = $running->withMissed($event->at);
                 }
-                if ($event->partial && $event->gameSeq === $current && $current !== null) {
+                // Only the agent back on the bus knows nobody there yet; a list that changes in a partial game says nothing
+                if ($event->partial && $list === [] && $event->gameSeq === $current && $current !== null) {
                     $gaps[$current][] = FeedGap::busBack($event, $current);
                 }
                 $updates[] = new LiveUpdate($systemId, $run, null, $event, $replayed);

@@ -243,8 +243,10 @@ final class GameTimelinesTest extends TestCase
         $heard = [
             $joined,
             ['partial' => true] + $this->hit('15:43:10', 2, 3, team: 1),
+            // A program joins the bus of the partial game: the list of peers changes, nothing was lost
+            ['partial' => true] + $this->event('peers', ['peers' => ['LMXUPDATER']], '15:44:00'),
             ['partial' => true] + $this->hit('15:45:00', 3, 2, team: 0),
-            // The console's bus was lost; a peers event is the first thing after it is back, then the game goes on
+            // The console's bus was lost; a peers event with nobody in it is the first thing after it is back
             ['partial' => true] + $this->event('peers', ['peers' => []], '15:47:00'),
             ['partial' => true] + $this->hit('15:47:05', 2, 3, team: 1),
         ];

@@ -14,6 +14,8 @@ use Lsr\LgDomain\Timeline\ChangeReason;
 use Lsr\LgDomain\Timeline\EventType;
 use Lsr\LgDomain\Timeline\GameEvent;
 use Lsr\LgDomain\Timeline\GamePhase;
+use Lsr\LgDomain\Timeline\GapEvent;
+use Lsr\LgDomain\Timeline\GapReason;
 use Lsr\LgDomain\Timeline\HitEvent;
 use Lsr\LgDomain\Timeline\PackStatus;
 use Lsr\LgDomain\Timeline\PhaseEvent;
@@ -39,6 +41,8 @@ final class TimelineBuilder
     private const int QUARTER_MS = 900_000;
     /** A pickup is named by the console's "on" row when that follows the pod's command within this time. */
     private const int NAMED_WITHIN_MS = 6000;
+    /** A recording that never heard the game end is missing its rest when the game went on for longer than this. */
+    private const int SILENT_END_MS = 30_000;
     private const array POWER_CODES = ['spy' => 1, 'stealth' => 2, 'blast' => 3, 'shield' => 4];
 
     /**
@@ -65,6 +69,10 @@ final class TimelineBuilder
         $zero = self::zeroMs($events, $start);
         $last = $zero + self::wallMs($end->format('Y-m-d\TH:i:s')) - $wallStart;
         foreach ($events as $event) {
+            // A note of something not heard says when it was heard again, which may be long after the game
+            if ($event->event === FeedGap::EVENT) {
+                continue;
+            }
             $observed = self::observedMs($event);
             if ($observed < $zero - self::BEFORE_START_MS || $observed > $last + self::AFTER_END_MS) {
                 return false;
@@ -75,12 +83,14 @@ final class TimelineBuilder
     }
 
     /**
-     * The events of the game, numbered in the order they happened. What the feed sent wrong is left out.
+     * The events of the game, numbered in the order they happened, with the stretches nothing is known of. What the feed
+     * sent wrong is left out.
      *
      * @param list<KeptEvent> $events
+     * @param DateTimeInterface|null $end Of the result file; null: a recording that stops short cannot be told
      * @return list<GameEvent>
      */
-    public static function build(array $events, DateTimeInterface $start): array {
+    public static function build(array $events, DateTimeInterface $start, ?DateTimeInterface $end = null): array {
         if ($events === []) {
             return [];
         }
@@ -143,6 +153,11 @@ final class TimelineBuilder
                     break;
             }
         }
+        $length = $end === null ? null : self::wallMs($end->format('Y-m-d\TH:i:s')) - $wallStart;
+        foreach (self::gaps($events, $zero, $length) as [$from, $to, $reason]) {
+            // After what happened in the same millisecond: that was still heard
+            $made[] = [$from, PHP_INT_MAX, 0, static fn (int $seq): GameEvent => new GapEvent($seq, $from, $reason, $to)];
+        }
         // By time; what happened in the same millisecond, in the order it was seen and sent
         usort($made, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
         $timeline = [];
@@ -157,6 +172,67 @@ final class TimelineBuilder
         }
 
         return $timeline;
+    }
+
+    /**
+     * The stretches of the game the recording does not cover, by when it heard what (never by the console's own times):
+     * the start when the agent joined a running game, the time before another run of the agent is heard, the time before
+     * a note of the intake ({@see FeedGap}), and the rest of a game whose end was never heard. A stretch starts at the
+     * last thing heard before it, so it is rather too long than too short.
+     *
+     * @param list<KeptEvent> $events
+     * @param int|null $length Of the game, ms; null when not known
+     * @return list<array{int, int|null, GapReason}> From, to (null: to the end) and why
+     */
+    private static function gaps(array $events, int $zero, ?int $length): array {
+        $heardAt = [];
+        foreach ($events as $event) {
+            $heardAt[] = [self::observedMs($event) - $zero, $event->seq, $event];
+        }
+        usort($heardAt, static fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+
+        $gaps = [];
+        $add = static function (int $from, ?int $to, GapReason $reason) use (&$gaps, $length): void {
+            $from = max(0, $from);
+            // Missed before the start, or heard again after the end: nothing of the game, or all the rest of it
+            if (($to !== null && ($to <= 0 || $to < $from)) || ($length !== null && $from >= $length)) {
+                return;
+            }
+            $gaps[] = [$from, $to !== null && $length !== null && $to > $length ? null : $to, $reason];
+        };
+        $heard = null;
+        $current = null;
+        $runs = [];
+        $played = false;
+        $over = false;
+        foreach ($heardAt as [$time, , $event]) {
+            $back = isset($runs[$event->run]);
+            $runs[$event->run] = true;
+            $reason = $event->event === 'phase' ? self::text($event->data['reason'] ?? null) : null;
+            // Once the game was heard to end there is nothing left to miss
+            if ( ! $over) {
+                if ($current !== null && $event->run !== $current) {
+                    // A run heard before: another program had taken its session, and what it saw meanwhile was refused
+                    $add($heard, $time, $back ? GapReason::EventsLost : GapReason::AgentDown);
+                } elseif ($event->event === FeedGap::EVENT) {
+                    $add($heard ?? 0, $time, ($event->data['why'] ?? null) === FeedGap::BUS ? GapReason::BusLost : GapReason::EventsLost);
+                } elseif (count($runs) === 1 && $reason === 'joined-mid-game') {
+                    $add(0, $time, GapReason::LateStart);
+                }
+            }
+            $current = $event->run;
+            $heard = max($heard ?? $time, $time);
+            if ($event->event === 'phase') {
+                $played = true;
+                // `superseded`: the agent gave the game up for the next one, the console never said it ended
+                $over = $over || ($reason !== 'superseded' && in_array($event->data['phase'] ?? null, ['over', 'results', 'idle'], true));
+            }
+        }
+        if ($played && ! $over && $length !== null && $heard !== null && $length - $heard > self::SILENT_END_MS) {
+            $add($heard, null, GapReason::AgentDown);
+        }
+
+        return $gaps;
     }
 
     /**
@@ -284,11 +360,16 @@ final class TimelineBuilder
         }
         $special = is_int($data['special'] ?? null) ? $data['special'] : 0;
         $late = ($data['late'] ?? false) === true;
+        // Kept as told: the team a player ends a game in does not say which it was in when hit
+        $team = $data['targetTeam'] ?? null;
+        $team = is_int($team) && $team >= 0 && $team <= 65535 ? $team : null;
         if ($shooter >= HitEvent::FIRST_UNIT && $target < HitEvent::FIRST_UNIT) {
-            return static fn (int $seq, int $t): GameEvent => new ChangeEvent($seq, $t, EventType::PodHit, $target, code: $shooter, data: $late ? ['late' => true] : null);
+            $extras = ($late ? ['late' => true] : []) + ($team === null ? [] : ['targetTeam' => $team]);
+
+            return static fn (int $seq, int $t): GameEvent => new ChangeEvent($seq, $t, EventType::PodHit, $target, code: $shooter, data: $extras === [] ? null : $extras);
         }
 
-        return static fn (int $seq, int $t): GameEvent => new HitEvent($seq, $t, $shooter, $target, $special, $late);
+        return static fn (int $seq, int $t): GameEvent => new HitEvent($seq, $t, $shooter, $target, $special, $late, $team);
     }
 
     /**

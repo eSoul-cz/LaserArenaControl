@@ -11,12 +11,13 @@ use Lsr\Db\DB;
 
 /**
  * The live events a replay needs, kept in the database from their arrival (`live_events`). A `ranking` (player names) and
- * what only moves the live screens (`remaining`, `scores`, `peers`) are not kept.
+ * what only moves the live screens (`remaining`, `scores`, `peers`) are not kept. What LAC did not hear is noted among
+ * them ({@see FeedGap}).
  */
 readonly class LiveEventArchive
 {
     public const string TABLE = 'live_events';
-    public const array KEPT = ['phase', 'hit', 'power', 'pods', 'lives', 'podHit', 'noShots'];
+    public const array KEPT = ['phase', 'hit', 'power', 'pods', 'lives', 'podHit', 'noShots', FeedGap::EVENT];
 
     /**
      * Keep the events of one batch in one statement. An event sent again changes nothing.

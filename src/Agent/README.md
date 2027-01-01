@@ -146,7 +146,10 @@ What the live state forgets after 6 hours is kept for every game (`App\Agent\Tim
 
 - **On arrival** the intake writes `phase`, `hit`, `power`, `pods`, `lives`, `noShots` and `podHit` to `live_events` before it confirms
   the batch (one insert, unique by system, run and `seq`). If that fails, the request fails and the agent sends the batch
-  again. A `ranking` (player names), `remaining`, `scores` and `peers` are not kept.
+  again. A `ranking` (player names), `remaining`, `scores` and `peers` are not kept. What LAC did not hear is noted
+  there as a `gap` (`FeedGap`): events the numbers of the feed show as lost (`lost`), and a `peers` of a partial game,
+  with an empty list, as the agent sends when it has the console's bus again (`bus`); a list that only
+  changes in a partial game notes nothing.
 - **At import** `GameTimelines::attach()` takes the games of the feed with the file's name that started within 5 s of the
   result's start (one without a start, after an agent restart, only when every event lies inside the played time), builds
   the timeline (`TimelineBuilder`) and saves it to `game_events` and `game_timelines` under the game's code, replacing what
@@ -158,7 +161,16 @@ What the live state forgets after 6 hours is kept for every game (`App\Agent\Tim
 - **Rows**: a hit by a mine (unit 53 to 60) is a `podHit` of the pack, a hit on a mine a `hit` with the unit as target; a
   `late` hit counts but has no usable time; every minipod of `pods` is a `pod` row; a `noShots` of a pack that had already
   hit another is a `status` row (no shots yet: the pack dropped out), one before its first hit is no row. Vests without a result keep their
-  events. Nothing derived (scores, lead changes) is stored.
+  events. Nothing derived (scores, lead changes) is stored. A hit, and a `podHit`, keeps the team its target was in
+  (`targetTeam`).
+- **Gaps**: a `gap` row says from when to when the timeline misses events and why, so nothing reads the silence as a
+  time when nothing happened. It starts at the last thing heard before it. An agent that joined the running game: from
+  the start (`LateStart`). The console's bus lost and back: `BusLost`. Lost events: `EventsLost`. Before another run of
+  the agent is heard: `AgentDown`, or `EventsLost` for a run that is back after a second program had its session. From
+  the last event to the end when the feed never said the game ended: `AgentDown`; only when the feed had a phase of the
+  game and then fell silent for more than 30 s before the end of the result file. A bus lost and not back before the
+  agent's last word looks the same and is told the same way until the bus is heard again. Gaps are placed, as the events,
+  by the console PC's clock alone, so one set wrong moves nothing.
 - **Cleanup**: the job `liveEventsCleanup` removes kept events after 30 days and logs how many fitted no imported game.
   The timelines stay.
 

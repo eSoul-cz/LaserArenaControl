@@ -73,7 +73,7 @@ final class ConsolePairingTest extends TestCase
         self::assertSame('3', $data['system']);
         self::assertFalse($data['allowInsecureHTTP']);
         self::assertSame('', $data['caCertificate']);
-        self::assertSame(['control' => true], $data['options']);
+        self::assertSame(['control' => true, 'powers' => true, 'noShots' => true], $data['options']);
         self::assertIsString($data['token']);
         self::assertSame(3, $this->registry->authenticate($data['token'])?->systemId);
         self::assertFalse($this->registry->agentForSystem(3)?->consoleControl, 'it listens until somebody switches');
@@ -155,7 +155,10 @@ final class ConsolePairingTest extends TestCase
 
     #[Test]
     public function a_console_the_program_cannot_drive_is_only_listened_to(): void {
-        self::assertSame(['control' => false], self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', false))['options']);
+        self::assertSame(
+            ['control' => false, 'powers' => false, 'noShots' => false],
+            self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', false))['options'],
+        );
     }
 
     #[Test]

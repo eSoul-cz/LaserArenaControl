@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\State;
 
+use DateTimeImmutable;
 use JsonException;
 use Redis;
 
@@ -11,6 +12,7 @@ readonly class RedisAgentStateStore implements AgentStateStore
 {
     /** The record outlives the connection so the UI can say when an agent was last seen. */
     private const int CONNECTION_TTL_SECONDS = 7 * 86400;
+    private const int LOAD_TTL_SECONDS = 86400;
 
     public function __construct(
         private Redis $redis,
@@ -37,5 +39,14 @@ readonly class RedisAgentStateStore implements AgentStateStore
             self::CONNECTION_TTL_SECONDS,
             json_encode($connection->toArray(), JSON_THROW_ON_ERROR),
         );
+    }
+
+    public function recordLoad(int $systemId, DateTimeImmutable $at): void {
+        $this->redis->setEx($this->prefix . 'load:' . $systemId, self::LOAD_TTL_SECONDS, (string) $at->getTimestamp());
+    }
+
+    public function lastLoadAt(int $systemId): ?DateTimeImmutable {
+        $timestamp = $this->redis->get($this->prefix . 'load:' . $systemId);
+        return is_numeric($timestamp) ? (new DateTimeImmutable())->setTimestamp((int) $timestamp) : null;
     }
 }

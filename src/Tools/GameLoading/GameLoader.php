@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tools\GameLoading;
 
+use App\Agent\State\AgentStateStore;
 use App\Core\App;
 use App\Game\Application\LoadSnapshotRecorder;
 use App\Gate\Hiding\ResultsHiding;
@@ -11,6 +12,7 @@ use App\Groups\Application\GameLinks;
 use App\Models\System;
 use App\Models\SystemType;
 use InvalidArgumentException;
+use Psr\Clock\ClockInterface;
 use Throwable;
 
 class GameLoader
@@ -22,6 +24,8 @@ class GameLoader
         private readonly LoadSnapshotRecorder $snapshots,
         private readonly ResultsHiding        $hiding,
         private readonly GameLinks            $groupLinks,
+        private readonly AgentStateStore      $agentState,
+        private readonly ClockInterface       $clock,
     ) {
     }
 
@@ -36,6 +40,8 @@ class GameLoader
             throw new InvalidArgumentException('Cannot find loader for system - ' . $system);
         }
 
+        // Before the load, so that one that fails counts too: the alert for a silent program asks whether the arena works
+        $this->agentState->recordLoad((int) $loader->system->id, $this->clock->now());
         $meta = $loader->loadGame($data);
         // After the load file is written: what is kept about the load never delays or stops it
         $this->snapshots->record(

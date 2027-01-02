@@ -62,6 +62,20 @@ test('Players › a suggestion picked under the name makes the row a registered 
     expect(sent).toEqual([]);
 });
 
+test('Players › with session groups and no group chosen Enter takes the first suggestion too', async ({ page }) => {
+    await open(page, {
+        props: { sessionGroups: true },
+        answers: {
+            '/groups': (route) => route.fulfill({ json: [] }),
+            '/players/find': (route) => route.fulfill({ json: players }),
+        },
+    });
+    await name(page, 1).pressSequentially('Alp', { delay: 20 });
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2);
+    await name(page, 1).press('Enter');
+    await expect(name(page, 1)).toHaveValue('Alpha Test');
+});
+
 test('Players › the search looks here and in LaserLiga, lists a player once, and picks into the row', async ({ page }) => {
     const sent = await open(page, {
         answers: {

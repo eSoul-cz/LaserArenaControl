@@ -6,6 +6,8 @@ namespace Tests\Support;
 
 use App\Modes\CentralDefinitions;
 use App\Modes\ConsoleExport;
+use App\Modes\StylePlan;
+use LogicException;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\ModeResolver;
@@ -62,11 +64,47 @@ final class InventedConsole
     }
 
     /**
+     * The console's styles after a `sync` of the plan, as the program writes it: deleted ones gone, only the named columns
+     * of a style changed, a new style made from the first one, every value read back in its column's type.
+     *
+     * @param list<array<string, bool|int|string>> $styles
+     *
+     * @return list<array<string, bool|int|string>>
+     */
+    public static function synced(array $styles, StylePlan $plan): array {
+        $byTitle = static fn (array $list): array => array_combine(array_map(static fn (array $style): string => mb_strtolower((string) $style['Title']), $list), $list);
+        $console = $byTitle($styles);
+        $written = $byTitle(array_map(static fn (array $style): array => ['Title' => $style['title']] + $style['settings'], $plan->styles));
+        $removed = array_map(mb_strtolower(...), $plan->remove);
+        if (array_intersect(array_keys($written), $removed) !== []) {
+            throw new LogicException('A style is both written and removed; the program refuses that.');
+        }
+        $source = $styles[0];
+        $console = array_diff_key($console, array_flip($removed));
+        foreach ($written as $key => $settings) {
+            $style = $console[$key] ?? array_replace($source, ['Title' => $settings['Title'], 'HighScore' => 0]);
+            unset($settings['Title']);
+            foreach ($settings as $column => $value) {
+                $style[$column] = match (true) {
+                    is_bool($source[$column] ?? null) => $value === '1',
+                    is_int($source[$column] ?? null)  => (int) $value,
+                    default                           => $value,
+                };
+            }
+            $console[$key] = $style;
+        }
+
+        return array_values($console);
+    }
+
+    /**
      * @param list<array<string, bool|int|string>> $styles
      */
     public static function export(array $styles): ConsoleExport {
-        // The columns of a whole reading: a style that lacks one of them was read only in part
+        // The columns of the console's table
         $columns = array_values(array_unique(array_merge([], ...array_map('array_keys', $styles))));
+        // A table: every style has every column
+        $styles = array_map(static fn (array $style): array => $style + array_fill_keys($columns, null), $styles);
 
         return ConsoleExport::fromArray(['format' => ConsoleExport::FORMAT, 'arena' => 'test', 'system' => 'evo6', 'columns' => $columns, 'styles' => $styles]);
     }

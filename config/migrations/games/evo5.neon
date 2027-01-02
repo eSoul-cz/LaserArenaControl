@@ -149,7 +149,7 @@ tables:
 			`score` int(11) NOT NULL DEFAULT 0,
 			`bonus` int(11) DEFAULT NULL,
 			`position` int(10) unsigned NOT NULL DEFAULT 0,
-			`name` varchar(20) DEFAULT NULL,
+			`name` varchar(255) DEFAULT NULL,
 			PRIMARY KEY (`id_team`),
 			KEY `id_game` (`id_game`),
 			CONSTRAINT `evo5_teams_ibfk_1` FOREIGN KEY (`id_game`) REFERENCES `evo5_games` (`id_game`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -158,6 +158,9 @@ tables:
 		modifications:
 			0.1.0:
 				- 'ADD `bonus` int(11) DEFAULT NULL AFTER `score`'
+			# The new game form takes team names of up to 99 characters and they reach the results
+			0.2.0:
+				- 'CHANGE `name` `name` varchar(255) DEFAULT NULL'
 		foreignKeys:
 			-
 				column: id_game
@@ -173,7 +176,7 @@ tables:
 			`id_user` int(11) unsigned DEFAULT NULL,
 			`name` varchar(50) NOT NULL DEFAULT '',
 			`score` mediumint(7) NOT NULL DEFAULT 0,
-			`skill` smallint(5) NOT NULL DEFAULT 0,
+			`skill` int(11) NOT NULL DEFAULT 0,
 			`vest` tinyint(2) unsigned NOT NULL DEFAULT 0,
 			`shots` smallint(5) unsigned NOT NULL DEFAULT 0,
 			`accuracy` tinyint(3) unsigned NOT NULL DEFAULT 0,
@@ -201,7 +204,7 @@ tables:
 			`relative_hits` decimal(11,4) DEFAULT NULL,
 			`relative_deaths` decimal(11,4) DEFAULT NULL,
 			`my_lasermaxx` varchar(100) NOT NULL DEFAULT '',
-			`kd` decimal(11,4) GENERATED ALWAYS AS (`hits` / `deaths`) VIRTUAL,
+			`kd` decimal(11,4) GENERATED ALWAYS AS (`hits` / NULLIF(`deaths`, 0)) VIRTUAL,
 			PRIMARY KEY (`id_player`),
 			KEY `id_game` (`id_game`),
 			KEY `id_team` (`id_team`),
@@ -230,6 +233,10 @@ tables:
 			# The nickname of a LaserLiga account takes up to 50 characters and reaches the results
 			0.6.0:
 				- 'CHANGE `name` `name` varchar(50) NOT NULL DEFAULT '''''
+			# Computed skills go well past the range of a smallint. One statement with `kd`: rebuilding a table whose `kd`
+			# divides by zero fails in strict mode. Only installations made from this definition have the column.
+			0.7.0:
+				- 'CHANGE COLUMN IF EXISTS `kd` `kd` decimal(11,4) GENERATED ALWAYS AS (`hits` / NULLIF(`deaths`, 0)) VIRTUAL, CHANGE `skill` `skill` int(11) NOT NULL DEFAULT 0'
 		foreignKeys:
 			-
 				column: id_game

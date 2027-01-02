@@ -5,20 +5,30 @@ declare(strict_types=1);
 namespace App\Cli\Commands\Modes;
 
 use App\Modes\ArenaModes;
+use App\Modes\ConsoleExport;
 use App\Modes\ConsoleStyles;
 use App\Modes\ReleaseStyles;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * The styles a console should hold and what waits to be written.
+ * What a write would do to a console as an export read now shows it. It writes nothing to the console.
  */
 class StylesCommand extends Command
 {
     use EvoSixSystem;
+
+    private const array REASONS = [
+        'own'        => 'a style somebody made has this title',
+        'tournament' => 'a tournament style',
+        'partial'    => 'it could not be put back, the reading holds only part of it',
+        'changed'    => 'it changed since the decision about it',
+    ];
 
     public function __construct(private readonly ArenaModes $modes, private readonly ConsoleStyles $styles) {
         parent::__construct('modes:styles');
@@ -29,28 +39,33 @@ class StylesCommand extends Command
     }
 
     public static function getDefaultDescription(): ?string {
-        return 'List the styles the console should hold and what differs from what LAC last wrote.';
+        return 'List what a write would do to the console\'s styles, as an export read now shows them.';
     }
 
     protected function configure(): void {
+        $this->addArgument('export', InputArgument::REQUIRED, 'An export of the console\'s styles, read now; it is kept');
         $this->addOption('system', null, InputOption::VALUE_REQUIRED, 'The system of the console');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
         $system = self::system($input);
+        /** @var string $file */
+        $file = $input->getArgument('export');
         try {
-            $changes = $this->styles->changes($system);
-            $wanted = $this->styles->wanted($system);
-        } catch (RuntimeException $e) {
+            $plan = $this->styles->plan($system, ConsoleExport::fromFile($file));
+        } catch (RuntimeException | InvalidArgumentException $e) {
             $output->writeln('<error>' . $e->getMessage() . '</error>');
             return self::FAILURE;
         }
-        $state = array_fill_keys($changes['add'], 'new') + array_fill_keys($changes['change'], 'changed');
-        foreach ($wanted as $style) {
+        $state = array_fill_keys($plan->add, 'new') + array_fill_keys($plan->change, 'changed');
+        foreach ($plan->styles as $style) {
             $output->writeln(sprintf('  %-40s %s', $style['title'], $state[$style['title']] ?? 'written'), OutputInterface::OUTPUT_RAW);
         }
-        foreach ($changes['remove'] as $title) {
+        foreach ($plan->remove as $title) {
             $output->writeln(sprintf('  %-40s %s', $title, 'to remove'), OutputInterface::OUTPUT_RAW);
+        }
+        foreach ($plan->untouched as $style) {
+            $output->writeln(sprintf('  %-40s left as it is: %s', $style['title'], self::REASONS[$style['reason']]), OutputInterface::OUTPUT_RAW);
         }
         foreach (ReleaseStyles::of($this->modes->all(), $this->modes->layout())['skipped'] as $style => $reason) {
             $output->writeln('Not on this console: ' . $style . ': ' . $reason, OutputInterface::OUTPUT_RAW);

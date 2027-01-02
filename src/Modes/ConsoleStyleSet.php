@@ -8,9 +8,16 @@ use App\Models\System;
 use RuntimeException;
 
 /**
- * The styles of an EVO-6 console set up by LAC: what it should hold, what differs from what LAC last wrote, and the first
- * cleaning. A style LAC did not write is somebody's own: LAC never writes over it, and deletes it only as part of the
- * cleaning a person approved, once the console was read back and matched the kept reading.
+ * The styles of an EVO-6 console set up by LAC.
+ *
+ * One rule decides what LAC may write over or delete: it is decided from a reading of the console taken for that very
+ * write, never from an older one, and a style is LAC's only while that reading still equals what LAC wrote. Everything
+ * else is somebody's own (a style made or changed by hand, a renamed one, whatever the console holds after LAC's database
+ * was restored), and LAC writes over it or deletes it only when a person decided so for the style as they saw it and the
+ * kept reading can put it back.
+ *
+ * One write is: read the console, {@see self::plan()}, {@see self::sending()}, send, and {@see self::written()} once the
+ * console confirmed it.
  */
 interface ConsoleStyleSet
 {
@@ -21,51 +28,39 @@ interface ConsoleStyleSet
     public const int MAX_STYLES = 98;
 
     /**
-     * Every style the console should hold, plain and working; `settings` are `Profiles` columns, `Description` included.
-     * This is what a write sends.
-     *
-     * @param list<string> $removing Titles the same write deletes
-     *
-     * @return list<array{title: string, code: string, preset: ?string, settings: array<string, string>}>
-     *
-     * @throws RuntimeException When the console was not read, one of the styles has the title of a style LAC did not write
-     *                           that stays on the console, or `$removing` names such a style that may not be deleted yet
-     */
-    public function wanted(System $system, array $removing = []): array;
-
-    /**
-     * The titles LAC would write, whatever the console holds.
+     * The titles LAC's modes give this console, whatever the console holds.
      *
      * @return list<string>
+     *
+     * @throws RuntimeException When the modes cannot be built for the arena
      */
     public function planned(System $system): array;
 
     /**
-     * Against what LAC last wrote; `remove` holds only titles LAC wrote.
+     * The list of the first cleaning, before LAC writes to the console: every style of the last kept reading, for a
+     * person to decide. `remove` is ticked where deciding is possible: not for tournament styles (`kept`) and not for one
+     * the reading cannot put back (`restorable`). `needed`: LAC writes a style of this title, so ticked means LAC writes
+     * over it and unticked means LAC does not write that mode. `seen` goes back to {@see self::plan()} with the title.
      *
-     * @return array{add: list<string>, change: list<string>, remove: list<string>}
-     */
-    public function changes(System $system): array;
-
-    /**
-     * The first cleaning, before LAC writes to the console: every style as last read. `kept` (tournament styles) cannot
-     * be removed; one that is not `restorable` (the reading holds only part of it) cannot either. `remove` is ticked for
-     * every other one.
+     * @return list<array{title: string, remove: bool, kept: bool, restorable: bool, needed: bool, seen: string}>
      *
-     * @return list<array{title: string, remove: bool, kept: bool, restorable: bool}>
-     *
-     * @throws RuntimeException After the first write
+     * @throws RuntimeException When the console was not read, or LAC already has styles on it
      */
     public function cleaning(System $system): array;
 
     /**
-     * Compares a new reading of the console with the kept one, as read back from the database; the cleaning is carried
-     * out only after they matched.
+     * What a write would do to the console as `$now` shows it. `$now` is read for this write; it is kept first, as the
+     * way back to anything the write deletes or writes over.
      *
-     * @throws RuntimeException When they differ
+     * @param array<string, string> $approved What a person decided in the cleaning list: title => `seen`
+     *
+     * @throws RuntimeException When the modes cannot be built for the arena or the reading cannot be kept
      */
-    public function verifyBackup(System $system, ConsoleExport $readAgain): void;
+    public function plan(System $system, ConsoleExport $now, array $approved = []): StylePlan;
 
-    /** @param list<string> $removed */
-    public function written(System $system, array $removed): void;
+    /** Before the write is sent, so that LAC knows its styles whatever becomes of it */
+    public function sending(System $system, StylePlan $plan): void;
+
+    /** The console confirmed the write last passed to {@see self::sending()} */
+    public function written(System $system): void;
 }

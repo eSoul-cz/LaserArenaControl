@@ -22,8 +22,8 @@ tables:
 				refColumn: id_mode
 				onDelete: CASCADE
 				onUpdate: CASCADE
-	# The styles LAC wrote to a console: it changes and deletes only these (and what the first cleaning listed). A removed
-	# one stays as a record, so that an older reading of the console that still holds it is not taken for hand-made.
+	# The styles LAC wrote to a console (`settings`, confirmed) or sent to be written (`pending`). A record alone proves
+	# nothing: LAC changes or deletes a style only while a reading of the console taken for that write holds these values.
 	console_release_styles:
 		order: 80
 		definition: '''
@@ -32,9 +32,9 @@ tables:
 			`title` varchar(40) NOT NULL,
 			`code` varchar(64) NOT NULL,
 			`preset` varchar(64) NULL,
-			`hash` char(64) NOT NULL,
+			`settings` longtext NULL,
+			`pending` longtext NULL,
 			`synced_at` datetime NOT NULL,
-			`removed_at` datetime NULL,
 			PRIMARY KEY (`id_system`, `title`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''
@@ -45,7 +45,7 @@ tables:
 				refColumn: id_system
 				onDelete: CASCADE
 				onUpdate: CASCADE
-	# The console's styles as read before a change; `verified_at` once a second reading of the console matched it
+	# The console's styles as read before a write, the way back to what it deleted or wrote over (`replaced`, titles)
 	console_style_backups:
 		order: 80
 		definition: '''
@@ -54,7 +54,7 @@ tables:
 			`id_system` int(11) unsigned NOT NULL,
 			`taken_at` datetime NOT NULL,
 			`export` longtext NOT NULL,
-			`verified_at` datetime NULL,
+			`replaced` longtext NULL,
 			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 		'''

@@ -78,7 +78,8 @@ class ImportStylesCommand extends Command
         }
         try {
             $report = $this->import->report($export, $modes, $layout, $sources);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException | InvalidModeSettings $e) {
+            // InvalidModeSettings: a chosen style of a mode whose pods the arena does not have
             $output->writeln('<error>' . $e->getMessage() . '</error>');
             return self::FAILURE;
         }

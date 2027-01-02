@@ -108,7 +108,7 @@ class ConsoleProgramSettings extends Controller
         if ( ! $status->isOnline() || $status->connection?->controlsConsoleProgram() !== true) {
             return $this->refuse(lang('LMXControl není připojený.', context: 'errors'), 409);
         }
-        if (! $status->switchedToProgram() || ! $status->drivesConsole()) {
+        if ( ! $status->switchedToProgram() || ! $status->drivesConsole()) {
             return $this->refuse(lang('LMXControl teď konzoli neovládá, proto ji odsud ukončit ani spustit nejde.', context: 'errors'), 409);
         }
         if ($command === AgentCommandType::PREPARE_MODES && $system->type !== SystemType::EVO6) {

@@ -133,6 +133,16 @@ final class AutomaticLoadWorld
         $this->send(['type' => 'state', 'at' => date(DATE_ATOM), 'console' => $console]);
     }
 
+    /** LMXControl says who drives, as it does with every `state`: `driving` itself, or the old one runs */
+    public function driver(string $control, string $old = 'none'): void {
+        $this->send([
+            'type'    => 'state',
+            'at'      => date(DATE_ATOM),
+            'console' => 'STANDBY',
+            'program' => ['control' => $control, 'old' => $old, 'console' => 'running', 'modes' => 'linked'],
+        ]);
+    }
+
     /**
      * A call that waits for the program, as loads of today do: the program says `ok` while it waits.
      *

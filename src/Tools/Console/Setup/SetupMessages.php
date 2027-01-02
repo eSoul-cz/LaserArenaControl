@@ -35,10 +35,10 @@ final class SetupMessages
     private static function why(string $code): string {
         return match ($code) {
             'busy'        => lang('Konzole zrovna nahrává hru, hraje nebo stahuje výsledky. Počkejte, až skončí, a zkuste to znovu.', domain: self::DOMAIN),
-            'offline'     => lang('Program na počítači konzole neběží, nebo je bez spojení. Zkontrolujte počítač konzole.', domain: self::DOMAIN),
-            'noProgram'   => lang('Konzoli teď neovládá program na jejím počítači. Nahrajte hru znovu.', domain: self::DOMAIN),
+            'offline'     => lang('LMXControl neběží, nebo je bez spojení. Zkontrolujte počítač konzole.', domain: self::DOMAIN),
+            'noProgram'   => lang('Konzoli teď neovládá LMXControl. Nahrajte hru znovu.', domain: self::DOMAIN),
             'noSettings'  => lang('Nahrajte hru znovu z formuláře.', domain: self::DOMAIN),
-            'unsupported' => lang('Program na počítači konzole teď nastavení zapsat neumí.', domain: self::DOMAIN),
+            'unsupported' => lang('LMXControl teď nastavení zapsat neumí.', domain: self::DOMAIN),
             'waited'      => lang('Konzole byla moc dlouho zaneprázdněná jiným zápisem. Zkuste to znovu.', domain: self::DOMAIN),
             default       => lang('Zkontrolujte konzoli a zkuste to znovu.', domain: self::DOMAIN),
         };

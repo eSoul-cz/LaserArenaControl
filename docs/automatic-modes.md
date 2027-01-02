@@ -303,6 +303,9 @@ server or PHP limit had to change.
   replaces the run of an earlier one.
 - No reply within the command's time is `unconfirmed`. It is noticed when the run is next read (the page polls), so a
   load that waits behind a lost `prepare` needs the page open.
+- Commands go to whoever drives the console (what LMXControl itself says, the switch in the settings only while it does
+  not say). While LMXControl does not drive, automatic modes are unavailable (`noProgram`), no write is sent, also one
+  that already waited, and the styles are not written, the console not stopped or started.
 - States: `waiting`, `writing`, `done`, `failed`. Every change is the live event `console-setup`:
   `{system, id, kind: load|loadStart|prepare|sync, state, title, settings, message, detail, fallback, startedAt,
   deadline}`. `message` is for the staff, `detail` is the program's own text.

@@ -253,9 +253,14 @@ final class ConsoleSetups implements AgentReplyListener
     }
 
     private function send(System $system, SetupRun $run): void {
-        $connection = $this->status->forSystem((int) $system->id)->connection;
+        $status = $this->status->forSystem((int) $system->id);
+        // Commands go to whoever drives the console, which may have changed since the run began to wait
+        if ( ! $status->drivesConsole()) {
+            $this->fail($system, $run, $run->writes ? 'notWritten' : null, 'noProgram');
+            return;
+        }
         // A program without the writer would load the style as it is, or skip a `prepare` without an answer
-        if ($run->writes && ! in_array('profileWriter', $connection->capabilities ?? [], true)) {
+        if ($run->writes && ! in_array('profileWriter', $status->connection->capabilities ?? [], true)) {
             $this->fail($system, $run, 'notWritten', 'unsupported');
             return;
         }

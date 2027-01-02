@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tools\Console;
 
+use App\Agent\AgentStatus;
 use App\Agent\AgentStatusReader;
 use App\Agent\Commands\AgentCommandService;
 use App\Agent\Commands\AgentCommandType;
@@ -89,9 +90,7 @@ final readonly class ConsoleStyleCommands
      * deleted only once it is false.
      */
     public function running(System $system): ?bool {
-        $status = $this->status->forSystem((int) $system->id);
-        $program = $status->isOnline() ? $status->connection?->state['program'] ?? null : null;
-        $console = is_array($program) ? $program['console'] : null;
+        $console = $this->status->forSystem((int) $system->id)->program()['console'] ?? null;
 
         return $console === null ? null : $console === 'running';
     }
@@ -129,11 +128,11 @@ final readonly class ConsoleStyleCommands
 
     /**
      * @param string|null $capability The program must announce it
-     * @param bool        $drives     The system's console must be driven by the program
+     * @param bool        $drives     The system's console must be driven by the program ({@see AgentStatus::drivesConsole()})
      */
     private function program(System $system, ?string $capability = null, bool $drives = true): void {
         $status = $this->status->forSystem((int) $system->id);
-        if ($status->device === null || ($drives && ! $status->device->consoleControl)) {
+        if ($status->device === null || ($drives && ! $status->drivesConsole())) {
             throw new ConsoleUnsupportedException('The program on the console PC does not drive this console.');
         }
         if ( ! $status->isOnline() || ! $status->connection instanceof AgentConnection) {

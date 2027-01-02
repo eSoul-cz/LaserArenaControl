@@ -76,7 +76,8 @@ final readonly class DeviceSystemModes implements SystemModes
         }
         $missing = [];
         $status = $this->status->forSystem((int) $system->id);
-        if ($status->device?->consoleControl !== true || ! $status->isOnline()) {
+        // Who drives is what LMXControl itself says, and the settings' switch only while it does not say
+        if ( ! $status->drivesConsole() || ! $status->isOnline()) {
             $missing[] = 'noProgram';
         }
         // The program says so only while the console's tables are linked and it may write into them

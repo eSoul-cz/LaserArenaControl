@@ -353,6 +353,38 @@ final class AutomaticLoadTest extends TestCase
     }
 
     #[Test]
+    public function nothing_is_written_while_lmxcontrol_says_it_does_not_drive(): void {
+        $world = $this->world();
+        DB::update('systems', ['system_ip' => '192.0.2.1'], ['id_system = %i', $world->systemId]);
+        $world->load();
+        // The switch in the settings still says the program, which gave the console back meanwhile
+        $world->driver('listening', 'running');
+
+        [$status, $answer] = $world->control('load', 'LAC-TDM');
+
+        self::assertSame([409, 'notWritten'], [$status, $answer['values']['fallback']['settings']]);
+        self::assertSame('noProgram', $world->prepare()['why']);
+        [, $answer] = $world->load();
+        self::assertSame(['TDM', 'noProgram'], [$answer['values']['mode'], $answer['values']['setup']['why']]);
+        self::assertSame([], $world->commands());
+    }
+
+    #[Test]
+    public function a_load_that_waited_is_not_sent_once_lmxcontrol_gave_the_console_back(): void {
+        $world = $this->world();
+        $world->prepare();
+        $prepare = $world->command();
+        $world->load();
+        $world->control('loadSafe', 'LAC-TDM');
+        $world->driver('givenBack', 'running');
+
+        $world->reply($prepare);
+
+        self::assertSame(['load', 'failed', 'notWritten'], [$world->run()['kind'], $world->run()['state'], $world->run()['settings']]);
+        self::assertNotContains('load', array_column($world->commands(), 'type'));
+    }
+
+    #[Test]
     public function a_working_style_is_never_loaded_without_its_settings(): void {
         $world = $this->world();
         $world->load(['preset' => '13min', 'plain' => true]);
@@ -401,17 +433,19 @@ final class AutomaticLoadTest extends TestCase
     public function an_evo5_load_knows_nothing_of_named_modes(): void {
         $this->world = new AutomaticLoadWorld();
         $loader = App::getService('gamesLoad');
-        DB::update('systems', ['game_load_dir' => $this->world->loadDir], ['id_system = %i', 1]);
+        // A system of its own: a load is remembered, and the seeded one would keep it for the tests after this one
+        DB::insert('systems', ['name' => 'Invented EVO-5', 'type' => 'evo5', 'game_load_dir' => $this->world->loadDir, 'active' => 1, 'default' => 0]);
+        $evo5 = DB::getConnection()->getInsertId();
 
         try {
-            $loaded = $loader->load('evo5', AutomaticLoadWorld::body() + ['preset' => '13min', 'adjust' => ['lives' => 5]]);
+            $loaded = $loader->load($evo5, AutomaticLoadWorld::body() + ['preset' => '13min', 'adjust' => ['lives' => 5]]);
 
             self::assertNull($loaded->setup);
             self::assertArrayNotHasKey('setup', $loaded->meta);
             self::assertFileDoesNotExist($this->world->loadDir . '0000.settings.json');
             self::assertInstanceOf(Evo5GameLoader::class, App::getService(Evo5GameLoader::DI_NAME));
         } finally {
-            DB::update('systems', ['game_load_dir' => ''], ['id_system = %i', 1]);
+            DB::delete('systems', ['id_system = %i', $evo5]);
         }
     }
 

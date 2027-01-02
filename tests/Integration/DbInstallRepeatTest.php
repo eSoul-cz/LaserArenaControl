@@ -160,6 +160,37 @@ final class DbInstallRepeatTest extends TestCase
         }
     }
 
+    /**
+     * A new installation used to get no `tournament_groups.round` and a smallint `skill`. Rebuilding its players' table
+     * divides the generated `kd` of a player who never died by zero, which strict mode refuses.
+     */
+    #[Test]
+    public function an_installation_made_without_the_group_round_and_with_a_narrow_skill_is_repaired(): void {
+        DB::query('ALTER TABLE [tournament_groups] DROP COLUMN [round]');
+        DB::query(
+            'ALTER TABLE [evo5_players] CHANGE [kd] [kd] decimal(11,4) GENERATED ALWAYS AS ([hits] / [deaths]) VIRTUAL, CHANGE [skill] [skill] smallint(5) NOT NULL DEFAULT 0',
+        );
+        $versions = (array) Info::get('db_version', []);
+        $versions['tournament_groups'] = '0.0';
+        $versions['evo5_players'] = '0.6.0';
+        Info::set('db_version', $versions);
+        DB::insert('evo5_games', ['code' => 'g-install-test']);
+        $game = DB::getInsertId();
+        DB::insert('evo5_players', ['id_game' => $game, 'name' => 'Never died', 'skill' => 123, 'hits' => 1, 'deaths' => 0]);
+        $player = DB::getInsertId();
+
+        try {
+            self::assertTrue(DbInstall::install());
+            self::assertTrue(DbInstall::install());
+
+            self::assertNotNull(DB::query('SHOW COLUMNS FROM [tournament_groups] LIKE %s', 'round')->fetch());
+            DB::update('evo5_players', ['skill' => 220404], ['[id_player] = %i', $player]);
+            self::assertSame(220404, (int) DB::select('evo5_players', '[skill]')->where('[id_player] = %i', $player)->fetchSingle(false));
+        } finally {
+            DB::delete('evo5_games', ['[id_game] = %i', $game]);
+        }
+    }
+
     /** Games migrated before the unified tables had keys to the entrants can point to ones deleted since. */
     #[Test]
     public function an_install_takes_the_links_to_gone_entrants_off_the_games_before_it_adds_their_keys(): void {

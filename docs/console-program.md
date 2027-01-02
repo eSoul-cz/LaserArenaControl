@@ -28,7 +28,7 @@ The download is the pairing file `lac-agent-pairing.json`, or an archive of it w
 
 | Variable in `.env` | |
 |---|---|
-| `LAC_AGENT_RELEASES` | the folder of the program's files, `private/lac-agent` when not set; when set and not readable, the download is refused |
+| `LAC_AGENT_RELEASES` | the folder of the program's files, `private/lac-agent` when not set; when set and not readable, the download is refused. The production image sets it to its own folder |
 | `LAC_AGENT_PIN` | development only, see below |
 | `LAC_AGENT_CA_FILE` | PEM file of the authority of LAC's certificate (or the self-signed certificate), when Windows does not trust it by itself, for example `private/lac-ca.pem`; only its certificates go into the pairing file |
 
@@ -41,7 +41,11 @@ Every LAC has one version of the program that belongs to it, named with the SHA-
 A console PC's program always moves to that version, to a newer one after LAC is updated and back after LAC goes back; nobody chooses.
 While the file names no version (`"version": null`), programs are left as they are.
 
-The files lie in a folder named by the version; copy what `build-agent.sh` of lac-agent wrote for it (on an arena `private/` is the directory mounted to the application):
+The production image carries that version: its build fetches both files from the release `v<version>` of lac-agent and stops when the release or a file is missing or a checksum differs.
+For that the build needs the secret `composer_auth` (Composer's form, `{"github-oauth":{"github.com":"<token>"}}`) with a token that can read the release; while no version is named it needs none and the image carries no file.
+The images are public, so the program in them is too.
+
+Without the image the files lie in a folder named by the version; copy what `build-agent.sh` of lac-agent wrote for it:
 
 ```
 private/lac-agent/1.1.0/LMXControl-windows-386.exe
@@ -71,6 +75,7 @@ A development build of the program, or one too old to update itself, is said so;
 
 To hand out your own build, put it in `private/lac-agent/<version>/`, write the version and the checksums into a file like `config/console-program.json` and point `LAC_AGENT_PIN` at it.
 Build the program with that `VERSION`: a `dev` build never updates itself.
+On the production image the folder is the image's own and `.env` does not change it: set `LAC_AGENT_RELEASES` in the `environment` of the compose file.
 
 ## EVO-5 consoles
 

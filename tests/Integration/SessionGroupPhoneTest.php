@@ -82,17 +82,16 @@ final class SessionGroupPhoneTest extends TestCase
 
             if ($step['step'] === 'take') {
                 $now = $people();
-                self::assertSame(['Honza', 'Terka', 'Honza 2'], array_keys($now));
+                self::assertSame(['Honza', 'Terka', 'Honza N.'], array_keys($now));
                 self::assertSame(['phone', 2, 3], [$now['Terka']['addedBy'], $now['Terka']['preferredVest'], $now['Terka']['stars']]);
-                self::assertContains($now['Honza']['id'], $now['Honza 2']['similarTo'], 'An equal name from a phone is marked, not merged');
                 $teams = array_column($this->ok('GET', '/groups/' . $group)['teams'], null, 'name');
                 self::assertSame([$now['Terka']['id']], $teams['Tygři']['people']);
-                self::assertSame([$now['Honza 2']['id']], $teams['Draci']['people']);
+                self::assertSame([$now['Honza N.']['id']], $teams['Draci']['people']);
                 $values['{team:Tygři}'] = $teams['Tygři']['id'];
             }
             if ($step['step'] === 'changes') {
                 $now = $people();
-                self::assertSame(['Honza', 'Tereza'], array_keys($now), 'The vest changed, the operator\'s name held, Honza 2 left');
+                self::assertSame(['Honza', 'Tereza'], array_keys($now), 'The vest changed, the operator\'s name held, Honza N. left');
                 self::assertSame(4, $now['Tereza']['preferredVest']);
             }
         }
@@ -190,21 +189,54 @@ final class SessionGroupPhoneTest extends TestCase
     }
 
     #[Test]
-    public function a_phones_rename_to_a_taken_name_gets_a_number_also_a_long_one(): void {
+    public function a_name_the_staff_gave_somebody_meanwhile_is_not_made_a_second_time(): void {
         [$group, $values] = $this->taken();
-        $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Abcdefghij Klmnopqrs']]]);
+        $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Jiří']]]);
 
-        // "Honza 2" is there already, and the other name fills all twenty letters
-        $this->exchange(6, [
-            $this->person(2, 4, 'Honza 2', teamEntry: 1, vest: 2, stars: 5),
-            $this->person(3, 5, 'Abcdefghij Klmnopqrs', teamId: $values['{team:Draci}']),
+        // A new entry and a rename of the phone's own person, both under names that are there; the vest comes with the rename
+        $this->exchange(5, [
+            $this->person(2, 4, 'HONZA', teamEntry: 1, vest: 5, stars: 3),
+            $this->person(4, 5, 'jiri', teamId: $values['{team:Draci}']),
         ]);
+        $states = array_column($this->exchange(5, [])['states'], null, 'entry');
 
+        $names = array_column($this->ok('GET', '/groups/' . $group)['persons'], 'displayName');
+        self::assertSame(['Honza', 'Terka', 'Honza N.', 'Jiří'], $names);
+        self::assertSame([false, 'Terka', true], [$states[2]['removed'], $states[2]['name'], $states[2]['sameName']]);
+        self::assertSame([true, true], [$states[4]['removed'], $states[4]['sameName']]);
+        self::assertSame([], $this->exchange(5, [])['states'], 'Said once');
+
+        // The phone then asks for a free one
+        $this->exchange(6, [$this->person(2, 6, 'Terka K.', teamEntry: 1, vest: 2, stars: 3)]);
+        $renamed = array_column($this->exchange(6, [])['states'], null, 'entry')[2];
+        self::assertSame('Terka K.', $renamed['name']);
+        self::assertArrayNotHasKey('sameName', $renamed);
+    }
+
+    #[Test]
+    public function a_phones_own_name_may_change_its_accents_and_a_name_it_takes_back_is_free_again(): void {
+        [$group, $values] = $this->taken();
+
+        $this->exchange(4, [$this->person(2, 4, 'Térka', teamEntry: 1, vest: 2, stars: 3)]);
+        self::assertContains('Térka', array_column($this->ok('GET', '/groups/' . $group)['persons'], 'displayName'));
+
+        // Taken back and entered again in one answer, say with another team
+        $this->exchange(6, [
+            $this->person(4, 6, 'Honza N.'),
+            $this->person(3, 5, 'Honza N.', teamId: $values['{team:Draci}'], removed: true),
+        ]);
         $persons = array_column($this->ok('GET', '/groups/' . $group)['persons'], null, 'displayName');
-        self::assertArrayHasKey('Honza 3', $persons);
-        self::assertSame(5, $persons['Honza 3']['stars']);
-        self::assertArrayHasKey('Abcdefghij Klmnopq 2', $persons);
-        self::assertSame(6, $this->exchange(6, [])['cursor'], 'Taken: not asked for again');
+        self::assertSame(['Honza', 'Térka', 'Honza N.'], array_keys($persons));
+        self::assertNull($persons['Honza N.']['teamId']);
+    }
+
+    #[Test]
+    public function the_staff_still_add_a_second_of_one_name(): void {
+        [$group] = $this->taken();
+
+        $this->ok('POST', '/groups/' . $group . '/people', ['people' => [['name' => 'Terka']], 'sameName' => 'new']);
+
+        self::assertContains('Terka 2', array_column($this->ok('GET', '/groups/' . $group)['persons'], 'displayName'));
     }
 
     #[Test]

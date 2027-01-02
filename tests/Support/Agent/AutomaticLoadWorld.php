@@ -1,0 +1,358 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support\Agent;
+
+use App\Agent\AgentStatusReader;
+use App\Agent\Commands\AgentCommand;
+use App\Agent\Commands\AgentReply;
+use App\Agent\Commands\RedisAgentCommandQueue;
+use App\Core\App;
+use App\Devices\DeviceRegistry;
+use App\Devices\DeviceType;
+use App\Devices\IssuedToken;
+use App\Game\Application\UnifiedGamesSwitch;
+use App\Http\Controllers\Api\AgentEndpoint;
+use App\Http\Controllers\Api\GameLoading;
+use App\Http\Controllers\GameControl;
+use App\Modes\ConsoleStyleSet;
+use App\Modes\DeviceSystemModes;
+use App\Modes\ModeEditor;
+use App\Models\System;
+use Lsr\Caching\Cache;
+use Lsr\Db\DB;
+use Lsr\Orm\ModelRepository;
+use Psr\Clock\ClockInterface;
+use Redis;
+use RuntimeException;
+use stdClass;
+use Spiral\RoadRunner\Metrics\Metrics;
+use Tests\Support\InProcessClient;
+use Tests\Support\InventedConsole;
+
+/**
+ * An EVO-6 console that LAC set up, with a program on its PC that does not exist: the test plays it through the real
+ * agent endpoint, and drives LAC through the page's endpoints. Needs the database and Redis.
+ */
+final class AutomaticLoadWorld
+{
+    /** Services that keep what the test replaces */
+    private const array REBUILT = [
+        'agent.commands', 'agent.messages', 'console.gateways', 'console.loadSetup', 'console.setups', 'console.preparer',
+        'console.styleCommands', 'gamesLoad',
+    ];
+
+    public readonly string $loadDir;
+    /** Whether the program says `ok` to whatever is queued, while a request waits for it */
+    private readonly stdClass $answers;
+    public int $systemId;
+    private IssuedToken $agent;
+    /** @var array<string, object> */
+    private array $restore = [];
+    /** @var list<array<string, mixed>> Commands the program took and the test has not looked at */
+    private array $inbox = [];
+    /** @var list<string> Snapshots of loads that were there before the test */
+    private readonly array $snapshots;
+
+    public function __construct(bool $releaseStyles = true, bool $automatic = true) {
+        $this->snapshots = DB::getConnection()->query('SELECT load_id FROM mode_load_snapshots')->fetchPairs();
+        $this->loadDir = sys_get_temp_dir() . '/lac-automatic-' . bin2hex(random_bytes(4)) . '/';
+        mkdir($this->loadDir);
+        DB::insert('systems', ['name' => 'Invented EVO-6', 'type' => 'evo6', 'game_load_dir' => $this->loadDir, 'active' => 1, 'default' => 0]);
+        $this->systemId = DB::getConnection()->getInsertId();
+        $this->clearCaches();
+
+        $this->answers = (object) ['on' => false];
+        $this->replace('agent.commands.queue', new readonly class ($this->service(Redis::class), $this->service(ClockInterface::class), $this->answers) extends RedisAgentCommandQueue {
+            public function __construct(Redis $redis, ClockInterface $clock, private stdClass $answers) {
+                parent::__construct($redis, $clock);
+            }
+
+            public function push(int $deviceId, string $session, AgentCommand $command, int $validSeconds): void {
+                parent::push($deviceId, $session, $command, $validSeconds);
+                if ($this->answers->on) {
+                    $this->saveReply(new AgentReply($command->id, true));
+                }
+            }
+        });
+        $this->replace('modes.systems', new DeviceSystemModes(
+            DB::getConnection(),
+            $this->service(AgentStatusReader::class),
+            new UnifiedGamesSwitch(true),
+        ));
+        $this->silenceMetrics();
+
+        $registry = $this->service(DeviceRegistry::class);
+        $this->agent = $registry->register(DeviceType::AGENT, 'automatic load test', $this->systemId);
+        $registry->setConsoleControl($this->systemId, true);
+        $this->service(ModeEditor::class)->saveLayout(InventedConsole::pods());
+        $systems = App::getService('modes.systems');
+        assert($systems instanceof DeviceSystemModes);
+        if ($releaseStyles) {
+            $systems->setReleaseStyles($this->system(), true);
+            $systems->setAutomatic($this->system(), $automatic);
+            $this->service(ConsoleStyleSet::class)->written($this->system(), []);
+        }
+    }
+
+    public function close(): void {
+        foreach (array_reverse($this->restore) as $name => $service) {
+            App::getContainer()->removeService($name);
+            App::getContainer()->addService($name, $service);
+        }
+        $this->forgetServices();
+        $redis = $this->service(Redis::class);
+        $id = $this->agent->device->id;
+        $redis->del(array_merge($redis->keys('lac:agent:' . $id . ':*'), ['lac:console:setup:' . $this->systemId]));
+        DB::delete('devices', ['id_device = %i', $id]);
+        DB::delete('console_release_styles', ['id_system = %i', $this->systemId]);
+        DB::delete('arena_pods', ['1 = 1']);
+        DB::delete('systems', ['id_system = %i', $this->systemId]);
+        DB::delete('mode_load_snapshots', $this->snapshots === [] ? ['1 = 1'] : ['load_id NOT IN %in', $this->snapshots]);
+        $this->clearCaches();
+        array_map(unlink(...), glob($this->loadDir . '*') ?: []);
+        rmdir($this->loadDir);
+    }
+
+    public function system(): System {
+        return System::get($this->systemId);
+    }
+
+    /**
+     * @param list<string> $capabilities
+     */
+    public function hello(array $capabilities = ['profileWriter', 'styles', 'program'], string $console = 'STANDBY'): void {
+        $this->send(
+            ['type' => 'hello', 'v' => 0, 'system' => (string) $this->systemId, 'run' => 'run-' . bin2hex(random_bytes(3)), 'capabilities' => $capabilities],
+            ['type' => 'state', 'at' => date(DATE_ATOM), 'console' => $console],
+        );
+    }
+
+    public function state(string $console): void {
+        $this->send(['type' => 'state', 'at' => date(DATE_ATOM), 'console' => $console]);
+    }
+
+    /**
+     * A call that waits for the program, as loads of today do: the program says `ok` while it waits.
+     *
+     * @param callable(): array{0: int, 1: array<string, mixed>} $call
+     *
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function answering(callable $call): array {
+        $this->answers->on = true;
+        try {
+            return $call();
+        } finally {
+            $this->answers->on = false;
+            // Those are dealt with
+            $this->commands();
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>> The commands LAC queued since the last look
+     */
+    public function commands(): array {
+        $this->take(InProcessClient::send('POST', '/api/agent/v0/messages', '', $this->headers())->getBody()->__toString());
+        $commands = $this->inbox;
+        $this->inbox = [];
+
+        return $commands;
+    }
+
+    /** The one command LAC queued */
+    public function command(): array {
+        $commands = $this->commands();
+        if (count($commands) !== 1) {
+            throw new RuntimeException('Expected one command, got ' . json_encode(array_column($commands, 'type')));
+        }
+
+        return $commands[0];
+    }
+
+    /**
+     * @param array<string, mixed> $command
+     * @param array<string, mixed> $fields  `ok`, `settings`, `code`, `message`
+     */
+    public function reply(array $command, array $fields = ['ok' => true, 'settings' => 'written']): void {
+        $this->send(['type' => 'reply', 'id' => $command['id']] + $fields);
+    }
+
+    /**
+     * The page's load of a game: the load file, then the console.
+     *
+     * @param array<string, mixed> $body
+     *
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function load(array $body = []): array {
+        return $this->request('POST', '/api/game/load/' . $this->systemId, $body + self::body());
+    }
+
+    /**
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function control(string $action, string $mode): array {
+        return $this->request('POST', '/control/' . $action . '/' . $this->systemId, ['mode' => $mode]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    public function prepare(array $body = []): array {
+        [$status, $answer] = $this->request('POST', '/control/prepare/' . $this->systemId, $body + self::body());
+        if ($status !== 200) {
+            throw new RuntimeException('Prepare answered ' . $status . ': ' . json_encode($answer));
+        }
+
+        return $answer['values'];
+    }
+
+    /** The run the page follows */
+    public function run(): ?array {
+        return $this->request('GET', '/control/setup/' . $this->systemId)[1]['values']['console'] ?? null;
+    }
+
+    /** As if LAC's time for the command under way had passed */
+    public function runOut(): void {
+        $this->changeRun(static function (array &$slot): void {
+            $slot['current']['deadline'] = 0;
+        });
+    }
+
+    /**
+     * @param callable(array<string, mixed>&): void $change
+     */
+    public function changeRun(callable $change): void {
+        $redis = $this->service(Redis::class);
+        $key = 'lac:console:setup:' . $this->systemId;
+        $slot = json_decode((string) $redis->get($key), true, 32, JSON_THROW_ON_ERROR);
+        $change($slot);
+        $redis->setex($key, 60, json_encode($slot, JSON_THROW_ON_ERROR));
+    }
+
+    public function settingsFile(): ?array {
+        $file = $this->loadDir . '0000.settings.json';
+
+        return is_file($file) ? json_decode((string) file_get_contents($file), true, 16, JSON_THROW_ON_ERROR) : null;
+    }
+
+    /** @return array<string, mixed> The metadata in the load file */
+    public function meta(): array {
+        preg_match('/GROUP\{,(.*),\d\}#/', (string) file_get_contents($this->loadDir . '0000.game'), $match);
+        $json = gzinflate((string) gzinflate((string) base64_decode($match[1] ?? '', true)));
+
+        return json_decode((string) $json, true, 32, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * A team deathmatch of two players.
+     *
+     * @return array<string, mixed>
+     */
+    public static function body(): array {
+        return [
+            'game-mode' => '1',
+            'player'    => [
+                1 => ['name' => 'Anna', 'team' => '0', 'code' => ''],
+                2 => ['name' => 'Bob', 'team' => '1', 'code' => ''],
+            ],
+            'team'      => [0 => ['name' => 'Red'], 1 => ['name' => 'Green']],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     *
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    private function request(string $method, string $path, ?array $body = null): array {
+        $response = InProcessClient::send($method, $path, $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR));
+
+        return [$response->getStatusCode(), json_decode((string) $response->getBody(), true) ?? []];
+    }
+
+    /**
+     * @param array<string, mixed> ...$messages
+     */
+    private function send(array ...$messages): void {
+        $lines = implode('', array_map(static fn (array $m): string => json_encode($m, JSON_THROW_ON_ERROR) . "\n", $messages));
+        $response = InProcessClient::send('POST', '/api/agent/v0/messages', $lines, $this->headers());
+        $this->take($response->getBody()->__toString());
+    }
+
+    private function take(string $body): void {
+        foreach (array_filter(explode("\n", $body)) as $line) {
+            $message = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+            if ( ! in_array($message['type'], ['welcome', 'pong', 'error', 'ack'], true)) {
+                $this->inbox[] = $message;
+            }
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function headers(): array {
+        return ['X-Device-Token' => $this->agent->token, 'Content-Type' => 'application/x-ndjson'];
+    }
+
+    private function replace(string $name, object $service): void {
+        $this->restore[$name] = App::getService($name);
+        App::getContainer()->removeService($name);
+        App::getContainer()->addService($name, $service);
+        $this->forgetServices();
+    }
+
+    /** Built again on demand, with what the container holds now */
+    private function forgetServices(): void {
+        $container = App::getContainer();
+        $controllers = array_merge(...array_map($container->findByType(...), [AgentEndpoint::class, GameControl::class, GameLoading::class]));
+        foreach ([...self::REBUILT, ...$controllers] as $name) {
+            $container->removeService($name);
+        }
+    }
+
+    /** There is no RoadRunner RPC in a test run: the control metrics go nowhere. */
+    private function silenceMetrics(): void {
+        $silent = new class extends Metrics {
+            public function __construct() {
+            }
+
+            public function add(string $name, float $value, array $labels = []): void {
+            }
+
+            public function set(string $name, float $value, array $labels = []): void {
+            }
+        };
+        foreach (App::getContainer()->findByType(Metrics::class) as $name) {
+            $this->replace($name, $silent);
+        }
+    }
+
+    private function clearCaches(): void {
+        ModelRepository::clearInstances();
+        $cache = App::getService('cache');
+        if ($cache instanceof Cache) {
+            $cache->clean([Cache::All => true]);
+        }
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $type
+     *
+     * @return T
+     */
+    private function service(string $type): object {
+        $service = App::getServiceByType($type);
+        assert($service instanceof $type);
+
+        return $service;
+    }
+}

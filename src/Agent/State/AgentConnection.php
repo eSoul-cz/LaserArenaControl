@@ -11,9 +11,11 @@ use DateTimeImmutable;
  * What LAC knows about the agent of one device: who it is (from `hello`), what the console does (the last `state`),
  * the update the program rolled back and what became of the last result file. Kept short-lived in Redis, shared by every RoadRunner worker.
  *
+ * @phpstan-type ProgramTask array{name: string, running: bool, outcome?: string, message?: string, at?: string}
+ * @phpstan-type ProgramState array{control: string, old: string, console?: string, modes: string, task?: ProgramTask}
  * @phpstan-type ConsoleState array{
  *     at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string,
- *     bus?: string, queue?: array{pending?: int, rejected?: int}, armedSince?: int, program?: array{console: string}
+ *     bus?: string, queue?: array{pending?: int, rejected?: int}, program?: ProgramState, armedSince?: int
  * }
  * @phpstan-type ResultState array{at?: string, file: string, hash: string, status: string, error?: string}
  * @phpstan-type UpdateFailure array{version: string, reason?: string}

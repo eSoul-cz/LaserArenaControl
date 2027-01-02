@@ -23,6 +23,10 @@ final readonly class AgentStatus
      */
     public const int CLOCK_TOLERANCE_SECONDS = 2;
 
+    public const string DRIVER_PROGRAM = 'program';
+    public const string DRIVER_OLD = 'old';
+    public const string DRIVER_NOBODY = 'nobody';
+
     public function __construct(
         public string            $state,
         public ?Device           $device = null,
@@ -38,10 +42,52 @@ final readonly class AgentStatus
     }
 
     /**
-     * Whether LAC drives the console of the system through this agent ({@see Device::$consoleControl}).
+     * Whether the switch in the settings says the program drives ({@see Device::$consoleControl}): what a person asked
+     * for, which the program may still be on its way to.
+     */
+    public function switchedToProgram(): bool {
+        return $this->device?->consoleControl === true;
+    }
+
+    /**
+     * Whether LAC's commands for the console go to this program: what the program itself says while it is connected,
+     * so that LAC and the program never disagree on the driver, and the switch while it does not say.
      */
     public function drivesConsole(): bool {
-        return $this->device?->consoleControl === true;
+        $program = $this->program();
+        if ($program === null) {
+            return $this->switchedToProgram();
+        }
+        return $program['control'] === 'driving' && $program['old'] !== 'running';
+    }
+
+    /**
+     * Who drives the console now, as far as LAC can tell: `program`, `old` (the old LMXControl on the console PC) or
+     * `nobody`.
+     */
+    public function driver(): string {
+        if ($this->drivesConsole()) {
+            // A program that is away takes no command.
+            return $this->isOnline() ? self::DRIVER_PROGRAM : self::DRIVER_NOBODY;
+        }
+        $program = $this->program();
+        if ($program !== null) {
+            return $program['old'] === 'running' ? self::DRIVER_OLD : self::DRIVER_NOBODY;
+        }
+        // Away: the program that drove when it was last heard from keeps the old one stopped.
+        return ! $this->isOnline() && ($this->connection?->state['program']['control'] ?? null) === 'driving'
+            ? self::DRIVER_NOBODY
+            : self::DRIVER_OLD;
+    }
+
+    /**
+     * Who drives the console and what the console program is doing, as the program last said; null from an older one
+     * and while it is not connected.
+     *
+     * @return array{control: string, old: string, console?: string, modes: string, task?: array{name: string, running: bool, outcome?: string, message?: string, at?: string}}|null
+     */
+    public function program(): ?array {
+        return $this->isOnline() ? ($this->connection?->state['program'] ?? null) : null;
     }
 
     /**
@@ -74,7 +120,7 @@ final readonly class AgentStatus
             'state'          => $this->state,
             'device'         => $this->device === null ? null : ['id' => $this->device->id, 'name' => $this->device->name],
             'lastSeenAt'     => $this->lastSeenAt?->format(DATE_ATOM),
-            'agent'          => $this->connection?->agent,
+            'agent'          => $this->connection?->programName(),
             'machine'        => $this->connection?->machine,
             'consoleBuild'   => $this->connection?->console,
             'console'        => $console['console'] ?? null,
@@ -84,6 +130,7 @@ final readonly class AgentStatus
             'lastResult'     => $this->connection?->lastResult,
             'control'        => $this->drivesConsole(),
             'clockSkew'      => $this->clockSkew(),
+            'program'        => $this->program(),
             'conflict'       => $this->conflict,
         ];
     }

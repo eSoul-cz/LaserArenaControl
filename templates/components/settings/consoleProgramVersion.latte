@@ -4,7 +4,7 @@
 {var $running = $update->running ?? '–'}
 {var $belonging = $update->belonging}
 {* What runs, what belongs to this LAC and what stands between the two; `data-pending` while that may change by itself *}
-<div class="console-program-version-state" data-agent="{$agentStatus->connection?->agent}" n:attr="data-pending: $update->isPending() ? '1' : null">
+<div class="console-program-version-state" data-agent="{$agentStatus->connection?->programName()}" n:attr="data-pending: $update->isPending() ? '1' : null">
 	<strong class="d-block mb-1">{_'Verze LMXControl', context: 'settings'}</strong>
 	<dl class="row small mb-2">
 		<dt class="col-sm-5 fw-normal">{_'Běží na PC konzole', context: 'settings'}</dt>

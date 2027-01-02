@@ -52,7 +52,7 @@ test('AppLivePanel › starts folded also during a game and opens on a press', a
 test('AppLivePanel › a lost program is said while folded, with the way to the settings', async ({ page }) => {
     await openStory(page, 'lac-nová-hra-applivepanel--program-nepripojen');
     await expect(page.locator('.app-live-panel__body')).toBeHidden();
-    await expect(page.locator('.app-live-panel').getByRole('alert')).toContainText('Nový program na PC konzole není připojený');
+    await expect(page.locator('.app-live-panel').getByRole('alert')).toContainText('LMXControl není připojený');
     await expect(page.getByRole('link', { name: 'Nastavení ovládání' })).toBeVisible();
     await expectNoAxeViolations(page, 'live panel, lost program');
 });

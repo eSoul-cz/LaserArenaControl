@@ -17,7 +17,7 @@ of the secret part is stored; the token is printed once, when it is issued. Rota
 stops working at once, and the session opened with it no longer counts as online), revoking keeps the row and frees the system.
 
 A console PC is normally connected in the settings of the system, which registers the agent (or rotates its token) and
-downloads the pairing file `lac-agent-pairing.json` the program sets itself up from (`App\Devices\ConsolePairing`, format
+downloads the pairing file `LMXControl-pairing.json` the program sets itself up from (`App\Devices\ConsolePairing`, format
 version 1). The commands below do the same by hand.
 
 ```sh
@@ -48,7 +48,7 @@ is `application/x-ndjson`: LAC's messages for them, in order.
 
 | agent sends | LAC answers |
 |---|---|
-| `hello` (`v` 0, `system`, `agent`, `machine`, `run`, `console`, `capabilities`) | `welcome` (`session`, `v`, `time`, `heartbeatSeconds`), or `error` `unsupportedVersion` / `invalid` (the token is for another system) |
+| `hello` (`v` 0, `system`, `agent`, `machine`, `run`, `console`, `capabilities`) | `welcome` (`session`, `v`, `time`, `heartbeatSeconds`, `drive`: the system's control switch), or `error` `unsupportedVersion` / `invalid` (the token is for another system) |
 | `ping` | `pong` with the same `at` |
 | `state` | nothing; the last state is kept for the UI and the live screens (`bus`) |
 | `result` | nothing; the last one is kept for the UI |
@@ -62,8 +62,8 @@ state with an older one. A call with a missing, malformed, rotated-away or revok
 the agent offline when it was silent for twice the heartbeat (`agent.heartbeatSeconds`, default 15).
 
 `GET /api/agent/v0/check?system=<hello.system>` with the same token is the agent's self-test beside the running program: it
-answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello` makes) and `connected` (the program with this
-token was heard within twice the heartbeat, in a session opened with the current token). It only reads: it opens no session, takes no queued command and does not count
+answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello` makes) `connected` (the program with this
+token was heard within twice the heartbeat, in a session opened with the current token) and `drive` (the system's control switch). It only reads: it opens no session, takes no queued command and does not count
 as a sign of life. An older LAC answers `404`.
 
 **Two programs with one token.** The agent names its run in `X-Agent-Run` on every request. A request of a run whose
@@ -74,6 +74,11 @@ one is silent for twice the heartbeat, the older one is told to say `hello` agai
 run is taken as before. Result uploads are accepted from either: the same content is imported once.
 
 ## Commands to the agent (LAC-34)
+
+Besides the game commands, a program with the capability `program` takes `takeControl` and `releaseControl` (the control
+switch moved: replace the old LMXControl, or put it back) and `consoleStop`, `consoleStart`, `consoleRestart` and
+`prepareModes` (sent only after a person confirmed them in the settings). `state.program` says who drives and how the
+last of these ended.
 
 `load`, `loadStart`, `start`, `end`, `status`, `retryDownload`, `cancelDownload` (and `update`) are sent by
 `App\Agent\Commands\AgentCommandService::send($systemId, $type, $params)`, which queues the command in a Redis list of the device

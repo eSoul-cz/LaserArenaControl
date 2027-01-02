@@ -11,7 +11,8 @@ use ZipArchive;
 
 /**
  * Connecting a console PC: registers the system's agent (or issues it a new token) and writes the pairing file its
- * program `lac-agent` sets itself up from (format version 1: `lac-agent-pairing.json`, unknown keys are an error).
+ * program LMXControl (`lac-agent`) sets itself up from (format version 1: `LMXControl-pairing.json`, unknown keys are an
+ * error).
  * With a release of the program at hand ({@see AgentReleases}), both come in one archive.
  *
  * For a console the program can drive, the file asks it to take commands: whether LAC sends any is the system's switch
@@ -20,8 +21,8 @@ use ZipArchive;
  */
 readonly class ConsolePairing
 {
-    public const string FILE_NAME = 'lac-agent-pairing.json';
-    public const string PROGRAM_NAME = 'lac-agent.exe';
+    public const string FILE_NAME = 'LMXControl-pairing.json';
+    public const string PROGRAM_NAME = 'LMXControl.exe';
 
     /**
      * @param string $caFile PEM file of the certificate authority (or the self-signed certificate) of LAC, when
@@ -40,11 +41,12 @@ readonly class ConsolePairing
      * @param string $lacUrl  The address of LAC as the console PC reaches it
      * @param bool   $control Whether the program can drive this system's console
      * @param bool   $hits    Whether the console tells hits and powers during a game
+     * @param string $language Language of the program's window: `cs` or `en`
      *
      * @throws PairingException
      * @throws DeviceRegistryException
      */
-    public function pair(int $systemId, string $name, string $lacUrl, bool $control, bool $hits): PairingDownload {
+    public function pair(int $systemId, string $name, string $lacUrl, bool $control, bool $hits, string $language = 'cs'): PairingDownload {
         // Everything that can be refused is refused before a token is issued: issuing one ends the old one.
         [$url, $secure] = $this->checkUrl($lacUrl);
         $ca = $secure ? $this->caCertificate() : '';
@@ -74,6 +76,7 @@ readonly class ConsolePairing
             // The powers, mines and missing vests of the live screen come from the console's lists, which the program
             // only reads, and only when it is told to.
             'options'           => ['control' => $control, 'powers' => $lists, 'noShots' => $lists],
+            'language'          => $language,
         ]);
 
         $agent = $this->registry->agentForSystem($systemId);
@@ -95,7 +98,7 @@ readonly class ConsolePairing
         $json = json_encode($pairing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
         return $program === null
             ? new PairingDownload(self::FILE_NAME, 'application/json', $json)
-            : new PairingDownload('lac-agent.zip', 'application/zip', $this->archive($program->path, $json));
+            : new PairingDownload('LMXControl.zip', 'application/zip', $this->archive($program->path, $json));
     }
 
     /**

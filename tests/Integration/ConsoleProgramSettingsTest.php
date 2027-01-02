@@ -91,12 +91,12 @@ final class ConsoleProgramSettingsTest extends TestCase
      */
     private static function token(ResponseInterface $download): string {
         $content = (string) $download->getBody();
-        if (str_contains($download->getHeaderLine('Content-Disposition'), 'filename="lac-agent.zip"')) {
+        if (str_contains($download->getHeaderLine('Content-Disposition'), 'filename="LMXControl.zip"')) {
             $file = (string) tempnam(sys_get_temp_dir(), 'pairing-test-');
             file_put_contents($file, $content);
             $zip = new ZipArchive();
             self::assertTrue($zip->open($file, ZipArchive::RDONLY));
-            $content = (string) $zip->getFromName('lac-agent-pairing.json');
+            $content = (string) $zip->getFromName('LMXControl-pairing.json');
             $zip->close();
             unlink($file);
         }
@@ -186,7 +186,7 @@ final class ConsoleProgramSettingsTest extends TestCase
 
         $this->registry->setConsoleControl(self::SYSTEM_ID, true);
 
-        self::assertStringContainsString('Konzole se ovládá novým programem', $this->settingsPage());
+        self::assertStringContainsString('LMXControl není připojený', $this->settingsPage());
     }
 
     #[Test]

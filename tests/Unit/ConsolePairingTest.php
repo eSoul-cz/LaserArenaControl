@@ -71,11 +71,11 @@ final class ConsolePairingTest extends TestCase
     public function a_new_console_pc_gets_the_pairing_file_of_the_agreed_format(): void {
         $download = $this->pairing()->pair(3, 'Sál', ' https://192.168.1.10/ ', true, true);
 
-        self::assertSame('lac-agent-pairing.json', $download->fileName);
+        self::assertSame('LMXControl-pairing.json', $download->fileName);
         $data = self::json($download);
         // The program refuses a file with a key it does not know.
         self::assertSame(
-            ['pairing', 'lac', 'system', 'token', 'allowInsecureHTTP', 'caCertificate', 'options'],
+            ['pairing', 'lac', 'system', 'token', 'allowInsecureHTTP', 'caCertificate', 'options', 'language'],
             array_keys($data),
         );
         self::assertSame(1, $data['pairing']);
@@ -130,11 +130,11 @@ final class ConsolePairingTest extends TestCase
     }
 
     private function program(PairingDownload $download): string {
-        self::assertSame('lac-agent.zip', $download->fileName);
+        self::assertSame('LMXControl.zip', $download->fileName);
         $zip = new ZipArchive();
         self::assertTrue($zip->open($this->file($download->content), ZipArchive::RDONLY));
-        $program = (string) $zip->getFromName('lac-agent.exe');
-        $json = (string) $zip->getFromName('lac-agent-pairing.json');
+        $program = (string) $zip->getFromName('LMXControl.exe');
+        $json = (string) $zip->getFromName('LMXControl-pairing.json');
         self::assertNotNull($this->registry->authenticate((string) json_decode($json, true)['token']));
         $zip->close();
         return $program;

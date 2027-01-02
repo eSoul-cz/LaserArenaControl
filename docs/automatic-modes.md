@@ -86,18 +86,21 @@ Exactly `GameMode::toArray()`. The file must pass `ModeResolver::problems()` (a 
 has a `title`, titles are unique across the file, and `advanced` holds every console column no setting names, so that a
 style can be built from the definition alone.
 
-- **`legacy`**: which `game_modes` row (by its name, case aside) stands for which base and named mode. A name that
-  several modes have (a team and a solo row both called "Survival") gets a list `[{code, preset}, …]`, and the row's type
-  decides; a row that stays ambiguous stands for no mode, and the install says so. The rows stay: pages, filters,
+- **`legacy`**: which `game_modes` row (by its name, case and accents aside) stands for which base and named mode. A name
+  that several modes have (a team and a solo row both called "Survival") gets a list `[{code, preset}, …]`, and the row's
+  type decides; a name of one mode is that mode whatever the row's type says. A row that stays ambiguous or has no mode's
+  name stands for no mode, and the install says so. The rows stay: pages, filters,
   history, the mode's own rules and screens (100 nábojů) and LaserLiga keep naming them. A named mode without a row of
   its own is stored under its base's row.
+- **`noPlayerColors`** (beside the mode's own keys): console team colours (0 red to 5 ocean) that are no players, such
+  as Capture's pink and ocean extra guns. Results drop their packs.
 - **`notReady`**: codes of modes whose rules are not known yet (none now). The definition is kept; the mode is not offered
   and gets no console style.
 - **Pod types** are the catalogue's numbers: 0 off, 1 mine, 4 base (8 capture base). Each arena's `podpresets.lmx`
   numbers them its own way (`PodSlot::$types`; for example `{0: 1, 1: 2}` or `{0: 0, 1: 1}`), set per arena, never in
-  this file. "BM" in the old titles means without mines. The capture base's preset is 8 at one arena and another number
-  at the next, so it is never assumed: a mode that uses it gets no style until the slot's `types` name it. The proposal
-  from a console's styles reads it from a Capture style.
+  this file. "BM" in the old titles means without mines. No number is assumed (`ReleaseStyles::numbered()`): a mode
+  that uses a preset the slot's `types` do not name gets no style there (the capture base is 8 at one arena and another
+  number at the next).
 - **Pod roles:** a slot has one role. The two bases of an arena are two of its mine pods: give them `base-top` and
   `base-bottom`, and a mode that names no base has its mines there too. A slot the mode uses is set also when it is off.
 - **Defaults:** the deathmatch family is 15 minutes without mines (mine pods at type 0, `podSwitch` true); an arena may
@@ -136,24 +139,35 @@ set up by LAC; an arena on its own styles counts as today.
 
 - `mode_forks.definition` = `ModeFork::toArray()`; the effective mode is `$fork->apply($central)`.
 - `arena_pods`: slot 0–7, name, location, installed, role (`mine`, `base-top`, `base-bottom`, `bonus`), `types` (JSON,
-  the arena's preset numbers). The pods page pre-fills names from the `MineName` columns of a reading of the console's
-  styles and asks for the numbers.
+  the arena's preset numbers). The pods page pre-fills from `PodProposal`, which proposes only what the console's styles
+  show beyond doubt: only switched-on pods count; "off" and the mine come from styles that exist with and without `-BM`,
+  the base and capture numbers from switched-on pods of those types, the upper and lower base from the pod's name or a
+  "…-MZ" style. The rest stays empty for a person.
 
 New, in `config/migrations/modes.neon`:
 
 | Table | Columns | Holds |
 |---|---|---|
 | `game_mode_codes` | `id_mode` int unsigned PK, `code` varchar(64), `preset` varchar(64) NULL | which base and named mode a `game_modes` row is (from `legacy`) |
-| `console_release_styles` | `id_system` int unsigned, `title` varchar(40), `code` varchar(64), `preset` varchar(64) NULL, `hash` char(64), `synced_at` datetime; PK (`id_system`,`title`) | the styles last written to the console; `hash` of the written settings |
-| `console_style_backups` | `id` PK, `id_system` int unsigned, `taken_at` datetime, `export` longtext | the console's styles as read before a change |
+| `console_release_styles` | `id_system` int unsigned, `title` varchar(40), `code` varchar(64), `preset` varchar(64) NULL, `hash` char(64), `synced_at` datetime, `removed_at` datetime NULL; PK (`id_system`,`title`) | the styles LAC wrote to the console; `hash` of the written settings; a removed one stays so that an older reading holding it is not taken for hand-made |
+| `console_style_backups` | `id` PK, `id_system` int unsigned, `taken_at` datetime, `export` longtext, `verified_at` datetime NULL | the console's styles as read before a change; `verified_at` once a second reading matched |
 
 The working style of a base mode is titled `LAC-` and its code in capitals. A console holds the plain styles (one per
 named mode), the working styles and the styles people make by hand (tournaments), at most 98 together. LAC's own set
-leaves at least 10 places free; a set that would not is refused. No title of LAC's may equal a hand-made one.
+leaves at least 10 places free; a set that would not is refused.
 
-`bin/console modes:import <export>` compares an export of a console's styles with the modes and proposes the pods;
-it saves only with `--approve`. `modes:cleaning` lists the first cleaning, `modes:styles` what the console should hold
-and what waits. None of them touches the console.
+**A style LAC did not write is somebody's own**, whatever it is called: every title of the last reading that is not in
+`console_release_styles`. LAC never writes over one (`wanted()` is refused while a style of its own would take the title,
+also before the first write), a named mode never takes such a title or one that reads as a tournament style, and one is
+deleted only by the first cleaning a person approved. Without a reading of the console LAC writes nothing.
+
+`bin/console modes:import <export>` compares an export of a console's styles with the modes and proposes the pods; it
+saves only with `--approve`. A style is recognised only when a mode or named mode plays it as it is, with or without
+changes for one game. Anything else, a style that does not say its kind of game, or one several modes play equally is
+**not recognised**, with the reason (and the nearest mode to look at). The arena's differences of a mode are never taken
+from styles on their own: `--differences=mode=STYLE` names the style that is the arena's version of the mode, and its
+differences are listed before they are approved (pods are not among them). `modes:cleaning` lists the first cleaning,
+`modes:styles` what the console should hold and what waits. None of them touches the console.
 
 ### Interfaces
 
@@ -198,12 +212,19 @@ interface ModeEditor {
 }
 
 interface ConsoleStyleSet {
-    /** @return list<array{title: string, code: string, preset: ?string, settings: array<string, string>}> Every style the console should hold, plain and working */
-    public function wanted(System $system): array;
+    /**
+     * @param list<string> $removing Titles the same write deletes
+     * @return list<array{title: string, code: string, preset: ?string, settings: array<string, string>}> Every style the console should hold, plain and working
+     */
+    public function wanted(System $system, array $removing = []): array;
+    /** @return list<string> The titles LAC would write, whatever the console holds */
+    public function planned(System $system): array;
     /** @return array{add: list<string>, change: list<string>, remove: list<string>} Against what LAC last wrote; `remove` holds only titles LAC wrote */
     public function changes(System $system): array;
-    /** @return list<array{title: string, remove: bool, kept: bool}> The first cleaning: every style of the console; `kept` (tournament styles) cannot be removed */
+    /** @return list<array{title: string, remove: bool, kept: bool, restorable: bool}> The first cleaning, before the first write; `kept` (tournament styles) and styles read only in part cannot be removed */
     public function cleaning(System $system): array;
+    /** A second reading matched the kept one; without it nothing is deleted */
+    public function verifyBackup(System $system, ConsoleExport $readAgain): void;
     /** @param list<string> $removed */
     public function written(System $system, array $removed): void;
 }
@@ -225,14 +246,15 @@ characters, without `{ } # , " [ ]`, not beginning with `LAC-`, unique without r
 1. Read the styles (`styles` command) and keep them in `console_style_backups`; the program copies the database before
    it changes anything.
 2. The first time only, the **cleaning list** (`cleaning()`): every style the console holds, each marked to be deleted,
-   except the tournament styles (titles with `TURNAJ`), which are listed as kept and cannot be ticked. A person approves
-   the list; nothing not ticked is deleted.
+   except the tournament styles (titles with `TURNAJ`), listed as kept, and styles the reading holds only in part (they
+   could not be put back); neither can be ticked. A person approves the list; nothing not ticked is deleted.
 3. With no game loaded or running, a person confirms and LAC stops the console through the program.
-4. `sync` with `styles` = `ConsoleStyleSet::wanted()` and `remove` = the approved titles; the console is started again.
-5. `written()`; the system's `console_styles` becomes `release`.
+4. LAC reads the styles again and `verifyBackup()` compares them with the kept reading as read back from the database.
+5. `sync` with `styles` = `wanted($system, $approved)` and `remove` = the approved titles; the console is started again.
+6. `written()`; the system's `console_styles` becomes `release`.
 
 Later changes of definitions (an update, a named mode saved): when only values change, `sync` while the console is ready;
-when styles are added or removed, steps 3 and 4 with `remove` holding only titles LAC wrote before. A style somebody made
+when styles are added or removed, steps 3 and 5 with `remove` holding only titles LAC wrote before. A style somebody made
 by hand is never in it. The console page shows what waits (`changes()`); LAC never stops the console by itself.
 
 **The way back** is the database backup (console closed) with `console_styles` back to `arena`, or with the previous LAC.
@@ -256,7 +278,8 @@ Style changes made after the backup are lost, as are the high scores the console
 
 `modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `reasons` =
 `ResolvedMode::$unrankedBy`; `notRanked` = `! isRankable()`.
-- `LoadSnapshotRecorder` records `ResolvedMode::snapshot()` under the load id (`hash`-`loadTime`).
+- `LoadSnapshotRecorder` records `ResolvedMode::snapshot()` under the load id (`hash`-`loadTime`). The load of a legacy
+  mode (`LAC_MODE_SNAPSHOT`) is recorded only for a style LAC wrote: what a hand-made one plays is not known.
 - Commands `prepare`, `styles`, `sync`; timeouts: 50 s for `load`/`loadStart` with settings and `prepare`, 15 s for
   `styles`, 65 s for `sync`; `AgentReply` keeps `settings` and `export`. LAC sends `prepare` between games, when the next
   game is chosen and the console stands by.

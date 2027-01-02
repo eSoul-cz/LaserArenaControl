@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Cli\Commands\Modes\CleaningCommand;
 use App\Cli\Commands\Modes\ImportStylesCommand;
 use App\Models\System;
 use App\Modes\ArenaModes;
+use App\Modes\CatalogueSeeder;
+use App\Modes\ConsoleExport;
 use App\Modes\ConsoleStyles;
 use App\Modes\ConsoleStyleStore;
 use App\Modes\ModeEditor;
+use InvalidArgumentException;
 use Lsr\Core\App;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System as GameSystem;
@@ -23,6 +27,7 @@ use Lsr\LgDomain\Mode\SettingDifference;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\InventedConsole;
 use Tests\Support\UnifiedGamesSandbox;
@@ -99,6 +104,9 @@ final class ModeCatalogueTest extends TestCase
         $modes = $this->service(ArenaModes::class);
         $styles = $this->service(ConsoleStyles::class);
         $tdm = $modes->all()['tdm'];
+        $store = $this->service(ConsoleStyleStore::class);
+        // A new console: read, and it holds nothing
+        $store->keepBackup((int) $system->id, InventedConsole::export([]));
 
         $wanted = $styles->wanted($system);
         self::assertCount(38, $wanted);
@@ -119,8 +127,15 @@ final class ModeCatalogueTest extends TestCase
         $this->service(ModeEditor::class)->saveFork(new ModeFork('tdm', presets: ['13min' => null, '10min' => new Preset('10min', '10 minut', ['playTime' => 11], title: 'TDM 10')]));
 
         self::assertSame(['add' => [], 'change' => ['TDM 10'], 'remove' => ['TDM 13']], $styles->changes($system));
+        // Read before the write, with the style LAC is about to remove
+        $store->keepBackup((int) $system->id, InventedConsole::export([InventedConsole::style('TDM 13', 'tdm', '13min')]));
         $styles->written($system, ['TDM 13']);
         self::assertSame(['add' => [], 'change' => [], 'remove' => []], $styles->changes($system));
+
+        // The named mode comes back: the older reading still holds its style, which LAC itself wrote
+        $this->service(ModeEditor::class)->saveFork(new ModeFork('tdm'));
+
+        self::assertSame(['TDM 13'], $styles->changes($system)['add']);
     }
 
     #[Test]
@@ -143,35 +158,92 @@ final class ModeCatalogueTest extends TestCase
     }
 
     #[Test]
-    public function the_cleaning_keeps_the_tournament_styles_and_a_hand_made_style_is_never_written_over(): void {
+    public function a_style_lac_did_not_write_is_neither_written_over_nor_deleted_without_a_verified_copy(): void {
         $system = $this->console();
         $store = $this->service(ConsoleStyleStore::class);
         $styles = $this->service(ConsoleStyles::class);
-        $export = InventedConsole::export([
+        $styleList = [
             InventedConsole::style('00-T-TURNAJ', 'tdm'),
             InventedConsole::style('01-T-DM', 'tdm'),
             InventedConsole::style('CSGO', 'csgo'),
-        ]);
-        $store->keepBackup((int) $system->id, $export);
+            ['Title' => 'HALF READ'],
+        ];
+        $this->refused(static fn () => $styles->wanted($system), 'Read the console');
+        $store->keepBackup((int) $system->id, InventedConsole::export($styleList));
 
+        // Also before the first write: LAC would write its own "CSGO" over somebody's
+        $this->refused(static fn () => $styles->wanted($system), 'CSGO that LAC did not write');
         self::assertSame(
             [
-                ['title' => '00-T-TURNAJ', 'remove' => false, 'kept' => true],
-                ['title' => '01-T-DM', 'remove' => true, 'kept' => false],
-                ['title' => 'CSGO', 'remove' => false, 'kept' => false],
+                ['title' => '00-T-TURNAJ', 'remove' => false, 'kept' => true, 'restorable' => true],
+                ['title' => '01-T-DM', 'remove' => true, 'kept' => false, 'restorable' => true],
+                ['title' => 'CSGO', 'remove' => true, 'kept' => false, 'restorable' => true],
+                ['title' => 'HALF READ', 'remove' => false, 'kept' => false, 'restorable' => false],
             ],
             $styles->cleaning($system),
         );
 
-        $styles->written($system, ['01-T-DM']);
-        $store->keepBackup((int) $system->id, InventedConsole::export([InventedConsole::style('SUNDAY', 'tdm')]));
-        $this->service(ModeEditor::class)->saveFork(new ModeFork('tdm', presets: ['saved-1' => new Preset('saved-1', 'Sunday')]));
+        // Deleted only after a second reading matched the kept one
+        $remove = ['01-T-DM', 'CSGO'];
+        $this->refused(static fn () => $styles->wanted($system, $remove), 'read once more');
+        $changed = $styleList;
+        $changed[1]['PlayTime'] = 7;
+        $this->refused(static fn () => $styles->verifyBackup($system, InventedConsole::export($changed)), '01-T-DM');
+        $this->refused(static fn () => $styles->wanted($system, $remove), 'read once more');
+        $styles->verifyBackup($system, InventedConsole::export($styleList));
 
-        // "TDM SUNDAY" does not collide, a named mode titled as the hand-made style does
-        $styles->wanted($system);
-        $this->service(ModeEditor::class)->saveFork(new ModeFork('tdm', presets: ['saved-1' => new Preset('saved-1', 'Sunday', title: 'Sunday')]));
-        $this->expectException(RuntimeException::class);
-        $styles->wanted($system);
+        self::assertCount(38, $styles->wanted($system, $remove));
+        $this->refused(static fn () => $styles->wanted($system, ['CSGO', '00-T-TURNAJ']), 'tournament');
+        $this->refused(static fn () => $styles->wanted($system, ['CSGO', 'HALF READ']), 'only in part');
+        $this->refused(static fn () => $styles->wanted($system, ['CSGO', 'NEVER READ']), 'not in the kept reading');
+
+        $styles->written($system, $remove);
+
+        $this->refused(static fn () => $styles->cleaning($system), 'only once');
+        $this->expectException(InvalidArgumentException::class);
+        $store->keepBackup((int) $system->id, ConsoleExport::fromArray(['format' => ConsoleExport::FORMAT, 'system' => 'evo5', 'styles' => []]));
+    }
+
+    #[Test]
+    public function a_named_mode_never_takes_the_title_of_a_hand_made_or_tournament_style(): void {
+        $system = $this->console();
+        $editor = $this->service(ModeEditor::class);
+        $this->service(ConsoleStyleStore::class)->keepBackup((int) $system->id, InventedConsole::export([
+            InventedConsole::style('TDM NEDELE', 'tdm'),
+            InventedConsole::style('SUNDAY', 'tdm'),
+        ]));
+
+        $this->refused(static fn () => $editor->saveFork(new ModeFork('tdm', presets: ['saved-1' => new Preset('saved-1', 'Turnaj')])), 'tournament');
+        $this->refused(static fn () => $editor->saveFork(new ModeFork('tdm', presets: ['saved-1' => new Preset('saved-1', 'Taken', title: 'Sunday')])), 'LAC did not write');
+        $editor->saveFork(new ModeFork('tdm', presets: ['saved-1' => new Preset('saved-1', 'Neděle')]));
+
+        self::assertSame('TDM NEDELE 2', $this->service(ArenaModes::class)->all()['tdm']->presets['saved-1']->title);
+    }
+
+    #[Test]
+    public function the_cleaning_command_compares_a_second_reading_with_the_kept_one(): void {
+        $system = $this->console();
+        $this->file = tempnam(sys_get_temp_dir(), 'lac-export-') ?: self::fail('No temporary file.');
+        file_put_contents($this->file, InventedConsole::export([InventedConsole::style('01-T-DM', 'tdm')])->json);
+        $command = new CommandTester($this->service(CleaningCommand::class));
+
+        $command->execute(['export' => $this->file, '--system' => (string) $system->id]);
+        self::assertStringContainsString('Nothing may be deleted', $command->getDisplay());
+
+        $command->execute(['--system' => (string) $system->id, '--again' => $this->file]);
+
+        self::assertSame(0, $command->getStatusCode(), $command->getDisplay());
+        self::assertStringContainsString('a second reading matched', $command->getDisplay());
+    }
+
+    #[Test]
+    public function the_install_says_which_rows_are_no_mode_of_the_release(): void {
+        $this->db->insert('game_modes', ['name' => 'Naše hra', 'type' => 'TEAM', 'load_name' => 'X']);
+        $output = new BufferedOutput();
+
+        self::assertTrue(CatalogueSeeder::install(output: $output));
+
+        self::assertStringContainsString('"Naše hra" is no mode of the release', $output->fetch());
     }
 
     #[Test]
@@ -183,16 +255,20 @@ final class ModeCatalogueTest extends TestCase
             InventedConsole::style('T-DM', 'tdm', 'mines'),
             InventedConsole::style('T-DM-BM', 'tdm'),
             InventedConsole::style('ZAKLADNY-MZ', 'zakladny'),
+            InventedConsole::style('OUR CSGO', 'csgo', columns: ['StartTime' => 99]),
         ])->json);
         $command = new CommandTester($this->service(ImportStylesCommand::class));
 
         $command->execute(['export' => $this->file, '--system' => (string) $system->id]);
 
         self::assertStringContainsString('T-DM => Team deathmatch / S minami', $command->getDisplay());
+        self::assertStringContainsString('to keep: none', $command->getDisplay());
         self::assertSame([0, 0], [$this->rowCount('console_style_backups'), $this->rowCount('arena_pods')]);
 
-        $command->execute(['export' => $this->file, '--system' => (string) $system->id, '--approve' => true]);
+        self::assertNull($this->service(ModeEditor::class)->fork('csgo'));
+        $command->execute(['export' => $this->file, '--system' => (string) $system->id, '--approve' => true, '--differences' => ['csgo=OUR CSGO']]);
 
+        self::assertSame(99, $this->service(ModeEditor::class)->fork('csgo')?->settings['startTime']->value);
         self::assertSame(1, $this->rowCount('console_style_backups'));
         $installed = array_filter($this->service(ArenaModes::class)->layout()->slots, static fn (PodSlot $slot): bool => $slot->installed);
         self::assertSame([1, 2, 3, 4], array_keys($installed));
@@ -207,6 +283,17 @@ final class ModeCatalogueTest extends TestCase
         }
 
         return $system;
+    }
+
+    /** @param callable(): mixed $action */
+    private function refused(callable $action, string $why): void {
+        try {
+            $action();
+        } catch (RuntimeException | InvalidModeSettings $e) {
+            self::assertStringContainsString($why, $e->getMessage());
+            return;
+        }
+        self::fail('Not refused: ' . $why);
     }
 
     /**

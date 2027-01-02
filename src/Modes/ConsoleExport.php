@@ -15,9 +15,11 @@ final readonly class ConsoleExport
     public const string FORMAT = 'lac-profiles/1';
 
     /**
-     * @param array<string, array<string, bool|int|string|null>> $styles The columns of every style, by title
+     * @param array<string, array<string, bool|int|string|null>> $styles  The columns of every style, by title
+     * @param list<string>                                       $columns The columns every style of a whole reading
+     *                                                                    holds; none when the export does not say
      */
-    private function __construct(public string $system, public array $styles, public string $json) {
+    private function __construct(public string $system, public array $styles, public string $json, private array $columns) {
     }
 
     public static function fromFile(string $file): self {
@@ -55,7 +57,46 @@ final readonly class ConsoleExport
             $styles[$title] = $style;
         }
 
-        return new self($data['system'], $styles, $json);
+        $omitted = is_array($data['omittedColumns'] ?? null) ? $data['omittedColumns'] : [];
+        $columns = [];
+        foreach (is_array($data['columns'] ?? null) ? $data['columns'] : [] as $column) {
+            $name = is_array($column) ? $column['name'] ?? null : $column;
+            if (is_string($name) && ! in_array($name, $omitted, true)) {
+                $columns[] = $name;
+            }
+        }
+
+        return new self($data['system'], $styles, $json, $columns);
+    }
+
+    /** Whether the style was read whole, so that it can be put back as it was */
+    public function restorable(string $title): bool {
+        $style = $this->styles[$title] ?? null;
+
+        return $style !== null && $this->columns !== []
+               && array_all($this->columns, static fn (string $column): bool => array_key_exists($column, $style));
+    }
+
+    /**
+     * Titles of the styles that are in only one of the two readings or hold other values.
+     *
+     * @return list<string>
+     */
+    public function differingStyles(self $other): array {
+        $differing = [];
+        foreach (array_keys($this->styles + $other->styles) as $title) {
+            $a = $this->styles[$title] ?? null;
+            $b = $other->styles[$title] ?? null;
+            if ($a !== null && $b !== null) {
+                ksort($a);
+                ksort($b);
+            }
+            if ($a !== $b) {
+                $differing[] = (string) $title;
+            }
+        }
+
+        return $differing;
     }
 
     /** Tournament styles are made by hand before a tournament; LAC never changes or deletes them */

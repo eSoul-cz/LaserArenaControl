@@ -129,7 +129,9 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
                    ?? throw new InvalidModeSettings('There is no mode ' . $fork->modeCode . ' to change.');
         $modes = $this->all();
         unset($modes[$central->code]);
-        $fork = self::titled($central, $fork, $modes);
+        // Titles of styles somebody made by hand on a console: a named mode never takes one
+        $foreign = $this->store->foreignTitlesAnywhere();
+        $fork = self::titled($central, $fork, $modes, $foreign);
         if ($fork->toArray() === new ModeFork($central->code)->toArray()) {
             $this->catalogue->deleteFork($central->code);
             return;
@@ -141,6 +143,17 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
             $title = ReleaseStyles::plainTitle($effective, $preset);
             if (isset($titles[strtolower($title)])) {
                 $problems[] = 'The console title "' . $title . '" is used by another mode.';
+            }
+        }
+        foreach ($effective->presets as $code => $preset) {
+            $title = $preset->title;
+            if ($title === null || $title === ($central->presets[$code]->title ?? null)) {
+                continue;
+            }
+            if (ConsoleExport::isTournamentStyle($title)) {
+                $problems[] = 'The console title "' . $title . '" reads as a tournament style, which is made by hand; name the mode otherwise.';
+            } elseif (isset($foreign[mb_strtolower($title)])) {
+                $problems[] = 'The console holds a style "' . $title . '" that LAC did not write.';
             }
         }
         $modes[$effective->code] = $effective;
@@ -197,9 +210,13 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
      * The fork with a console title for every named mode it adds without one.
      *
      * @param array<string, GameMode> $others
+     * @param array<string, string>   $foreign Titles of hand-made styles, by lower-case title
      */
-    private static function titled(GameMode $central, ModeFork $fork, array $others): ModeFork {
+    private static function titled(GameMode $central, ModeFork $fork, array $others, array $foreign): ModeFork {
         $taken = self::titles($others);
+        foreach (array_keys($foreign) as $title) {
+            $taken[strtolower((string) $title)] = true;
+        }
         foreach ([$central, ...array_values($others)] as $mode) {
             $taken[strtolower(ReleaseStyles::workingTitle($mode->code))] = true;
         }

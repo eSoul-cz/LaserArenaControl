@@ -266,28 +266,28 @@
             {
                 "position": 1,
                 "score": 200,
-                "skill": -1899,
+                "skill": 317,
                 "skillParts": {
                     "accuracy": 500.0,
                     "bonuses": 0.0,
                     "hits": 59.2593,
                     "kd": 260.0,
                     "position": 200.0,
-                    "teamHits": -2850.0
+                    "teamHits": -142.5
                 },
                 "vest": 10
             },
             {
                 "position": 2,
                 "score": -100,
-                "skill": -2510,
+                "skill": 64,
                 "skillParts": {
                     "accuracy": 0.0,
                     "bonuses": 0.0,
                     "hits": 0.0,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -2850.0
+                    "teamHits": -142.5
                 },
                 "vest": 18
             }
@@ -415,7 +415,7 @@
                         "accuracy": 100,
                         "activity": 1,
                         "ammoRest": 9997,
-                        "avgSkill": -1899,
+                        "avgSkill": 317,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 0,
@@ -467,7 +467,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 2,
-                        "skill": -1899,
+                        "skill": 317,
                         "team": {
                             "bonus": null,
                             "color": 3,
@@ -488,7 +488,7 @@
                         "accuracy": 0,
                         "activity": 0,
                         "ammoRest": 9999,
-                        "avgSkill": -2510,
+                        "avgSkill": 64,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 0,
@@ -540,7 +540,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 0,
-                        "skill": -2510,
+                        "skill": 64,
                         "team": {
                             "bonus": null,
                             "color": 2,

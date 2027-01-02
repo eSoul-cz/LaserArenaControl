@@ -195,28 +195,28 @@
             {
                 "position": 0,
                 "score": 0,
-                "skill": -1494,
+                "skill": -145,
                 "skillParts": {
                     "accuracy": 0.0,
                     "bonuses": 0.0,
                     "hits": 0.0,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1694.2623
+                    "teamHits": -344.5
                 },
                 "vest": 1
             },
             {
                 "position": 0,
                 "score": 0,
-                "skill": -1494,
+                "skill": -145,
                 "skillParts": {
                     "accuracy": 0.0,
                     "bonuses": 0.0,
                     "hits": 0.0,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1694.2623
+                    "teamHits": -344.5
                 },
                 "vest": 2
             }
@@ -306,7 +306,7 @@
                     "1": {
                         "accuracy": 0,
                         "ammoRest": 0,
-                        "avgSkill": -1494,
+                        "avgSkill": -145,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -346,7 +346,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 0,
-                        "skill": -1494,
+                        "skill": -145,
                         "team": null,
                         "teamNum": 2,
                         "user": null,
@@ -356,7 +356,7 @@
                     "2": {
                         "accuracy": 0,
                         "ammoRest": 0,
-                        "avgSkill": -1494,
+                        "avgSkill": -145,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -396,7 +396,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 0,
-                        "skill": -1494,
+                        "skill": -145,
                         "team": null,
                         "teamNum": 0,
                         "user": null,

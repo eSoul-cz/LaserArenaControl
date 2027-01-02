@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Cli\Commands\Tournament;
 
+use App\Competition\Dto\RecountedMatch;
 use App\Competition\Dto\TournamentRecount;
 use App\Competition\Models\Group;
 use App\Competition\Models\Team;
@@ -15,6 +16,7 @@ use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 /**
  * Run by hand only: never by the installer or the scheduler.
@@ -44,13 +46,17 @@ class RecountCommand extends Command
             <<<'HELP'
                 A match is listed when both of its teams have the points of a draw and its game has a winner. --write
                 gives the winner and the loser their points and counts the team totals of the tournament again from its
-                matches, which replaces a total typed on the results page.
+                matches, which replaces a total typed on the results page. Every match is read again first: one that
+                changed since it was listed is left.
 
                 Rounds that were already drawn are never changed. Those the wrong points filled are listed: whether to
                 draw or play them again is for the organiser to decide.
 
-                A draw typed by hand over different scores cannot be told apart from the fault in the legacy game
-                tables: read the list before --write, and leave out a tournament with --tournament on the others.
+                A draw typed by hand over different scores in the time of the old game tables cannot be told apart from
+                the fault, also after the move to the unified tables: read the list before --write, and with
+                --tournament store only the tournaments that have no such draw.
+
+                LaserLiga keeps the old points of a public tournament until it is sent again; the command says which.
                 HELP,
         );
     }
@@ -70,17 +76,58 @@ class RecountCommand extends Command
 
         if ( ! $write) {
             // Listed inside the run: what the models load later is read through it too
-            ($this->readOnly)(fn () => $this->report($this->recount->find($id), $output));
+            ($this->readOnly)(function () use ($id, $output): void {
+                $found = $this->recount->find($id);
+                $this->report($found, $output);
+                $this->sendAgain($found, [], 'After --write, LaserLiga has the old points until you send it', $output);
+            });
             $output->writeln('Nothing was stored. Run with --write to store the right points.');
             return self::SUCCESS;
         }
 
         $found = $this->recount->find($id);
         $this->report($found, $output);
-        $this->recount->write($found);
+        try {
+            $changed = $this->recount->write($found);
+        } catch (Throwable $e) {
+            $output->writeln(sprintf('<error>Nothing was stored: %s</error>', OutputFormatter::escape($e->getMessage())));
+            return self::FAILURE;
+        }
+        if ($changed !== []) {
+            $output->writeln(sprintf(
+                '<comment>Changed since listed, left as they are:</comment> matches %s. Run again to see them.',
+                implode(', ', array_map(static fn (RecountedMatch $match): string => '#' . $match->match->id, $changed)),
+            ));
+        }
         $output->writeln('The right points are stored.');
+        $this->sendAgain($found, $changed, 'LaserLiga has the old points until you send it', $output);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The public tournaments with stored points: nothing sends a finished one to LaserLiga by itself.
+     *
+     * @param list<TournamentRecount> $found
+     * @param list<RecountedMatch>    $left  Listed matches whose points were not stored
+     */
+    private function sendAgain(array $found, array $left, string $why, OutputInterface $output): void {
+        $public = array_filter($found, static fn (TournamentRecount $recount): bool => $recount->tournament->idPublic !== null
+            && array_any(
+                $recount->matches,
+                static fn (RecountedMatch $match): bool => $match->kept === null && ! in_array($match, $left, true),
+            ));
+        if ($public === []) {
+            return;
+        }
+        $output->writeln($why . ' these public tournaments again, with a request to this application:');
+        foreach ($public as $recount) {
+            $output->writeln(sprintf(
+                '  POST /api/tournament/%d/sync/games  (%s)',
+                $recount->tournament->id,
+                OutputFormatter::escape($recount->tournament->name),
+            ));
+        }
     }
 
     /**
@@ -139,6 +186,12 @@ class RecountCommand extends Command
             $kept,
             $draws,
         ));
+        if ($changed > 0) {
+            $output->writeln(
+                '<comment>A draw typed by hand over different scores in the time of the old game tables cannot be told '
+                . 'apart from this fault, also after the move to the unified tables.</comment>',
+            );
+        }
     }
 
     /** @param array<string> $names */

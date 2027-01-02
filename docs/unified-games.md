@@ -192,6 +192,13 @@ whose game has a winner, with the points they have and should have, and the late
 `--write` stores the points and counts the team totals again. Later rounds are never drawn again. It reads the game
 tables in use, so it runs the same before and after the move.
 
+**Check the list before `--write`:** a draw typed by hand over different scores in the time of the old tables left no
+mark, so it cannot be told apart from the fault, also after the move to the unified tables.
+
+`--write` reads every match again and leaves one that changed since it was listed; when something fails to save, nothing
+is stored. LaserLiga keeps the old points of a finished public tournament: the command names it, and
+`POST /api/tournament/{id}/sync/games` sends it again.
+
 ### A file imported again
 
 What the staff set stays (`StaffChoices`): the mode, with its scores counted by the same calculation, the group, and the

@@ -12,9 +12,11 @@ use App\Competition\Services\MatchRecount;
 use App\Competition\Services\StoredMatchResults;
 use App\Competition\Services\TournamentProvider;
 use App\Core\App;
+use App\Game\Application\GameWriteLock;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\View\GameViews;
 use App\Game\Infrastructure\ReadOnlyRun;
+use Closure;
 use DateTimeImmutable;
 use Lsr\Caching\Cache;
 use Lsr\Db\DB;
@@ -23,6 +25,9 @@ use Nette\Caching\Cache as NetteCache;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -69,11 +74,20 @@ final class TournamentRecountTest extends TestCase
         yield 'unified game tables' => [true];
     }
 
+    /** @return iterable<string, array{bool,string}> */
+    public static function failures(): iterable {
+        foreach (self::tables() as $name => [$unified]) {
+            yield $name . ', the points of a match' => [$unified, 'tournament_game_teams'];
+            yield $name . ', the total of a team' => [$unified, Team::TABLE];
+        }
+    }
+
     #[Test]
     #[DataProvider('tables')]
     public function wrong_matches_are_listed_and_stored_only_when_asked(bool $unified): void {
         $this->unified = $unified;
         $this->arrange();
+        DB::update(Tournament::TABLE, ['id_public' => 123456], ['[id_tournament] = %i', $this->tournament]);
         $stored = $this->points();
 
         $listed = $this->recount([]);
@@ -84,6 +98,7 @@ final class TournamentRecountTest extends TestCase
         }
         self::assertStringNotContainsString('| ' . $this->matches['real'] . ' ', $listed, 'A real draw is no fault');
         self::assertStringContainsString('typed by hand', $listed);
+        self::assertStringContainsString('also after the move to the unified tables', $listed);
         // The final got Y, by the right points it is X's
         self::assertStringContainsString(
             'Drawn from wrong results: group Final (matches played: 1) got Team Y from A; the right results send Team X.',
@@ -92,7 +107,9 @@ final class TournamentRecountTest extends TestCase
         self::assertStringContainsString('Matches with wrong points: 4, left as they are: 1, later rounds to decide about: 1.', $listed);
 
         $final = $this->finalists();
-        $this->recount(['--write' => true]);
+        $written = $this->recount(['--write' => true]);
+        // LaserLiga is not sent anything by the command: it names the request that does
+        self::assertStringContainsString('POST /api/tournament/' . $this->tournament . '/sync/games', $written);
 
         self::assertSame(
             ['XY' => [3, 0], 'XZ' => [3, 0], 'YZ' => [3, 0], 'final' => [0, 3], 'real' => [1, 1], 'typed' => [1, 1]],
@@ -104,6 +121,139 @@ final class TournamentRecountTest extends TestCase
 
         $again = $this->recount([]);
         self::assertStringContainsString('Matches with wrong points: 0, left as they are: 1, later rounds to decide about: 0.', $again);
+    }
+
+    /** A failed save of either kind leaves all the points and totals as they were */
+    #[Test]
+    #[DataProvider('failures')]
+    public function nothing_is_stored_when_a_save_fails(bool $unified, string $table): void {
+        $this->unified = $unified;
+        $this->arrange();
+        $points = $this->points();
+        $standings = $this->standings();
+        // The second match of the list, or the last team: something is saved before it
+        $row = $table === Team::TABLE
+            ? 'NEW.id_team = ' . $this->teams['W']
+            : 'NEW.id_game = ' . $this->matches['XZ'];
+        DB::getConnection()->query(
+            'CREATE TRIGGER recount_refused BEFORE UPDATE ON %n FOR EACH ROW IF ' . $row
+            . " THEN SIGNAL SQLSTATE '45000'; END IF",
+            $table,
+        );
+        try {
+            $written = $this->recount(['--write' => true], Command::FAILURE);
+        } finally {
+            DB::getConnection()->query('DROP TRIGGER recount_refused');
+        }
+
+        self::assertStringContainsString('Nothing was stored', $written);
+        self::assertStringNotContainsString('are stored', $written);
+        self::assertSame($points, $this->points());
+        self::assertSame($standings, $this->standings());
+    }
+
+    #[Test]
+    #[DataProvider('tables')]
+    public function a_match_changed_after_it_was_listed_is_left(bool $unified): void {
+        $this->unified = $unified;
+        $this->arrange();
+        // The staff reset one match and correct the score of another between the list and the write
+        $output = new class (function (): void {
+            DB::update('tournament_games', ['code' => null], ['[id_game] = %i', $this->matches['XY']]);
+            DB::update('tournament_game_teams', ['score' => null, 'points' => null], ['[id_game] = %i', $this->matches['XY']]);
+            DB::update(
+                'tournament_game_teams',
+                ['score' => 1100],
+                ['[id_game] = %i AND [id_team] = %i', $this->matches['XZ'], $this->teams['X']],
+            );
+        }) extends BufferedOutput {
+            public function __construct(private readonly Closure $listed) {
+                parent::__construct();
+            }
+
+            protected function doWrite(string $message, bool $newline): void {
+                parent::doWrite($message, $newline);
+                if (str_starts_with($message, 'Matches with wrong points')) {
+                    ($this->listed)();
+                }
+            }
+        };
+
+        self::forget();
+        $code = $this->command()->run(
+            new ArrayInput(['--write' => true, '--tournament' => (string) $this->tournament]),
+            $output,
+        );
+        $written = $output->fetch();
+        self::forget();
+
+        self::assertSame(Command::SUCCESS, $code, $written);
+        self::assertStringContainsString(
+            sprintf('matches #%d, #%d.', $this->matches['XY'], $this->matches['XZ']),
+            $written,
+        );
+        $points = $this->points();
+        self::assertSame([0, 0], $points['XY'], 'A reset match gets no points');
+        self::assertSame([1, 1], $points['XZ']);
+        self::assertSame([3, 0], $points['YZ']);
+        self::assertSame([0, 3], $points['final']);
+        // X: only the corrected match left as it was. Y: a win and the typed draw. Z: that match and the real draw.
+        self::assertSame(['X' => 1, 'Y' => 4, 'Z' => 2, 'W' => 5], $this->standings());
+    }
+
+    #[Test]
+    #[DataProvider('tables')]
+    public function a_draw_by_a_bonus_is_no_fault(bool $unified): void {
+        $this->unified = $unified;
+        $this->arrange();
+        $this->match('bonus', 'Side', 'Z', 'W', [1000, 900]);
+        $game = DB::select($unified ? 'games' : 'evo6_games', $unified ? '[id]' : '[id_game]')
+            ->where('[code] = %s', 'recount-bonus')
+            ->fetchSingle(false);
+        DB::update(
+            $unified ? 'game_teams' : 'evo6_teams',
+            ['bonus' => 100],
+            ['%n = %i AND [color] = 1', $unified ? 'game_id' : 'id_game', $game],
+        );
+        DB::update(
+            'tournament_game_teams',
+            ['score' => 1000],
+            ['[id_game] = %i AND [id_team] = %i', $this->matches['bonus'], $this->teams['W']],
+        );
+
+        $written = $this->recount(['--write' => true]);
+
+        self::assertStringNotContainsString('| ' . $this->matches['bonus'] . ' ', $written);
+        self::assertSame(
+            [1, 1],
+            array_map(intval(...), array_values(DB::select('tournament_game_teams', '[id_game_team], [points]')
+                ->where('[id_game] = %i', $this->matches['bonus'])
+                ->orderBy('key')
+                ->fetchPairs('id_game_team', 'points', false))),
+        );
+    }
+
+    /** Only the unified tables keep the mark of a result corrected on the match */
+    #[Test]
+    public function a_result_the_staff_typed_for_the_match_is_left(): void {
+        $this->unified = true;
+        $this->arrange();
+        $slots = DB::select('tournament_game_teams', '[id_game_team], [score]')
+            ->where('[id_game] = %i', $this->matches['XY'])
+            ->fetchPairs('id_game_team', 'score', false);
+        $hand = array_map(static fn (int $score): array => ['points' => 1, 'score' => $score], $slots);
+        DB::update(
+            'games',
+            ['meta' => json_encode(['legacy' => ['hand' => ['match' => $hand]]], JSON_THROW_ON_ERROR)],
+            ['[code] = %s', 'recount-XY'],
+        );
+
+        $written = $this->recount(['--write' => true]);
+
+        self::assertStringContainsString('results typed by the staff', $written);
+        $points = $this->points();
+        self::assertSame([1, 1], $points['XY']);
+        self::assertSame([3, 0], $points['XZ']);
     }
 
     private function arrange(): void {
@@ -201,19 +351,28 @@ final class TournamentRecountTest extends TestCase
         self::forget();
     }
 
-    /** @param array<string,mixed> $options */
-    private function recount(array $options): string {
-        self::forget();
-        $command = new CommandTester(new RecountCommand(
+    private function command(): RecountCommand {
+        return new RecountCommand(
             new MatchRecount(
                 new UnifiedGamesSwitch($this->unified),
                 self::service(GameViews::class),
                 self::service(TournamentProvider::class),
                 self::service(StoredMatchResults::class),
+                self::service(GameWriteLock::class),
             ),
             self::service(ReadOnlyRun::class),
-        ));
-        self::assertSame(0, $command->execute($options + ['--tournament' => (string) $this->tournament]), $command->getDisplay());
+        );
+    }
+
+    /** @param array<string,mixed> $options */
+    private function recount(array $options, int $expected = Command::SUCCESS): string {
+        self::forget();
+        $command = new CommandTester($this->command());
+        self::assertSame(
+            $expected,
+            $command->execute($options + ['--tournament' => (string) $this->tournament]),
+            $command->getDisplay(),
+        );
         self::forget();
 
         return $command->getDisplay();

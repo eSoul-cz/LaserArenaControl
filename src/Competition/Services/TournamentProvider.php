@@ -2300,7 +2300,9 @@ class TournamentProvider
             }
 
             // Save changes
-            $team->save();
+            if ( ! $team->save()) {
+                throw new RuntimeException(sprintf('The points of team #%d were not stored.', $team->id));
+            }
         }
         $this->logger->debug(
             'TournamentProvider::recalcTeamPoints finished',

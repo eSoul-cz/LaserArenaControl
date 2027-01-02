@@ -14,12 +14,16 @@ use App\Competition\Models\Progression;
 use App\Competition\Models\Team;
 use App\Competition\Models\Tournament;
 use App\Game\Application\Edit\HandResults;
+use App\Game\Application\GameWriteLock;
 use App\Game\Application\UnifiedGamesSwitch;
 use App\Game\Application\View\GameViews;
 use App\Game\Application\View\TeamView;
 use App\Game\Domain\Scoring\MatchOutcome;
 use App\GameModels\Factory\GameFactory;
 use Lsr\Db\DB;
+use Lsr\Orm\Exceptions\ModelNotFoundException;
+use Lsr\Orm\ModelRepository;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -34,6 +38,7 @@ final readonly class MatchRecount
         private GameViews          $games,
         private TournamentProvider $tournaments,
         private StoredMatchResults $results,
+        private GameWriteLock      $lock,
     ) {
     }
 
@@ -66,41 +71,102 @@ final readonly class MatchRecount
     }
 
     /**
-     * Stores the right points of the matches that are not left as they are, and counts the standings again.
+     * Stores the right points of the matches that are not left as they are, and counts the standings again. Every
+     * match is read again first: one whose game code, scores or points changed since it was listed is left.
      *
      * @param list<TournamentRecount> $found
      *
+     * @return list<RecountedMatch> The listed matches left because they changed
+     *
      * @throws Throwable Nothing is stored then
      */
-    public function write(array $found): void {
-        DB::getConnection()->begin();
+    public function write(array $found): array {
+        /** @var list<TournamentGame> $read */
+        $read = [];
         try {
-            foreach ($found as $recount) {
-                $changed = [];
-                foreach ($recount->matches as $match) {
-                    if ($match->kept !== null) {
-                        continue;
-                    }
-                    foreach ($match->slots as [$slot, $points]) {
-                        $slot->points = $points;
-                        $slot->save();
-                    }
-                    $changed[] = $match->match;
+            // On the unified tables no import and no change by hand may write a game meanwhile
+            if ($this->unified->enabled) {
+                return $this->lock->write(function () use ($found, &$read): array {
+                    return $this->store($found, $read);
+                });
+            }
+            DB::getConnection()->begin();
+            try {
+                $changed = $this->store($found, $read);
+                DB::getConnection()->commit();
+            } catch (Throwable $e) {
+                DB::getConnection()->rollback();
+                throw $e;
+            }
+
+            return $changed;
+        } finally {
+            // After the commit: a page read before it cached the old points again
+            foreach ($read as $match) {
+                $this->results->forget($match);
+            }
+        }
+    }
+
+    /**
+     * @param list<TournamentRecount> $found
+     * @param list<TournamentGame>    $read  Gets every match read, for its caches to be forgotten
+     *
+     * @return list<RecountedMatch> As {@see self::write()}
+     */
+    private function store(array $found, array &$read): array {
+        $ids = [];
+        foreach ($found as $recount) {
+            foreach ($recount->matches as $match) {
+                if ($match->kept === null) {
+                    $ids[] = (int) $match->match->id;
                 }
-                if ($changed === []) {
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+        // Held until the commit, and taken before the first plain read of the transaction: what is read next is what
+        // is stored, and nothing changes it before the points are
+        foreach ([TournamentGame::TABLE, GameTeam::TABLE] as $table) {
+            DB::getConnection()->query('SELECT [id_game] FROM %n WHERE [id_game] IN %in FOR UPDATE', $table, $ids);
+        }
+        // Nothing loaded for the list decides what is stored
+        ModelRepository::clearInstances();
+
+        $changed = [];
+        foreach ($found as $recount) {
+            $tournament = null;
+            foreach ($recount->matches as $listed) {
+                if ($listed->kept !== null) {
                     continue;
                 }
-                $this->tournaments->recalcTeamPoints($recount->tournament);
-                foreach ($changed as $match) {
-                    $this->results->forget($match);
+                try {
+                    $match = $this->results->read((int) $listed->match->id);
+                } catch (ModelNotFoundException) {
+                    $changed[] = $listed;
+                    continue;
                 }
-                $this->tournaments->cleanTournamentCache($recount->tournament);
+                $read[] = $match;
+                $now = $this->match($match);
+                if ($now === null || ! $listed->sameAs($now)) {
+                    $changed[] = $listed;
+                    continue;
+                }
+                foreach ($now->slots as [$slot, $points]) {
+                    $slot->points = $points;
+                    if ( ! $slot->save()) {
+                        throw new RuntimeException(sprintf('The points of match #%d were not stored.', $match->id));
+                    }
+                }
+                $tournament = $match->tournament;
             }
-            DB::getConnection()->commit();
-        } catch (Throwable $e) {
-            DB::getConnection()->rollback();
-            throw $e;
+            if ($tournament !== null) {
+                $this->tournaments->recalcTeamPoints($tournament);
+            }
         }
+
+        return $changed;
     }
 
     /**

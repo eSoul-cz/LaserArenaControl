@@ -20,4 +20,20 @@ final readonly class RecountedMatch
         public ?string $kept = null,
     ) {
     }
+
+    /** Whether the same match read later still has this game, these scores and points, and the same ones are right */
+    public function sameAs(self $later): bool {
+        return $later->kept === null && $this->match->code === $later->match->code && $this->values() === $later->values();
+    }
+
+    /** @return array<int,array{int|null,int|null,int|null,int}> Team, score, points and right points by slot id */
+    private function values(): array {
+        $values = [];
+        foreach ($this->slots as [$slot, $right]) {
+            $values[(int) $slot->id] = [$slot->team?->id, $slot->score, $slot->points, $right];
+        }
+        ksort($values);
+
+        return $values;
+    }
 }

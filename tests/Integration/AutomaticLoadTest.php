@@ -325,12 +325,36 @@ final class AutomaticLoadTest extends TestCase
         $world = $this->world();
         $this->waitingBehindAWriteAhead($world);
 
-        [$status] = $world->stop(null);
+        [$status, $answer] = $world->stop(null);
 
-        self::assertSame(503, $status);
+        self::assertSame([200, 'Čekající hra se nenahraje.'], [$status, $answer['message']], 'nothing else was there to stop');
         self::assertSame(['end'], array_column($world->commands(), 'type'));
         $world->answer();
         self::assertSame([], $world->commands(), 'the write ahead ended and no load follows');
+    }
+
+    #[Test]
+    public function a_stop_the_console_has_nothing_for_succeeds_when_it_dropped_the_waiting_load(): void {
+        $world = $this->world();
+        $this->waitingBehindAWriteAhead($world);
+
+        [$status, $answer] = $world->stop(armed: false);
+
+        self::assertSame([200, 'Čekající hra se nenahraje.'], [$status, $answer['message'] ?? null]);
+        // Now nothing waits: the refusal is shown as it always was
+        [$status] = $world->stop(armed: false);
+        self::assertSame(500, $status);
+    }
+
+    #[Test]
+    public function a_stop_refused_while_a_load_is_at_the_console_is_an_error_although_another_waited(): void {
+        $world = $this->world();
+        $this->waitingBehindALoad($world);
+        $world->commands();
+
+        [$status] = $world->stop(armed: false);
+
+        self::assertSame(500, $status);
     }
 
     #[Test]

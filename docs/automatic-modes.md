@@ -354,7 +354,7 @@ did; the slot holds it (no run for the page) until that request ends. Every othe
 | load that is refused (409) | its run is the last one | the write under way is untouched | the same | the waiting one fails `replaced`, the write under way is untouched |
 | `prepare` | sent | `busy` | `busy` | `busy` |
 | `sync` | sent | refused | refused | refused |
-| stop | `end` | `end`: the load was sent before it, so the program loads and then stops | `end` | the waiting one fails `cancelled` **first**, then `end` |
+| stop | `end` | `end`: the load was sent before it, so the program loads and then stops | `end` | the waiting one fails `cancelled` **first**, then `end` (below) |
 | reply `written` (`ok`) | ignored | `done` | `done`; a `sync` is recorded and finished | the same, and the waiting one is sent |
 | reply `notWritten` | ignored | `failed`, with a fallback | `failed`; a `sync` is not recorded | the same, and the waiting one is sent |
 | reply `unconfirmed` | ignored | `failed`, with a fallback | `failed`; a `sync` is not recorded | the same, and the waiting one is sent |
@@ -365,6 +365,10 @@ did; the slot holds it (no run for the page) until that request ends. Every othe
 - **Stop wins.** The waiting load is dropped under the slot's lock before anything may run out or be sent, and before
   `end` goes out, so no order of replies, no lost connection and no passed time can send it. It is dropped also when the
   stop itself fails.
+- A console with nothing loaded or running refuses `end`, and one busy writing may answer it too late. Where dropping
+  the waiting load was all there was to stop (it waited behind a `prepare` or a `sync`, and the console says `STANDBY`,
+  or `UNKNOWN` while it is closed), the stop still succeeds and says "Čekající hra se nenahraje.". Otherwise the
+  refusal is the answer, as before.
 - A reply after the time, or to a command the slot no longer holds, changes nothing.
 - Time passes when the slot is next read or written (a page polls it), so a load waiting behind a write that is never
   answered needs the page open.

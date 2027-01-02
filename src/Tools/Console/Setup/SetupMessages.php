@@ -47,6 +47,11 @@ final class SetupMessages
         };
     }
 
+    /** A stop whose whole work was to drop the load that waited */
+    public static function waitingDropped(): string {
+        return lang('Čekající hra se nenahraje.', domain: self::DOMAIN);
+    }
+
     /** The program says it wrote nothing it was asked to, yet reports the game loaded */
     public static function loadedUnconfirmed(): string {
         return lang('Konzole hru načetla, ale nastavení nepotvrdila. Zrušte hru v konzoli a načtěte ji znovu.', domain: self::DOMAIN);

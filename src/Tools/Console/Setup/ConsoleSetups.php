@@ -155,20 +155,29 @@ final class ConsoleSetups implements AgentReplyListener
      * The staff stop or cancel the game: the load that waits is dropped. Called before the stop is sent, and it drops
      * the load before anything runs out, so no reply and no passed time can send it any more. It never keeps the stop
      * from the console.
+     *
+     * @return bool Whether that was all there was to stop: the dropped load waited behind a `prepare` or a `sync`, not
+     *              behind a load the console has
      */
-    public function stop(System $system): void {
+    public function stop(System $system): bool {
         if ( ! $this->modes->releaseStyles($system)) {
-            return;
+            return false;
         }
+        $all = false;
         try {
             $this->change(
                 $system,
                 static fn (): null => null,
-                first: fn (SetupSlot $slot, array &$changed) => $this->dropWaiting($system, $slot, 'cancelled', $changed),
+                first: function (SetupSlot $slot, array &$changed) use ($system, &$all): void {
+                    $all = $slot->next !== null && $slot->current?->isLoad() === false;
+                    $this->dropWaiting($system, $slot, 'cancelled', $changed);
+                },
             );
         } catch (Throwable $e) {
             $this->logger->error('The load waiting for the console was not dropped.', ['exception' => $e]);
         }
+
+        return $all;
     }
 
     public function reply(int $systemId, AgentReply $reply): void {

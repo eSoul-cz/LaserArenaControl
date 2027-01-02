@@ -13,6 +13,7 @@ use App\Tools\Console\ConsoleGateway;
 use App\Tools\Console\ConsoleGatewayFactory;
 use App\Tools\Console\Setup\ConsolePreparer;
 use App\Tools\Console\Setup\ConsoleSetups;
+use App\Tools\Console\Setup\SetupMessages;
 use App\Tools\Console\Setup\SetupRun;
 use Closure;
 use Exception;
@@ -317,24 +318,37 @@ class GameControl extends Controller
         $start = microtime(true);
         $this->metrics->add('control_stop', 1);
         // First: a load waiting for a write must not reach a console the staff stop, whatever becomes of the stop
-        if ($system !== null) {
-            $this->setups->stop($system);
-        }
+        $onlyWaiting = $system !== null && $this->setups->stop($system);
+        $failed = null;
         try {
             $response = $gateway->end();
+            $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['end']);
+            if ($response !== 'ok') {
+                $failed = $this->commandFailed($gateway, $response);
+            }
         } catch (ConnectionException $e) {
-            return $this->connectionError($gateway, $e);
+            $failed = $this->connectionError($gateway, $e);
         }
-        $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['end']);
-        if ($response !== 'ok') {
-            return $this->commandFailed($gateway, $response);
+        // The console refuses, or answers too late, an `end` with nothing to end: the stop did its job all the same
+        if ($failed !== null && ! ($onlyWaiting && $this->nothingLoaded($gateway))) {
+            return $failed;
         }
         // Only now, with the command at the console: nothing of the groups keeps a stop from it
         $systemId = $system?->id;
         if ($systemId !== null) {
             $this->groupLinks->cancelled($systemId);
         }
-        return $this->respond(new SuccessResponse());
+        return $this->respond($failed === null ? new SuccessResponse() : new SuccessResponse(SetupMessages::waitingDropped()));
+    }
+
+    /** Whether the console still says that no game is loaded or running */
+    private function nothingLoaded(ConsoleGateway $gateway): bool {
+        try {
+            // `UNKNOWN`: the console is closed, as while a `sync` writes it
+            return in_array($gateway->status(), ['STANDBY', 'UNKNOWN'], true);
+        } catch (ConnectionException) {
+            return false;
+        }
     }
 
     public function retryDownload(?System $system = null): ResponseInterface {

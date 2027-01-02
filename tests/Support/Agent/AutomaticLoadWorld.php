@@ -80,7 +80,7 @@ final class AutomaticLoadWorld
         $this->systemId = DB::getConnection()->getInsertId();
         $this->clearCaches();
 
-        $this->answers = (object) ['on' => false, 'queued' => null, 'silent' => false];
+        $this->answers = (object) ['on' => false, 'queued' => null, 'silent' => false, 'refusesEnd' => false];
         $this->replace('agent.commands.queue', new readonly class ($this->service(Redis::class), $this->service(ClockInterface::class), $this->answers) extends RedisAgentCommandQueue {
             public function __construct(Redis $redis, ClockInterface $clock, private stdClass $answers) {
                 parent::__construct($redis, $clock);
@@ -92,7 +92,8 @@ final class AutomaticLoadWorld
                     ($this->answers->queued)($command);
                 }
                 if ($this->answers->on) {
-                    $this->saveReply(new AgentReply($command->id, true));
+                    $refused = $this->answers->refusesEnd && $command->type === AgentCommandType::END;
+                    $this->saveReply(new AgentReply($command->id, ! $refused, $refused ? 'console' : null));
                 }
             }
 
@@ -270,10 +271,12 @@ final class AutomaticLoadWorld
      * LAC's wait for the stop ends.
      *
      * @param array<string, mixed>|null $ahead
+     * @param bool                      $armed Whether there is a game for the `end`: without one the program refuses it
      *
      * @return array{0: int, 1: array<string, mixed>}
      */
-    public function stop(?array $ahead = ['ok' => true, 'settings' => 'written']): array {
+    public function stop(?array $ahead = ['ok' => true, 'settings' => 'written'], bool $armed = true): array {
+        $this->answers->refusesEnd = ! $armed;
         if ($ahead === null) {
             $this->answers->silent = true;
         } else {
@@ -296,6 +299,7 @@ final class AutomaticLoadWorld
         } finally {
             $this->answers->on = false;
             $this->answers->silent = false;
+            $this->answers->refusesEnd = false;
             $this->answers->queued = null;
         }
     }

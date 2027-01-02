@@ -276,8 +276,11 @@ Style changes made after the backup are lost, as are the high scores the console
 - A hand start on the console of a plain style: `ofStyle()` gives mode and named mode; marked when its definition is not
   rankable.
 - A tournament style, or any other made by hand: as today, the mode from the words of its title, not marked.
-- A hand start of a `LAC-` style without load data: matched by its settings (`ModeMatcher`); no match: no mode, staff
-  choose, marked (a working style holds whatever the last load left in it).
+- A hand start of a `LAC-` style without load data: matched by its settings (`ModeMatcher`, which compares again without
+  the points when nothing matches with them, so an arena's or a hand-changed point value takes nothing out) and by the
+  arena's pods (other pods than the mode's: the game keeps the mode and is marked; a mine switched where the mode may
+  switch its mines is not "other"). No match: no mode, staff choose, marked (a working style holds whatever the last
+  load left in it).
 - Results of games from before keep their stored mode. A result file with an old style's title is recognised as today
   (words of `game_modes-names` in the title), whether the style still exists or not.
 - `Game::$notRanked` is decided when a game is first stored (`meta.setup.notRanked`, the comparison, or an unrankable

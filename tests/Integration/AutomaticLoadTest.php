@@ -6,7 +6,6 @@ namespace Tests\Integration;
 
 use App\Agent\Commands\AgentCommand;
 use App\Agent\Commands\AgentCommandType;
-use App\Agent\Commands\AgentCommandType;
 use App\Agent\Commands\RedisAgentCommandQueue;
 use App\Core\App;
 use App\Game\Infrastructure\DibiLoadSnapshots;

@@ -12,7 +12,7 @@ final readonly class ColumnDifference
     /**
      * @param string|null $console  The style's value; null = empty
      * @param string|null $release  The value LAC writes; null = LAC leaves the column as the console has it
-     * @param bool        $harmless A value of a pod that is off in both, or only a pod's name
+     * @param bool        $harmless A value of something that is off in both (a pod, the hit streak), or only a pod's name
      */
     public function __construct(
         public string  $column,

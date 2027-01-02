@@ -68,7 +68,7 @@ final class ImportReportText
                 }
                 $harmless = count($style->differences) - $style->realDifferences();
                 if ($harmless > 0) {
-                    $lines[] = '      (and ' . $harmless . ' values of switched-off pods or pod names)';
+                    $lines[] = '      (and ' . $harmless . ' values that do nothing here, or pod names)';
                 }
             }
         }

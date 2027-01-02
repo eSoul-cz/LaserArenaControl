@@ -53,6 +53,8 @@ final class ConsoleStyleImportTest extends TestCase
                 'T-DM-13-BM-H3S'   => [ImportStatus::Variation, 'tdm', '13min', ['hitstreakOn' => true, 'hitstreakLength' => 3]],
                 'T-TMA-BM'         => [ImportStatus::Same, 'tdm', 'tma', []],
                 'ZAKLADNY-MZ'      => [ImportStatus::Same, 'zakladny', null, []],
+                // What the hit streak would give does nothing while it is off
+                'SURVIVAL'         => [ImportStatus::Variation, 'survival-team', null, ['hitstreakOn' => false]],
                 'OUR CSGO'         => [ImportStatus::Differs, 'csgo', null, []],
                 'FREE PLAY'        => [ImportStatus::None, null, null, []],
                 '00-T-TURNAJ'      => [ImportStatus::Tournament, null, null, []],
@@ -103,6 +105,7 @@ final class ConsoleStyleImportTest extends TestCase
             InventedConsole::style('T-DM-13-BM-H3S', 'tdm', '13min', ['hitstreakOn' => true, 'hitstreakLength' => 3]),
             InventedConsole::style('T-TMA-BM', 'tdm', 'tma'),
             InventedConsole::style('ZAKLADNY-MZ', 'zakladny'),
+            InventedConsole::style('SURVIVAL', 'survival-team', columns: ['HitStreakOn' => false, 'HitstreakLength' => 5, 'HitstreakReward' => 15]),
             InventedConsole::style('OUR CSGO', 'csgo', columns: ['StartTime' => 99, 'GunSensor' => false]),
             InventedConsole::style('FREE PLAY', 'tdm', columns: ['FormatNumber' => 10]),
             InventedConsole::style('00-T-TURNAJ', 'tdm', columns: ['PlayTime' => 7]),

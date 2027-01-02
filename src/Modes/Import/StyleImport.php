@@ -178,6 +178,10 @@ final readonly class StyleImport
             if ($setting->mark !== SettingMark::Adjustable || ! array_key_exists($key, $reading->values)) {
                 continue;
             }
+            // With the hit streak off its length says nothing
+            if ($key === 'hitstreakLength' && ($reading->values['hitstreakOn'] ?? null) === false) {
+                continue;
+            }
             $value = $reading->values[$key];
             if ($value !== ($plain->values[$key] ?? null) && $this->schema->get($key)->problem($value, $setting->min, $setting->max) === null) {
                 $adjustments[$key] = $value;
@@ -215,7 +219,9 @@ final readonly class StyleImport
             if ($has === ($writes ?? '')) {
                 continue;
             }
-            $harmless = false;
+            // Values of what is switched off in both do nothing
+            $harmless = ($column === 'HitstreakLength' || $column === 'HitstreakReward')
+                        && self::text($console['HitStreakOn'] ?? null) !== '1' && ($release['HitStreakOn'] ?? '0') !== '1';
             if (preg_match('~^Mine(On|Type|Team|Name)(0[0-7])$~D', $column, $pod) === 1) {
                 $off = self::text($console['MineOn' . $pod[2]] ?? null) !== '1' && ($release['MineOn' . $pod[2]] ?? '0') !== '1';
                 $harmless = $off || $pod[1] === 'Name';

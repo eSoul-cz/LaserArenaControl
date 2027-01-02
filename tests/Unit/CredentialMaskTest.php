@@ -57,12 +57,9 @@ final class CredentialMaskTest extends TestCase
         // Not even a longer start of the key than the four characters that tell keys apart
         self::assertStringNotContainsString(substr(self::KEY, 0, 5), $written);
         self::assertStringNotContainsString('correct horse', $written);
-        self::assertStringContainsString('Authorization: Bearer k3yA***', $written);
-        self::assertStringContainsString('api_key=k3yA***', $written);
-        self::assertStringContainsString('Cookie: session=k3yA***', $written);
-        self::assertStringContainsString('Set-Cookie: session=k3yA***; Path=/', $written);
-        // The body of the answer
-        self::assertStringContainsString('"received":{"token":"k3yA***"}', $written);
+        // Neither headers nor bodies are there, only the call
+        self::assertStringNotContainsString('Authorization', $written);
+        self::assertStringContainsString('/api/players?api_key=*** 403 ', $written);
     }
 
     #[Test]

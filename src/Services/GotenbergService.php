@@ -6,14 +6,12 @@ namespace App\Services;
 
 use App\Core\Telemetry\Telemetry;
 use App\Services\Gotenberg\Chromium;
+use App\Services\Http\CallLog;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\MessageFormatter;
-use GuzzleHttp\Middleware;
-use JsonException;
 use Lsr\Logging\Logger;
 use Psr\Http\Message\ResponseInterface;
 
@@ -33,10 +31,10 @@ class GotenbergService
     }
 
     private function makeClient(): void {
-        // Add logging to handler and set handler to cUrl
+        // Set handler to cUrl; {@see CallLog} is what is logged of a call
         $stack = new HandlerStack();
         $stack->setHandler(new CurlHandler(['handle_factory' => new CurlFactory(99)]));
-        $stack->push(Middleware::log($this->logger, new MessageFormatter(MessageFormatter::DEBUG)));
+        $stack->push(CallLog::middleware($this->logger));
 
         // Initialize client
         $this->client = new Client(
@@ -65,15 +63,6 @@ class GotenbergService
                     'headers' => $headers,
                 ],
             );
-            if ($response->getStatusCode() !== 200) {
-                try {
-                    $this->logger->error(
-                        'Request failed: ' . json_encode($response->getBody()->getContents(), JSON_THROW_ON_ERROR),
-                    );
-                } catch (JsonException $e) {
-                    $this->logger->exception($e);
-                }
-            }
         } catch (GuzzleException $e) {
             $this->logger->exception($e);
             return null;
@@ -101,15 +90,6 @@ class GotenbergService
                     'headers'   => $headers,
                 ],
             );
-            if ($response->getStatusCode() !== 200) {
-                try {
-                    $this->logger->error(
-                        'Request failed: ' . json_encode($response->getBody()->getContents(), JSON_THROW_ON_ERROR),
-                    );
-                } catch (JsonException $e) {
-                    $this->logger->exception($e);
-                }
-            }
         } catch (GuzzleException $e) {
             $this->logger->exception($e);
             return null;

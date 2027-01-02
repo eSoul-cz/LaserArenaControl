@@ -6,11 +6,13 @@ namespace Tests\Integration;
 
 use App\Agent\Commands\AgentCommand;
 use App\Agent\Commands\AgentCommandType;
+use App\Agent\Commands\AgentCommandType;
 use App\Agent\Commands\RedisAgentCommandQueue;
 use App\Core\App;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\GameModels\Factory\GameModeFactory;
 use App\Models\SystemType;
+use App\Tools\Console\ConsoleBusyException;
 use App\Tools\GameLoading\Evo5GameLoader;
 use Lsr\Db\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -306,17 +308,204 @@ final class AutomaticLoadTest extends TestCase
     }
 
     #[Test]
-    public function stopping_the_game_drops_the_load_that_waits(): void {
+    public function stop_drops_the_waiting_load_although_the_program_answers_the_write_ahead_first(): void {
         $world = $this->world();
-        $world->prepare();
-        $prepare = $world->command();
+        $this->waitingBehindAWriteAhead($world);
+
+        [$status] = $world->stop();
+
+        self::assertSame(200, $status);
+        self::assertSame(['end'], array_column($world->commands(), 'type'), 'nothing is loaded behind the stop');
+        $run = $world->run();
+        self::assertSame(['load', 'failed', 'notWritten', null], [$run['kind'], $run['state'], $run['settings'], $run['fallback']]);
+    }
+
+    #[Test]
+    public function stop_drops_the_waiting_load_even_when_the_program_does_not_answer_it(): void {
+        $world = $this->world();
+        $this->waitingBehindAWriteAhead($world);
+
+        [$status] = $world->stop(null);
+
+        self::assertSame(503, $status);
+        $world->answer();
+        self::assertSame(['end'], array_column($world->commands(), 'type'));
+    }
+
+    #[Test]
+    public function stop_after_the_write_ahead_ran_out_does_not_send_the_waiting_load(): void {
+        $world = $this->world();
+        $this->waitingBehindAWriteAhead($world);
+        $world->runOut();
+
+        $world->stop();
+
+        self::assertSame(['end'], array_column($world->commands(), 'type'));
+        self::assertSame('failed', $world->run()['state']);
+    }
+
+    #[Test]
+    public function a_newer_load_waits_behind_an_unanswered_load_and_only_the_newest_is_sent(): void {
+        $world = $this->world();
+        $world->load(['adjust' => ['playTime' => 7]]);
+        $world->control('loadSafe', 'LAC-TDM');
+        $world->load(['adjust' => ['playTime' => 8]]);
+        [, $second] = $world->control('loadSafe', 'LAC-TDM');
+        $world->load(['adjust' => ['playTime' => 9]]);
+        [$status, $third] = $world->control('loadSafe', 'LAC-TDM');
+
+        self::assertSame([202, 'waiting', 0], [$status, $third['values']['console']['state'], $third['values']['console']['deadline']]);
+        self::assertSame($third['values']['console']['id'], $world->run()['id'], 'the page shows which load waits');
+        $replaced = array_values(array_filter($world->told, static fn (array $run): bool => $run[0] === $second['values']['console']['id']));
+        self::assertSame(['waiting', 'failed'], array_column($replaced, 1), 'and is told of the one it replaced');
+
+        self::assertSame('7', $world->answer()['settings']['PlayTime']);
+
+        $run = $world->run();
+        self::assertSame('writing', $run['state']);
+        self::assertGreaterThan(time() + 40, $run['deadline'], 'its time runs from when it is sent');
+        self::assertSame('9', $world->answer()['settings']['PlayTime']);
+        self::assertSame([], $world->commands());
+        self::assertSame('done', $world->run()['state']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function endsOfAWrite(): iterable {
+        yield 'written' => [['ok' => true, 'settings' => 'written']];
+        yield 'not written' => [['ok' => false, 'code' => 'console', 'settings' => 'notWritten']];
+        yield 'not confirmed' => [['ok' => false, 'code' => 'timeout', 'settings' => 'unconfirmed']];
+    }
+
+    /**
+     * @param array<string, mixed> $reply
+     */
+    #[Test]
+    #[DataProvider('endsOfAWrite')]
+    public function however_a_load_ends_the_one_that_waits_is_sent(array $reply): void {
+        $world = $this->world();
+        $this->waitingBehindALoad($world);
+
+        $world->answer($reply);
+
+        self::assertSame(['load', 'writing'], [$world->run()['kind'], $world->run()['state']]);
+        self::assertSame('9', $world->answer()['settings']['PlayTime']);
+    }
+
+    #[Test]
+    public function a_load_behind_a_load_that_is_never_answered_goes_once_its_time_is_over(): void {
+        $world = $this->world();
+        $this->waitingBehindALoad($world);
+        $world->command();
+
+        $world->runOut();
+
+        self::assertSame(['load', 'writing'], [$world->run()['kind'], $world->run()['state']]);
+        self::assertSame('9', $world->command()['settings']['PlayTime']);
+    }
+
+    #[Test]
+    public function a_waiting_load_survives_a_restart_of_lac(): void {
+        $world = $this->world();
+        $this->waitingBehindALoad($world);
+
+        $world->restart();
+        $world->answer();
+
+        self::assertSame('9', $world->answer()['settings']['PlayTime']);
+        self::assertSame('done', $world->run()['state']);
+    }
+
+    #[Test]
+    public function a_waiting_load_fails_when_its_turn_comes_and_the_program_is_gone(): void {
+        $world = $this->world();
+        $this->waitingBehindALoad($world);
+        $this->loseTheProgram($world);
+
+        $world->runOut();
+
+        $run = $world->run();
+        self::assertSame(['load', 'failed', 'notWritten'], [$run['kind'], $run['state'], $run['settings']]);
+        self::assertSame('TDM', $run['fallback']['title']);
+    }
+
+    #[Test]
+    public function an_ordinary_load_waits_behind_an_unanswered_load_instead_of_holding_its_request(): void {
+        $world = $this->world();
+        $world->load();
+        $world->control('loadSafe', 'LAC-TDM');
+        $world->load(['preset' => '13min', 'plain' => true]);
+
+        [$status, $answer] = $world->control('loadSafe', 'TDM 13');
+
+        self::assertSame([202, 'waiting'], [$status, $answer['values']['console']['state']]);
+        $world->answer();
+        $ordinary = $world->answer(['ok' => true]);
+        self::assertSame(['load', 'TDM 13'], [$ordinary['type'], $ordinary['mode']]);
+        self::assertArrayNotHasKey('settings', $ordinary);
+        self::assertSame(['done', null], [$world->run()['state'], $world->run()['settings']]);
+    }
+
+    #[Test]
+    public function a_load_behind_an_ordinary_load_in_its_request_waits_for_it(): void {
+        $world = $this->world();
+        $world->load(['preset' => '13min', 'plain' => true]);
+        $meanwhile = [];
+        $world->whileWaitingFor(AgentCommandType::LOAD, static function () use ($world, &$meanwhile): void {
+            $meanwhile['page'] = $world->run();
+            $meanwhile['prepare'] = $world->prepare()['why'];
+            $world->load(['adjust' => ['playTime' => 9]]);
+            $meanwhile['load'] = $world->control('loadSafe', 'LAC-TDM')[1]['values']['console']['state'];
+        });
+
+        [$status] = $world->answering(static fn (): array => $world->control('loadSafe', 'TDM 13'));
+
+        self::assertSame(200, $status);
+        self::assertSame(['page' => null, 'prepare' => 'busy', 'load' => 'waiting'], $meanwhile);
+        self::assertSame('writing', $world->run()['state'], 'sent once the request had its answer');
+    }
+
+    #[Test]
+    public function a_refused_load_leaves_a_sync_under_way_and_its_end_is_recorded(): void {
+        $world = $this->world();
+        $world->sync($world->plan());
+        $world->forgetStyles();
+        $world->load();
+
+        // A working style no settings file was written for
+        [$status, $answer] = $world->control('load', 'LAC-DM');
+
+        self::assertSame(409, $status, json_encode($answer) ?: '');
+        self::assertSame(['sync', 'writing'], [$world->run()['kind'], $world->run()['state']]);
+        self::assertSame('busy', $world->prepare()['why']);
+        $world->answer();
+        self::assertSame(['sync', 'done'], [$world->run()['kind'], $world->run()['state']]);
+    }
+
+    #[Test]
+    public function a_refused_load_drops_the_load_that_waits_and_not_the_one_under_way(): void {
+        $world = $this->world();
+        $this->waitingBehindALoad($world);
+
+        [$status] = $world->control('load', 'LAC-DM');
+
+        self::assertSame(409, $status);
+        self::assertSame('writing', $world->run()['state']);
+        $world->answer();
+        self::assertSame([], $world->commands(), 'the staff asked for another game since');
+        self::assertSame('done', $world->run()['state']);
+    }
+
+    #[Test]
+    public function no_write_ahead_and_no_sync_start_while_a_load_is_unanswered(): void {
+        $world = $this->world();
         $world->load();
         $world->control('loadSafe', 'LAC-TDM');
 
-        $world->answering(static fn (): array => $world->control('stop', ''));
-        $world->reply($prepare);
-
-        self::assertNotContains('load', array_column($world->commands(), 'type'));
+        self::assertSame('busy', $world->prepare()['why']);
+        $this->expectException(ConsoleBusyException::class);
+        $world->sync($world->plan());
     }
 
     #[Test]
@@ -487,6 +676,22 @@ final class AutomaticLoadTest extends TestCase
         $this->world->hello();
 
         return $this->world;
+    }
+
+    /** A load with a playing time of 7 is with the program, one of 9 waits */
+    private function waitingBehindALoad(AutomaticLoadWorld $world): void {
+        $world->load(['adjust' => ['playTime' => 7]]);
+        $world->control('loadSafe', 'LAC-TDM');
+        $world->load(['adjust' => ['playTime' => 9]]);
+        $world->control('loadSafe', 'LAC-TDM');
+    }
+
+    /** The program holds a write ahead, and a load waits for it */
+    private function waitingBehindAWriteAhead(AutomaticLoadWorld $world): void {
+        $world->prepare();
+        $world->commands();
+        $world->load();
+        $world->control('loadSafe', 'LAC-TDM');
     }
 
     private function loseTheProgram(AutomaticLoadWorld $world): void {

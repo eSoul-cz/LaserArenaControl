@@ -146,7 +146,7 @@ final readonly class ConsoleStyleCommands
     private function idle(System $system): void {
         $state = $this->status->freshConsoleState((int) $system->id);
         if (in_array($state, ['ARMED', 'PLAYING', 'DOWNLOAD', 'DOWNLOADING'], true)
-            || $this->setups->last($system)?->state === SetupRun::WRITING) {
+            || $this->setups->writing($system)) {
             throw new ConsoleBusyException('A game is loaded or running, or a write into the console is under way.');
         }
     }

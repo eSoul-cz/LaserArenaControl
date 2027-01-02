@@ -14,11 +14,14 @@ final class SetupMessages
     /**
      * @param ?string $settings What became of the style; null for a load without settings
      * @param string  $code     Of the reply (`busy`, `console`, `unsupported`, `timeout`…) or `offline`, `noProgram`,
-     *                          `noSettings`, `waited`, `cancelled`
+     *                          `noSettings`, `waited`, `cancelled`, `replaced`
      */
     public static function failure(?string $settings, string $code): string {
         if ($code === 'cancelled') {
             return lang('Načtení hry bylo zrušeno dřív, než se dostalo do konzole.', domain: self::DOMAIN);
+        }
+        if ($code === 'replaced') {
+            return lang('Tahle hra se do konzole nenačte, nahradila ji novější.', domain: self::DOMAIN);
         }
 
         return match ($settings) {

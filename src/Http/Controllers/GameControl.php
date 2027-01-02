@@ -14,6 +14,7 @@ use App\Tools\Console\ConsoleGatewayFactory;
 use App\Tools\Console\Setup\ConsolePreparer;
 use App\Tools\Console\Setup\ConsoleSetups;
 use App\Tools\Console\Setup\SetupRun;
+use Closure;
 use Exception;
 use InvalidArgumentException;
 use Lsr\Core\Controllers\Controller;
@@ -84,6 +85,21 @@ class GameControl extends Controller
         );
     }
 
+    /**
+     * A load of today's way: this request sends it and waits for the program.
+     *
+     * @param Closure(): string $send
+     *
+     * @throws ConnectionException
+     */
+    private function now(System $system, ?SetupRun $held, Closure $send): string {
+        try {
+            return $send();
+        } finally {
+            $this->setups->answered($system, $held);
+        }
+    }
+
     public function status(?System $system = null): ResponseInterface {
         $gateway = $this->getGateway($system);
         if ($gateway === null) {
@@ -141,11 +157,11 @@ class GameControl extends Controller
             return $this->respond(new SuccessResponse(values: ['status' => $response]));
         }
         $run = $this->setups->load($system, $gateway, AgentCommandType::LOAD, $modeName);
-        if ($run !== null) {
+        if ($run !== null && ! $run->held) {
             return $this->followed($run);
         }
         try {
-            $response = $gateway->load($modeName);
+            $response = $this->now($system, $run, static fn (): string => $gateway->load($modeName));
         } catch (ConnectionException $e) {
             return $this->connectionError($gateway, $e);
         }
@@ -205,11 +221,11 @@ class GameControl extends Controller
             return $this->respond(new ErrorResponse('Missing required parameter - mode'), 400);
         }
         $run = $this->setups->load($system, $gateway, AgentCommandType::LOAD, $modeName);
-        if ($run !== null) {
+        if ($run !== null && ! $run->held) {
             return $this->followed($run);
         }
         try {
-            $response = $gateway->load($modeName);
+            $response = $this->now($system, $run, static fn (): string => $gateway->load($modeName));
         } catch (ConnectionException $e) {
             return $this->connectionError($gateway, $e);
         }
@@ -250,11 +266,11 @@ class GameControl extends Controller
                 );
             }
             $run = $this->setups->load($system, $gateway, AgentCommandType::LOAD_START, $modeName);
-            if ($run !== null) {
+            if ($run !== null && ! $run->held) {
                 return $this->followed($run);
             }
             try {
-                $response = $gateway->loadStart($modeName);
+                $response = $this->now($system, $run, static fn (): string => $gateway->loadStart($modeName));
             } catch (ConnectionException $e) {
                 return $this->connectionError($gateway, $e);
             }
@@ -293,23 +309,23 @@ class GameControl extends Controller
     }
 
     public function stop(?System $system = null): ResponseInterface {
+        $system ??= System::getDefault();
         $gateway = $this->getGateway($system);
         if ($gateway === null) {
             return $this->respond(new ErrorResponse('LaserMaxx IP is not defined'), 500);
         }
         $start = microtime(true);
         $this->metrics->add('control_stop', 1);
+        // First: a load waiting for a write must not reach a console the staff stop, whatever becomes of the stop
+        if ($system !== null) {
+            $this->setups->stop($system);
+        }
         try {
             $response = $gateway->end();
         } catch (ConnectionException $e) {
             return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['end']);
-        $system ??= System::getDefault();
-        // A load still waiting for a write must not reach a console the staff just stopped
-        if ($system !== null) {
-            $this->setups->cancelWaiting($system);
-        }
         if ($response !== 'ok') {
             return $this->commandFailed($gateway, $response);
         }

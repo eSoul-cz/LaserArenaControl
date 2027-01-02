@@ -23,6 +23,8 @@ final class SetupRun
     public const string FAILED = 'failed';
 
     public string $state = self::WAITING;
+    /** A load of today's way: its request sends it and waits, no page follows it */
+    public bool $held = false;
     public ?string $commandId = null;
     /** Unix time: no reply by then counts as `unconfirmed` */
     public int $deadline = 0;
@@ -87,9 +89,10 @@ final class SetupRun
      * @param array<string, mixed> $data Of {@see self::toArray()}
      */
     public static function fromArray(array $data): self {
-        /** @var array{id: string, kind: string, title: string, requestedAt: int, writes: bool, params: array<string, mixed>, setup: array<string, mixed>, state: string, commandId: ?string, deadline: int, settings: ?string, message: ?string, detail: ?string, fallback: ?array<string, mixed>} $data */
+        /** @var array{id: string, kind: string, title: string, requestedAt: int, writes: bool, params: array<string, mixed>, setup: array<string, mixed>, state: string, commandId: ?string, held: bool, deadline: int, settings: ?string, message: ?string, detail: ?string, fallback: ?array<string, mixed>} $data */
         $run = new self($data['id'], $data['kind'], $data['title'], $data['requestedAt'], $data['writes'], $data['params'], $data['setup']);
         $run->state = $data['state'];
+        $run->held = $data['held'];
         $run->commandId = $data['commandId'];
         $run->deadline = $data['deadline'];
         $run->settings = $data['settings'];

@@ -12,9 +12,14 @@ final class SetupSlot
     public function __construct(public ?SetupRun $current = null, public ?SetupRun $next = null) {
     }
 
-    /** The run the page follows */
+    /** Whether the console has a command without an answer */
+    public function writing(): bool {
+        return $this->current?->state === SetupRun::WRITING;
+    }
+
+    /** The run the page follows; a `held` load is answered by its own request */
     public function visible(): ?SetupRun {
-        return $this->next ?? $this->current;
+        return $this->next ?? ($this->current?->held === true ? null : $this->current);
     }
 
     /**

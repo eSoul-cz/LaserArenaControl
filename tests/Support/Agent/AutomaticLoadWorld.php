@@ -6,6 +6,7 @@ namespace Tests\Support\Agent;
 
 use App\Agent\AgentStatusReader;
 use App\Agent\Commands\AgentCommand;
+use App\Agent\Commands\AgentCommandType;
 use App\Agent\Commands\AgentReply;
 use App\Agent\Commands\RedisAgentCommandQueue;
 use App\Core\App;
@@ -23,7 +24,10 @@ use App\Modes\DeviceSystemModes;
 use App\Modes\ModeEditor;
 use App\Modes\StylePlan;
 use App\Tools\Console\ConsoleStyleCommands;
+use App\Tools\Console\Setup\ConsoleSetups;
+use App\Tools\Console\Setup\SetupEvents;
 use App\Tools\Console\Setup\SetupRun;
+use Closure;
 use Lsr\Caching\Cache;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
@@ -48,7 +52,10 @@ final class AutomaticLoadWorld
     ];
 
     public readonly string $loadDir;
-    /** Whether the program says `ok` to whatever is queued, while a request waits for it */
+    /**
+     * `on`: the program says `ok` to whatever is queued, while a request waits for it. `queued`: called with every
+     * command LAC queues. `silent`: LAC's wait for a reply ends at once, as after its 30 s.
+     */
     private readonly stdClass $answers;
     public int $systemId;
     private IssuedToken $agent;
@@ -56,6 +63,10 @@ final class AutomaticLoadWorld
     private array $restore = [];
     /** @var list<array<string, mixed>> Commands the program took and the test has not looked at */
     private array $inbox = [];
+    /** @var list<array<string, mixed>> Commands the program holds: it answers them one at a time, in this order */
+    private array $pending = [];
+    /** @var list<array{string, string, ?string}> Id, state and message of every run the pages were told of */
+    public array $told = [];
     /** @var list<string> Snapshots of loads that were there before the test */
     private readonly array $snapshots;
 
@@ -67,7 +78,7 @@ final class AutomaticLoadWorld
         $this->systemId = DB::getConnection()->getInsertId();
         $this->clearCaches();
 
-        $this->answers = (object) ['on' => false];
+        $this->answers = (object) ['on' => false, 'queued' => null, 'silent' => false];
         $this->replace('agent.commands.queue', new readonly class ($this->service(Redis::class), $this->service(ClockInterface::class), $this->answers) extends RedisAgentCommandQueue {
             public function __construct(Redis $redis, ClockInterface $clock, private stdClass $answers) {
                 parent::__construct($redis, $clock);
@@ -75,9 +86,24 @@ final class AutomaticLoadWorld
 
             public function push(int $deviceId, string $session, AgentCommand $command, int $validSeconds): void {
                 parent::push($deviceId, $session, $command, $validSeconds);
+                if ($this->answers->queued !== null) {
+                    ($this->answers->queued)($command);
+                }
                 if ($this->answers->on) {
                     $this->saveReply(new AgentReply($command->id, true));
                 }
+            }
+
+            public function awaitReply(string $commandId, int $timeoutSeconds): ?AgentReply {
+                return $this->answers->silent ? null : parent::awaitReply($commandId, $timeoutSeconds);
+            }
+        });
+        $this->replace('console.setupEvents', new readonly class ($this) implements SetupEvents {
+            public function __construct(private AutomaticLoadWorld $world) {
+            }
+
+            public function changed(int $systemId, SetupRun $run): void {
+                $this->world->told[] = [$run->id, $run->state, $run->message];
             }
         });
         $this->replace('modes.systems', new DeviceSystemModes(
@@ -212,7 +238,81 @@ final class AutomaticLoadWorld
      * @param array<string, mixed> $fields  `ok`, `settings`, `code`, `message`
      */
     public function reply(array $command, array $fields = ['ok' => true, 'settings' => 'written']): void {
+        $this->pending = array_values(array_filter($this->pending, static fn (array $held): bool => $held['id'] !== $command['id']));
         $this->send(['type' => 'reply', 'id' => $command['id']] + $fields);
+    }
+
+    /**
+     * The program answers the oldest command it holds: it runs them one at a time, in the order they came.
+     *
+     * @param array<string, mixed> $fields
+     *
+     * @return array<string, mixed> The command answered
+     */
+    public function answer(array $fields = ['ok' => true, 'settings' => 'written']): array {
+        $this->commands();
+        $command = $this->pending[0] ?? throw new RuntimeException('The program holds no command.');
+        $this->reply($command, $fields);
+
+        return $command;
+    }
+
+    /**
+     * The stop button while the program may be busy. It takes the `end` behind what it holds, so it answers those first
+     * (`$ahead`), each reaching LAC while the stop still waits, and then the `end`. With null it answers nothing and
+     * LAC's wait for the stop ends.
+     *
+     * @param array<string, mixed>|null $ahead
+     *
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function stop(?array $ahead = ['ok' => true, 'settings' => 'written']): array {
+        if ($ahead === null) {
+            $this->answers->silent = true;
+        } else {
+            $this->answers->on = true;
+            $this->answers->queued = function (AgentCommand $command) use ($ahead): void {
+                if ($command->type !== AgentCommandType::END) {
+                    return;
+                }
+                foreach ($this->pending as $held) {
+                    $this->service(ConsoleSetups::class)->reply(
+                        $this->systemId,
+                        new AgentReply($held['id'], $ahead['ok'], $ahead['code'] ?? null, settings: $ahead['settings'] ?? null),
+                    );
+                }
+                $this->pending = [];
+            };
+        }
+        try {
+            return $this->control('stop', '');
+        } finally {
+            $this->answers->on = false;
+            $this->answers->silent = false;
+            $this->answers->queued = null;
+        }
+    }
+
+    /**
+     * What happens while a request waits for the program: `$then` runs once, as soon as a command of `$type` is queued.
+     */
+    public function whileWaitingFor(AgentCommandType $type, Closure $then): void {
+        $this->answers->queued = function (AgentCommand $command) use ($type, $then): void {
+            if ($command->type === $type) {
+                $this->answers->queued = null;
+                $then();
+            }
+        };
+    }
+
+    /** LAC is restarted: nothing of it stays but what is stored */
+    public function restart(): void {
+        $this->forgetServices();
+    }
+
+    /** As if LAC had recorded none of the console's styles */
+    public function forgetStyles(): void {
+        DB::delete('console_release_styles', ['id_system = %i', $this->systemId]);
     }
 
     /**
@@ -325,6 +425,9 @@ final class AutomaticLoadWorld
             $message = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
             if ( ! in_array($message['type'], ['welcome', 'pong', 'error', 'ack'], true)) {
                 $this->inbox[] = $message;
+                if (isset($message['id'])) {
+                    $this->pending[] = $message;
+                }
             }
         }
     }

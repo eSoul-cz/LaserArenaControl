@@ -22,12 +22,11 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * The writes into a console that take longer than a request should: the command is queued, the request returns, and the
- * program's reply is taken by the request that brings it. The run is kept in {@see SetupRunStore} and told to the pages
- * ({@see SetupEvents}); a page also reads it ({@see self::last()}), which is when an unanswered command runs out.
- *
- * A system has one write at a time: a load waits while a `prepare` or a `sync` is unanswered, and neither starts while
- * another command is.
+ * The writes into a console: one at a time per system, and a load waits for the one without an answer. The command is
+ * queued, the request returns, and the program's reply is taken by the request that brings it. The run is kept in
+ * {@see SetupRunStore} and told to the pages ({@see SetupEvents}); a page also reads it ({@see self::last()}), which is
+ * when an unanswered command runs out. The states and what every event does to them: `docs/automatic-modes.md`,
+ * "One write at a time".
  */
 final class ConsoleSetups implements AgentReplyListener
 {
@@ -53,12 +52,13 @@ final class ConsoleSetups implements AgentReplyListener
     }
 
     /**
-     * A load of `$mode`, when it cannot be done the way of today: it writes settings, or a write is under way. The
-     * console is sent nothing by this call's caller then.
+     * A load of `$mode` on a console LAC set up.
      *
      * @param AgentCommandType $type `LOAD` or `LOAD_START`
      *
-     * @return SetupRun|null Null: load it the way of today (also everything of a console with the arena's own styles)
+     * @return SetupRun|null Null: load it the way of today (everything of a console with the arena's own styles). A
+     *                       `held` run too, and then the request calls {@see self::answered()} once the program
+     *                       answered. Any other run is followed by the page: the console gets nothing from the caller.
      */
     public function load(System $system, ConsoleGateway $gateway, AgentCommandType $type, string $mode): ?SetupRun {
         if ( ! $this->modes->releaseStyles($system)) {
@@ -67,51 +67,73 @@ final class ConsoleSetups implements AgentReplyListener
         $file = StyleSettingsFile::read($system, $mode);
         $kind = $type === AgentCommandType::LOAD_START ? SetupRun::LOAD_START : SetupRun::LOAD;
         $run = $this->newRun($kind, $mode, writes: $file !== null || str_starts_with($mode, 'LAC-'), setup: $file['setup'] ?? []);
+        $agent = $gateway instanceof AgentConsoleGateway ? $gateway : null;
         $refused = match (true) {
             // Only the program writes settings; a working style holds whatever the last load left in it
-            $run->writes && ! $gateway instanceof AgentConsoleGateway => 'noProgram',
-            $run->writes && $file === null                           => 'noSettings',
-            default                                                  => null,
+            $run->writes && $agent === null => 'noProgram',
+            $run->writes && $file === null  => 'noSettings',
+            default                         => null,
         };
-        if ($refused !== null) {
-            $this->change($system, function (SetupSlot $slot, array &$changed) use ($system, $run, $refused): void {
-                $this->fail($system, $run, 'notWritten', $refused);
-                $slot->current = $run;
-                $slot->next = null;
-                $changed[] = $run;
-            });
-            return $run;
-        }
-        if ( ! $gateway instanceof AgentConsoleGateway || ( ! $run->writes && ! $this->waits($system))) {
-            $this->forget($system);
-            return null;
-        }
-        $run->params = $gateway->loadParams($mode);
 
-        return $this->start($system, $run);
+        return $this->change($system, function (SetupSlot $slot, array &$changed) use ($system, $run, $agent, $refused, $mode): ?SetupRun {
+            $writing = $slot->writing();
+            if ($refused !== null) {
+                // Whatever waited is not what the staff asked for last
+                $this->dropWaiting($system, $slot, 'replaced', $changed);
+                $this->fail($system, $run, 'notWritten', $refused);
+                // A write under way stays as it is: its reply is still to come
+                if ( ! $writing) {
+                    $slot->current = $run;
+                }
+            } elseif ($writing) {
+                if ($agent === null) {
+                    // Only the program's commands are queued: the other way of control loads as it did
+                    return null;
+                }
+                $this->dropWaiting($system, $slot, 'replaced', $changed);
+                $run->params = $agent->loadParams($mode);
+                $slot->next = $run;
+            } elseif ( ! $run->writes) {
+                // The request itself sends it and waits; whatever comes meanwhile waits for it
+                $run->held = true;
+                $this->sent($run, AgentCommandType::from($run->kind)->timeoutSeconds());
+                $slot->current = $run;
+                return $run;
+            } else {
+                assert($agent !== null);
+                $run->params = $agent->loadParams($mode);
+                $this->send($system, $run);
+                $slot->current = $run;
+            }
+            $changed[] = $run;
+            return $run;
+        });
+    }
+
+    /** The request of a `held` load got the program's answer, or gave up on it */
+    public function answered(System $system, ?SetupRun $run): void {
+        if ($run === null || ! $run->held) {
+            return;
+        }
+        $this->change($system, static function (SetupSlot $slot) use ($run): void {
+            if ($slot->current?->id === $run->id) {
+                $slot->current = null;
+            }
+        });
     }
 
     /**
-     * Send the command, or keep it until the write under way ends.
+     * Send a `prepare` or a `sync`. Neither ever waits.
      *
-     * @return SetupRun|null Null when a `prepare` or a `sync` cannot start because another command is unanswered
+     * @return SetupRun|null Null while another write is unanswered
      */
     public function start(System $system, SetupRun $run): ?SetupRun {
         return $this->change($system, function (SetupSlot $slot, array &$changed) use ($system, $run): ?SetupRun {
-            $current = $slot->current;
-            if ($current !== null && $current->state === SetupRun::WRITING) {
-                if ( ! $run->isLoad()) {
-                    return null;
-                }
-                if ( ! $current->isLoad()) {
-                    $slot->next = $run;
-                    $changed[] = $run;
-                    return $run;
-                }
+            if ($slot->writing()) {
+                return null;
             }
             $this->send($system, $run);
             $slot->current = $run;
-            $slot->next = null;
             $changed[] = $run;
             return $run;
         });
@@ -124,20 +146,29 @@ final class ConsoleSetups implements AgentReplyListener
         return $this->change($system, static fn (SetupSlot $slot): ?SetupRun => $slot->visible());
     }
 
+    /** Whether a write into the console is unanswered */
+    public function writing(System $system): bool {
+        return $this->change($system, static fn (SetupSlot $slot): bool => $slot->writing());
+    }
+
     /**
-     * Drop a load that still waits: the staff stopped or cancelled the game.
+     * The staff stop or cancel the game: the load that waits is dropped. Called before the stop is sent, and it drops
+     * the load before anything runs out, so no reply and no passed time can send it any more. It never keeps the stop
+     * from the console.
      */
-    public function cancelWaiting(System $system): void {
+    public function stop(System $system): void {
         if ( ! $this->modes->releaseStyles($system)) {
             return;
         }
-        $this->change($system, function (SetupSlot $slot, array &$changed) use ($system): void {
-            if ($slot->next !== null) {
-                $this->fail($system, $slot->next, $slot->next->writes ? 'notWritten' : null, 'cancelled');
-                $changed[] = $slot->next;
-                $slot->next = null;
-            }
-        });
+        try {
+            $this->change(
+                $system,
+                static fn (): null => null,
+                first: fn (SetupSlot $slot, array &$changed) => $this->dropWaiting($system, $slot, 'cancelled', $changed),
+            );
+        } catch (Throwable $e) {
+            $this->logger->error('The load waiting for the console was not dropped.', ['exception' => $e]);
+        }
     }
 
     public function reply(int $systemId, AgentReply $reply): void {
@@ -178,19 +209,17 @@ final class ConsoleSetups implements AgentReplyListener
         );
     }
 
-    /** Whether a load must wait for a write under way */
-    private function waits(System $system): bool {
-        return $this->change($system, static fn (SetupSlot $slot): bool => $slot->current !== null
-            && $slot->current->state === SetupRun::WRITING && ! $slot->current->isLoad());
-    }
-
-    /** A load of today's way takes the place of an earlier run: the page must not show what no longer holds */
-    private function forget(System $system): void {
-        $this->change($system, static function (SetupSlot $slot): void {
-            if ($slot->next === null && ($slot->current?->state !== SetupRun::WRITING || $slot->current->isLoad())) {
-                $slot->current = null;
-            }
-        });
+    /**
+     * @param list<SetupRun> $changed
+     */
+    private function dropWaiting(System $system, SetupSlot $slot, string $why, array &$changed): void {
+        $next = $slot->next;
+        if ($next === null) {
+            return;
+        }
+        $this->fail($system, $next, $next->writes ? 'notWritten' : null, $why);
+        $changed[] = $next;
+        $slot->next = null;
     }
 
     /**
@@ -198,15 +227,19 @@ final class ConsoleSetups implements AgentReplyListener
      *
      * @template T
      *
-     * @param Closure(SetupSlot, list<SetupRun>&): T $change
-     * @param string|null                            $replied Command whose reply the change takes: it has not run out
+     * @param Closure(SetupSlot, list<SetupRun>&): T         $change
+     * @param string|null                                    $replied Command whose reply the change takes: it has not run out
+     * @param (Closure(SetupSlot, list<SetupRun>&): void)|null $first What must happen before anything runs out or is sent
      *
      * @return T
      */
-    private function change(System $system, Closure $change, ?string $replied = null): mixed {
+    private function change(System $system, Closure $change, ?string $replied = null, ?Closure $first = null): mixed {
         $id = (int) $system->id;
         $changed = [];
-        $result = $this->store->update($id, function (SetupSlot $slot) use ($system, $change, $replied, &$changed): mixed {
+        $result = $this->store->update($id, function (SetupSlot $slot) use ($system, $change, $replied, $first, &$changed): mixed {
+            if ($first !== null) {
+                $first($slot, $changed);
+            }
             $current = $slot->current;
             if ($current !== null && $current->state === SetupRun::WRITING && $current->commandId !== $replied
                 && $this->clock->now()->getTimestamp() > $current->deadline) {
@@ -220,6 +253,9 @@ final class ConsoleSetups implements AgentReplyListener
         });
         /** @var list<SetupRun> $changed */
         foreach ($changed as $run) {
+            if ($run->held) {
+                continue;
+            }
             $this->events->changed($id, $run);
             if ($run->kind === SetupRun::SYNC && ($run->state === SetupRun::DONE || $run->state === SetupRun::FAILED)) {
                 $this->synced($system, $run);
@@ -236,7 +272,7 @@ final class ConsoleSetups implements AgentReplyListener
      */
     private function next(System $system, SetupSlot $slot, array &$changed): void {
         $next = $slot->next;
-        if ($next === null || $slot->current?->state === SetupRun::WRITING) {
+        if ($next === null || $slot->writing()) {
             return;
         }
         if ($this->clock->now()->getTimestamp() - $next->requestedAt > self::MAX_WAIT_SECONDS) {
@@ -269,6 +305,11 @@ final class ConsoleSetups implements AgentReplyListener
             $this->fail($system, $run, $run->writes ? 'notWritten' : null, 'offline', $e->getMessage());
             return;
         }
+        $this->sent($run, $timeout);
+    }
+
+    /** The console has the command now, and its time runs */
+    private function sent(SetupRun $run, int $timeout): void {
         $run->state = SetupRun::WRITING;
         $run->deadline = $this->clock->now()->getTimestamp() + $timeout;
         $run->params = [];
@@ -308,7 +349,8 @@ final class ConsoleSetups implements AgentReplyListener
         $run->message = $message ?? SetupMessages::failure($settings, $code);
         $run->detail = $detail;
         $run->params = [];
-        if ($run->isLoad() && $settings !== null && $run->setup !== []) {
+        // A load nobody tried has nothing to offer instead
+        if ($run->isLoad() && $settings !== null && $run->setup !== [] && $code !== 'cancelled' && $code !== 'replaced') {
             $run->fallback = $this->fallbacks->build($system, $run->setup, $settings, $run->message);
         }
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Support\Agent;
 
+use App\Agent\Update\AgentReleases;
+
 /**
  * A folder with the files of the console program, as `build-agent.sh` of lac-agent writes them, and the file that names
  * which version belongs to LAC. {@see remove()} takes away what it added, nothing else: the folder may be the
@@ -70,6 +72,6 @@ final class ReleaseFolder
     }
 
     private function path(string $version, string $architecture): string {
-        return $this->dir . '/' . $version . '/lac-agent-windows-' . $architecture . '.exe';
+        return $this->dir . '/' . $version . '/' . sprintf(AgentReleases::PROGRAM_FILE, $architecture);
     }
 }

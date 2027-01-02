@@ -185,10 +185,10 @@ final class AgentUpdateEndpointTest extends TestCase
 
     #[Test]
     public function the_settings_show_both_versions_and_why_it_waits(): void {
-        self::assertStringContainsString('Po připojení program sám přejde', $this->page());
+        self::assertStringContainsString('Po připojení LMXControl sám přejde', $this->page());
 
         $this->program(self::VERSION);
-        self::assertStringContainsString('Program je ve správné verzi.', $this->card());
+        self::assertStringContainsString('LMXControl je ve správné verzi.', $this->card());
 
         $this->program('1.0.0');
         $this->say(['type' => 'state', 'console' => 'PLAYING', 'queue' => ['pending' => 0, 'rejected' => 0]]);

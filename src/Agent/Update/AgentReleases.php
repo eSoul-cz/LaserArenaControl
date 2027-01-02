@@ -20,6 +20,8 @@ final class AgentReleases
     public const string DEFAULT_ARCHITECTURE = '386';
     public const array ARCHITECTURES = ['386', 'amd64'];
     public const string VERSION_PATTERN = '/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/D';
+    /** The file of one build in its version's folder, by architecture; the one place that names it. */
+    public const string PROGRAM_FILE = 'lac-agent-windows-%s.exe';
 
     private readonly string $dir;
     private readonly bool $configured;
@@ -83,7 +85,7 @@ final class AgentReleases
         if ($version === null || ! in_array($architecture, self::ARCHITECTURES, true)) {
             return null;
         }
-        $path = $this->dir . $version . '/lac-agent-windows-' . $architecture . '.exe';
+        $path = $this->dir . $version . '/' . sprintf(self::PROGRAM_FILE, $architecture);
         return is_file($path) && is_readable($path) ? $path : null;
     }
 

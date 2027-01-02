@@ -211,7 +211,7 @@ final readonly class PhoneJoin
      * @throws JsonException
      */
     private function send(string $method, string $path, ?array $body = null): array {
-        // Names, account codes and the address of the code go to and fro every few seconds: none of it into a log
+        // Every few seconds: not listed in the log of calls
         $response = $this->api->unloggedClient()->request(
             $method,
             $path,
@@ -223,7 +223,7 @@ final readonly class PhoneJoin
     }
 
     private function log(GuzzleException | JsonException $e): void {
-        // Not the exception itself: its message holds the request
+        // Only what failed: this repeats as long as LaserLiga is out of reach
         Telemetry::logger(LOG_DIR, 'groups')->warning(
             'Joining by phone: LaserLiga cannot be reached (' . $e::class . ', ' . $e->getCode() . ').',
         );

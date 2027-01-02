@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Public;
 
 use App\Core\Info;
+use App\Http\Response\ListedPlayer;
 use App\Http\Templates\Public\LaserLigaTemplate;
 use App\Services\LaserLiga\LigaApi;
 use App\Services\LaserLiga\PlayerProvider;
@@ -149,7 +150,7 @@ class LaserLiga extends Controller
         $this->params->newPlayer = $player;
 
         if ($sendJson) {
-            return $this->respond($player);
+            return $this->respond(ListedPlayer::of($player));
         }
         return $this->view('pages/public/laserliga');
     }
@@ -178,6 +179,6 @@ class LaserLiga extends Controller
         if ($response instanceof ErrorResponse) {
             return $this->respond($response, 500);
         }
-        return $this->respond($response);
+        return $this->respond(array_map(ListedPlayer::of(...), array_values($response)));
     }
 }

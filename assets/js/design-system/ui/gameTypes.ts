@@ -37,6 +37,8 @@ export interface PlayerEntry {
 export interface PlayerRecord {
     /** `code` is only a reference to send back: the name alone is shown (the customers' tablet). */
     noCode?: boolean;
+    /** Tells apart two of one name: a part of the account's e-mail (the customers' tablet). */
+    hint?: string;
     nickname: string;
     code: string;
     rank: number;

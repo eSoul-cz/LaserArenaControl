@@ -95,10 +95,7 @@ class TournamentProvider
             if ($response->getStatusCode() !== 200) {
                 $this->logger->error(
                     'Failed to fetch tournaments from API',
-                    [
-                        'status' => $response->getStatusCode(),
-                        'response' => $response->getBody()->getContents(),
-                    ],
+                    ['status' => $response->getStatusCode()],
                 );
                 return false;
             }
@@ -133,11 +130,7 @@ class TournamentProvider
                 if ($response->getStatusCode() !== 200) {
                     $this->logger->error(
                         'Failed to fetch tournament team from API',
-                        [
-                            'tournamentId' => $tournamentLocal->idPublic,
-                            'status' => $response->getStatusCode(),
-                            'response' => $response->getBody()->getContents(),
-                        ],
+                        ['tournamentId' => $tournamentLocal->idPublic, 'status' => $response->getStatusCode()],
                     );
                     continue;
                 }
@@ -157,9 +150,7 @@ class TournamentProvider
 
                     foreach ($team->players as $player) {
                         if ( ! isset($player->id)) {
-                            $this->logger->error(
-                                'Invalid Player object - ' . $this->serializer->serialize($player, 'json'),
-                            );
+                            $this->logger->error('Invalid Player object - no id in tournament ' . $tournamentLocal->idPublic);
                             continue;
                         }
                         $playerLocal = Player::getByPublicId($player->id);
@@ -324,7 +315,7 @@ class TournamentProvider
             return false;
         }
         if ($response->getStatusCode() !== 200) {
-            $this->logger->warning($response->getBody()->getContents());
+            $this->logger->warning('Request failed (' . $response->getStatusCode() . ') of tournament ' . $tournament->idPublic);
             return false;
         }
 

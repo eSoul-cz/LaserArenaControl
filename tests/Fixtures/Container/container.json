@@ -445,6 +445,13 @@
                 "nette.inject": true
             }
         },
+        "#App\\Http\\Controllers\\Api\\AgentUpdateEndpoint": {
+            "type": "App\\Http\\Controllers\\Api\\AgentUpdateEndpoint",
+            "tags": {
+                "controllers": true,
+                "nette.inject": true
+            }
+        },
         "#App\\Http\\Controllers\\Api\\Cache": {
             "type": "App\\Http\\Controllers\\Api\\Cache",
             "tags": {
@@ -980,6 +987,14 @@
         },
         "agent.messages": {
             "type": "App\\Agent\\Protocol\\AgentMessageHandler",
+            "tags": []
+        },
+        "agent.programUpdates": {
+            "type": "App\\Agent\\Update\\ProgramUpdates",
+            "tags": []
+        },
+        "agent.releases": {
+            "type": "App\\Agent\\Update\\AgentReleases",
             "tags": []
         },
         "agent.resultChecker": {
@@ -2799,6 +2814,16 @@
                 "agent.events"
             ]
         ],
+        "App\\Agent\\Update\\AgentReleases": [
+            [
+                "agent.releases"
+            ]
+        ],
+        "App\\Agent\\Update\\ProgramUpdates": [
+            [
+                "agent.programUpdates"
+            ]
+        ],
         "App\\Arena\\Tables\\Controllers\\SettingsController": [
             [
                 "#App\\Arena\\Tables\\Controllers\\SettingsController"
@@ -4121,6 +4146,11 @@
                 "#App\\Http\\Controllers\\Api\\AgentStatus"
             ]
         ],
+        "App\\Http\\Controllers\\Api\\AgentUpdateEndpoint": [
+            [
+                "#App\\Http\\Controllers\\Api\\AgentUpdateEndpoint"
+            ]
+        ],
         "App\\Http\\Controllers\\Api\\Cache": [
             [
                 "#App\\Http\\Controllers\\Api\\Cache"
@@ -4895,6 +4925,7 @@
                 "#App\\Competition\\Controllers\\Api\\Tournaments",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
+                "#App\\Http\\Controllers\\Api\\AgentUpdateEndpoint",
                 "#App\\Http\\Controllers\\Api\\Debug",
                 "#App\\Http\\Controllers\\Api\\Events",
                 "#App\\Http\\Controllers\\Api\\GameHelpers",
@@ -4934,6 +4965,7 @@
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
+                "#App\\Http\\Controllers\\Api\\AgentUpdateEndpoint",
                 "#App\\Http\\Controllers\\Api\\Cache",
                 "#App\\Http\\Controllers\\Api\\Debug",
                 "#App\\Http\\Controllers\\Api\\Events",
@@ -5139,6 +5171,7 @@
                 "#App\\Groups\\Http\\TeamsController",
                 "#App\\Http\\Controllers\\Api\\AgentEndpoint",
                 "#App\\Http\\Controllers\\Api\\AgentStatus",
+                "#App\\Http\\Controllers\\Api\\AgentUpdateEndpoint",
                 "#App\\Http\\Controllers\\Api\\Cache",
                 "#App\\Http\\Controllers\\Api\\Debug",
                 "#App\\Http\\Controllers\\Api\\Events",
@@ -6470,7 +6503,8 @@
         "agent": {
             "caFile": "",
             "heartbeatSeconds": 15,
-            "programFile": ""
+            "pinFile": "",
+            "releasesDir": ""
         },
         "constants": {
             "appDir": "{ROOT}/",

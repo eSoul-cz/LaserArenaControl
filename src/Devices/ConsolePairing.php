@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Devices;
 
+use App\Agent\Update\AgentReleaseFile;
+use App\Agent\Update\AgentReleases;
 use RuntimeException;
 use ZipArchive;
 
 /**
  * Connecting a console PC: registers the system's agent (or issues it a new token) and writes the pairing file its
  * program `lac-agent` sets itself up from (format version 1: `lac-agent-pairing.json`, unknown keys are an error).
- * With the program's binary at hand, both come in one archive.
+ * With a release of the program at hand ({@see AgentReleases}), both come in one archive.
  *
  * For a console the program can drive, the file asks it to take commands: whether LAC sends any is the system's switch
  * in the settings ({@see DeviceRegistry::setConsoleControl()}), off for a new program and after a new token. For another
@@ -22,23 +24,14 @@ readonly class ConsolePairing
     public const string PROGRAM_NAME = 'lac-agent.exe';
 
     /**
-     * @param string $programFile The program's binary to hand out, relative to the application or absolute; empty for
-     *                            `lac-agent.exe` in the private directory. Without the file only the pairing file is
-     *                            downloaded.
-     * @param string $caFile      PEM file of the certificate authority (or the self-signed certificate) of LAC, when
-     *                            Windows does not trust LAC's certificate by itself
+     * @param string $caFile PEM file of the certificate authority (or the self-signed certificate) of LAC, when
+     *                       Windows does not trust LAC's certificate by itself
      */
     public function __construct(
         private DeviceRegistry $registry,
-        private string         $programFile = '',
+        private AgentReleases  $releases,
         private string         $caFile = '',
-        private string         $privateDir = PRIVATE_DIR,
     ) {
-    }
-
-    public function programFile(): ?string {
-        $file = $this->programFile === '' ? $this->privateDir . self::PROGRAM_NAME : $this->path($this->programFile);
-        return is_file($file) && is_readable($file) ? $file : null;
     }
 
     /**
@@ -55,11 +48,23 @@ readonly class ConsolePairing
         // Everything that can be refused is refused before a token is issued: issuing one ends the old one.
         [$url, $secure] = $this->checkUrl($lacUrl);
         $ca = $secure ? $this->caCertificate() : '';
-        if ($this->programFile !== '' && $this->programFile() === null) {
-            throw new PairingException(lang('Soubor programu z nastavení LAC_AGENT_PROGRAM se nepodařilo přečíst.', context: 'errors'));
+        if ($this->releases->isSetFolderUnreadable()) {
+            throw new PairingException(
+                lang('Složku s vydáními programu z nastavení LAC_AGENT_RELEASES se nepodařilo přečíst.', context: 'errors'),
+            );
+        }
+        // The program of this LAC's version; without its file the download is the pairing file alone.
+        $program = $this->releases->file();
+        if ($program === null && $this->releases->isPresent()) {
+            throw new PairingException(
+                sprintf(
+                    lang('Soubor programu verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem.', context: 'errors'),
+                    (string) $this->releases->version(),
+                ),
+            );
         }
         $lists = $control && $hits;
-        $file = fn (string $token): PairingDownload => $this->download([
+        $file = fn (string $token): PairingDownload => $this->download($program, [
             'pairing'           => 1,
             'lac'               => $url,
             'system'            => (string) $systemId,
@@ -86,12 +91,11 @@ readonly class ConsolePairing
     /**
      * @param array<string, mixed> $pairing
      */
-    private function download(array $pairing): PairingDownload {
+    private function download(?AgentReleaseFile $program, array $pairing): PairingDownload {
         $json = json_encode($pairing, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
-        $program = $this->programFile();
         return $program === null
             ? new PairingDownload(self::FILE_NAME, 'application/json', $json)
-            : new PairingDownload('lac-agent.zip', 'application/zip', $this->archive($program, $json));
+            : new PairingDownload('lac-agent.zip', 'application/zip', $this->archive($program->path, $json));
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Templates\Settings;
 
 use App\Agent\AgentStatus;
+use App\Agent\Update\ProgramUpdateView;
 use App\GameModels\Vest;
 use App\Http\Templates\AutoFillParameters;
 use App\Models\System;
@@ -27,6 +28,8 @@ class SystemsSettingsParameters extends TemplateParameters
     public array $rowCounts = [];
     /** @var array<int, AgentStatus> The agent connection state by system id */
     public array $agentStatuses = [];
+    /** @var array<int, ProgramUpdateView> The version of the console PC's program, by system id */
+    public array $programUpdates = [];
     /** Id of the system whose tab is open */
     public ?int $activeSystem = null;
     /** Whether the download for a console PC carries the program itself */

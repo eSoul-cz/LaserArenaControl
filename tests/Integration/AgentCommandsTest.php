@@ -373,8 +373,7 @@ final class AgentCommandsTest extends TestCase
 
         $offline = InProcessClient::send('POST', '/control/start/' . self::SYSTEM_ID);
         self::assertSame(503, $offline->getStatusCode());
-        self::assertStringNotContainsString('LaserMaxxControl', (string) $offline->getBody());
-        self::assertStringContainsString('programem na počítači konzole', json_decode((string) $offline->getBody(), true, flags: JSON_THROW_ON_ERROR)['title']);
+        self::assertStringContainsString('LMXControl není připojený. Zkontrolujte, že je počítač konzole zapnutý', json_decode((string) $offline->getBody(), true, flags: JSON_THROW_ON_ERROR)['title']);
         self::assertSame([], $fake->pushed);
     }
 
@@ -407,7 +406,6 @@ final class AgentCommandsTest extends TestCase
             }
         };
         $factory = new ConsoleGatewayFactory(
-            $registry,
             new AgentCommandService($registry, $reader, $queue),
             $reader,
             $loadFile,

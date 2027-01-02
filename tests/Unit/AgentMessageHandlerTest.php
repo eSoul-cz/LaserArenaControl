@@ -405,7 +405,7 @@ final class AgentMessageHandlerTest extends TestCase
     #[Test]
     public function the_self_test_tells_whether_token_and_system_fit_and_whether_the_program_is_heard(): void {
         self::assertSame(
-            ['check' => 1, 'v' => 0, 'time' => '2026-12-22T10:00:00.000Z', 'systemMatches' => true, 'connected' => false],
+            ['check' => 1, 'v' => 0, 'time' => '2026-12-22T10:00:00.000Z', 'systemMatches' => true, 'connected' => false, 'drive' => false],
             $this->handler->check($this->device, 'písek'),
         );
         self::assertFalse($this->handler->check($this->device, 'Praha')['systemMatches']);
@@ -459,7 +459,7 @@ final class AgentMessageHandlerTest extends TestCase
         $this->clock->sleep(1);
         $status = $reader->forSystem(3);
         self::assertSame(AgentStatus::OFFLINE, $status->state);
-        self::assertSame('lac-agent 0.1.0', $status->toArray()['agent'], 'the last known facts stay for the UI');
+        self::assertSame('LMXControl 0.1.0', $status->toArray()['agent'], 'the last known facts stay for the UI');
     }
 
     #[Test]

@@ -7,7 +7,7 @@ import AppToast from './AppToast.vue';
 
 const offline = {
     tone: 'error' as const,
-    title: 'Nepodařilo se připojit k aplikaci LaserMaxxControl. Zkontrolujte, že je spuštěná a dostupná.',
+    title: 'LMXControl není připojený. Zkontrolujte, že na počítači konzole běží a je dostupný.',
     message: 'PC agent LaserMaxx tohoto systému je offline.',
 };
 const one = (props: { message: string; title?: string; tone?: 'info' | 'success' | 'warning' | 'error' }) => h(AppToast, props);

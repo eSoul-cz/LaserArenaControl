@@ -637,8 +637,8 @@ msgstr "Дані наживо недоступні"
 
 #: texts/catalog/live.neon
 msgctxt "live.agent.none"
-msgid "Bez agenta"
-msgstr "Без агента"
+msgid "Bez LMXControl"
+msgstr "Без LMXControl"
 
 #: texts/catalog/live.neon
 msgctxt "live.agent.offline"
@@ -657,8 +657,8 @@ msgstr "Живі дані орієнтовні, доходять не всі в�
 
 #: texts/catalog/live.neon
 msgctxt "live.busLost"
-msgid "Přenos přerušen, agent nemá spojení s konzolí"
-msgstr "Трансляцію перервано, агент не має зв’язку з консоллю"
+msgid "Přenos přerušen, LMXControl nemá spojení s konzolí"
+msgstr "Трансляцію перервано, LMXControl не має звʼязку з консоллю"
 
 #: texts/catalog/live.neon
 msgctxt "live.control.clock"
@@ -677,13 +677,13 @@ msgstr "LAC слухає лише ту, що на комп’ютері %{machin
 
 #: texts/catalog/live.neon
 msgctxt "live.control.lost"
-msgid "Nový program na PC konzole není připojený"
-msgstr "Нова програма на ПК консолі не підключена"
+msgid "LMXControl není připojený"
+msgstr "LMXControl не підключений"
 
 #: texts/catalog/live.neon
 msgctxt "live.control.lostHint"
-msgid "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání."
-msgstr "Зараз гру не можна ні завантажити, ні запустити з LAC. Переконайтеся, що ПК консолі увімкнений і програма працює, або поверніться до попереднього керування."
+msgid "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a LMXControl běží (ikona vesty u hodin), nebo přepněte na dosavadní ovládání."
+msgstr "Зараз із LAC не можна завантажити чи почати гру. Перевірте, що компʼютер консолі увімкнений і LMXControl працює (значок жилета біля годинника), або перемкніть на попереднє керування."
 
 #: texts/catalog/live.neon
 msgctxt "live.control.settings"
@@ -702,8 +702,8 @@ msgstr "Відкинуті події"
 
 #: texts/catalog/live.neon
 msgctxt "live.droppedHint"
-msgid "Události, které agent zahodil neodeslané (zásahy ztracené jen tímto způsobem)"
-msgstr "Події, які агент відкинув невідправленими (єдиний спосіб втратити влучання)"
+msgid "Události, které LMXControl zahodil neodeslané (zásahy ztracené jen tímto způsobem)"
+msgstr "Події, які LMXControl відкинув невідправленими (влучання губляться лише так)"
 
 #: texts/catalog/live.neon
 msgctxt "live.hitCount"
@@ -722,8 +722,8 @@ msgstr "Неповні дані з %{since}"
 
 #: texts/catalog/live.neon
 msgctxt "live.interrupted"
-msgid "Přenos přerušen, agent neodpovídá"
-msgstr "Передачу перервано, агент не відповідає"
+msgid "Přenos přerušen, LMXControl neodpovídá"
+msgstr "Трансляцію перервано, LMXControl не відповідає"
 
 #: texts/catalog/live.neon
 msgctxt "live.lost"
@@ -732,8 +732,8 @@ msgstr "Втрачені події"
 
 #: texts/catalog/live.neon
 msgctxt "live.lostHint"
-msgid "Události, které agent očísloval, ale nedorazily"
-msgstr "Події, які агент пронумерував, але вони не надійшли"
+msgid "Události, které LMXControl očísloval, ale nedorazily"
+msgstr "Події, які LMXControl пронумерував, але вони не дійшли"
 
 #: texts/catalog/live.neon
 msgctxt "live.merged"

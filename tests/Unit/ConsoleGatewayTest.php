@@ -91,7 +91,7 @@ final class ConsoleGatewayTest extends TestCase
     }
 
     private function factory(): ConsoleGatewayFactory {
-        return new ConsoleGatewayFactory($this->registry, $this->commands, $this->status, new GameLoadFileReader());
+        return new ConsoleGatewayFactory($this->commands, $this->status, new GameLoadFileReader());
     }
 
     #[Test]
@@ -206,6 +206,39 @@ final class ConsoleGatewayTest extends TestCase
 
         $this->registry->setConsoleControl(3, false);
         self::assertInstanceOf(LmxTcpConsoleGateway::class, $factory->forSystem($this->system));
+    }
+
+    /** @param array<string, string> $program */
+    private function report(array $program): void {
+        $this->handler->handleBody($this->device, json_encode(['type' => 'state', 'console' => 'STANDBY', 'program' => $program + ['console' => 'running', 'modes' => 'variations']]) . "\n");
+    }
+
+    #[Test]
+    public function commands_go_to_whoever_the_program_says_drives_whatever_the_switch_says(): void {
+        $this->registerAndConnect();
+        $factory = $this->factory();
+
+        // The switch back was refused: the program still drives and the old control is stopped.
+        $this->report(['control' => 'driving', 'old' => 'kept']);
+        self::assertInstanceOf(AgentConsoleGateway::class, $factory->forSystem($this->system));
+
+        // The takeover did not happen: the old control runs.
+        $this->registry->setConsoleControl(3, true);
+        $this->report(['control' => 'listening', 'old' => 'running']);
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $factory->forSystem($this->system));
+        $this->report(['control' => 'driving', 'old' => 'running']);
+        self::assertInstanceOf(LmxTcpConsoleGateway::class, $factory->forSystem($this->system), 'the old one runs beside it');
+    }
+
+    #[Test]
+    public function nobody_drives_while_the_program_that_replaced_the_old_one_is_away(): void {
+        $this->registerAndConnect();
+        $this->report(['control' => 'driving', 'old' => 'kept']);
+        $this->clock->sleep(600);
+
+        self::assertSame('nobody', $this->status->forSystem(3)->driver(), 'switched back, but the program cannot hear it');
+        $this->registry->setConsoleControl(3, true);
+        self::assertSame('nobody', $this->status->forSystem(3)->driver());
     }
 
     #[Test]

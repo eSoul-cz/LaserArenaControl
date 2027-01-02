@@ -102,11 +102,11 @@ class GameControl extends Controller
     private function connectionError(ConsoleGateway $gateway, Exception $e): ResponseInterface {
         $message = $gateway instanceof AgentConsoleGateway
             ? lang(
-                'Nepodařilo se spojit s programem na počítači konzole. Zkontrolujte, že je počítač zapnutý a program běží, nebo v Nastavení LG systémů přepněte na dosavadní ovládání.',
+                'LMXControl není připojený. Zkontrolujte, že je počítač konzole zapnutý a LMXControl běží (ikona vesty u hodin), nebo v Nastavení LG systémů přepněte na dosavadní ovládání.',
                 context: 'errors',
             )
             : lang(
-                'Nepodařilo se připojit k aplikaci LaserMaxxControl. Zkontrolujte, že je spuštěná a dostupná.',
+                'LMXControl není připojený. Zkontrolujte, že na počítači konzole běží a je dostupný.',
                 context: 'errors',
             );
         return $this->respond(
@@ -125,7 +125,7 @@ class GameControl extends Controller
      */
     private function commandFailed(ConsoleGateway $gateway, string $response): ResponseInterface {
         $message = $gateway instanceof AgentConsoleGateway
-            ? lang('Program na počítači konzole příkaz neprovedl.', context: 'errors')
+            ? lang('LMXControl příkaz neprovedl.', context: 'errors')
             : 'API call failed';
         return $this->respond(new ErrorResponse($message, detail: $response), 500);
     }

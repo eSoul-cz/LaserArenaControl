@@ -1,20 +1,42 @@
-# The program on the console PC
+# LMXControl, the program on the console PC
 
-LAC drives a console in one of two ways, chosen for each system in **Nastavení → LG systémy → Program na PC konzole**:
+LMXControl (the repository and protocol call it `lac-agent`) runs on the console PC and replaces the old LMXControl
+(the AutoIt program LAC reaches on TCP 8081). LAC drives a console in one of two ways, chosen for each system in
+**Nastavení → LG systémy → LMXControl na počítači konzole**:
 
-- **Dosavadní ovládání** (the default): the TCP control app (LaserMaxxControl) at the system's console IP.
-- **Nový program**: `lac-agent` running on the console PC.
+- **Dosavadní ovládání** (the default): the old LMXControl at the system's console IP. The new one only listens, its
+  live feed and result uploads go on.
+- **LMXControl**: the new program drives the console.
 
-The switch holds from the next request, without a restart. It can be turned on only while the program is connected, and off at any time.
-The program stays connected under either choice, so its live feed and result uploads go on.
-Keep LaserMaxxControl installed and running on the console PC: it is the way back.
+The two never drive the console at once, and the switch is what says which:
 
-A newly registered program and a rotated token start on the previous control.
-The protocol and the tokens are described in [src/Agent/README.md](../src/Agent/README.md).
-The new program can be chosen only for an EVO-6 console; a console of another type stays on the previous control, and the program can still listen to it.
+- Moving it to LMXControl first asks the program to replace the old one: it stops it, takes it off the start of
+  Windows and keeps it as `LMXControl-old.exe`. The switch moves only when that worked; it can be moved only while the
+  program is connected.
+- Moving it back is always possible. The program puts the old LMXControl back and starts it; one that is away does so
+  when it connects again (`welcome.drive`), and the card says so until then.
+- Without LAC, on the console PC: `LMXControl.exe restore-old`. The card then says the console was given back, and
+  the program does nothing until the switch is set again.
 
-**After updating LAC** on an installation that drove a console through the program (`FEATURE_AGENTCONTROL=true` in `.env`): turn the switch on once for that system.
-Until then LAC drives the console the previous way. The variable is not read any more.
+So the changeover is: install the program (the old one keeps working, the new one listens), look at the live feed and
+results, then move the switch. Moving it holds from the next request, without a restart. A newly registered program
+and a rotated token start on the previous control. The protocol and the tokens are described in
+[src/Agent/README.md](../src/Agent/README.md). The new program can be chosen only for an EVO-6 console; a console of
+another type stays on the previous control, and the program can still listen to it.
+
+**After updating LAC** on an installation that drove a console through the program (`FEATURE_AGENTCONTROL=true` in
+`.env`): turn the switch on once for that system. Until then LAC drives the console the previous way. The variable is
+not read any more.
+
+## The console program
+
+The card stops, starts and restarts the console program (each after a confirmation). The program does it only when no
+game is loaded or running and the results are downloaded, closes the console like a person would and never ends it by
+force; a question it does not know is left for the person at the PC. The card shows how it ended.
+
+On an EVO-6, **Připravit automatické nastavování módů** closes the console, backs up its database, links the table of
+modes (so that LMXControl can change a mode's settings), starts the console and checks it; anything that fails is put
+back. `LMXControl.exe modes undo` with the console closed undoes it later.
 
 ## Connect a console PC
 
@@ -22,9 +44,9 @@ In the same place open *Připojit počítač konzole*, check the address of LAC 
 Follow the steps shown there on the console PC.
 The download registers the program for the system and holds its only token; the program deletes the file once it has read it.
 A new download ends the previous token and puts the system back on the previous control; the program shows as not connected until it says hello with the new one.
-*Odpojit program* revokes the token.
+*Odpojit LMXControl* revokes the token.
 
-The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC holds the program of its version (the `386` build, which runs on every supported Windows).
+The download is the pairing file `LMXControl-pairing.json`, or an archive of it with the program when LAC holds the program of its version (the `386` build, which runs on every supported Windows).
 
 | Variable in `.env` | |
 |---|---|
@@ -93,7 +115,7 @@ With the new program chosen and not connected, the new game page says so without
 
 The download also lets the program read powers, mines and vests that fired no shots yet from the console's lists, for the live screen.
 Keep the LMXradio Monitor window open on the console PC: only it shows what players pick up from the minipods.
-A console PC connected with an older download gets them by a new download, or by `powers` and `noShots` under `live` in `lac-agent.json`.
+A console PC connected with an older download gets them by a new download, or by `powers` and `noShots` under `live` in `LMXControl.json`.
 
 Somebody away from the arena learns of it only when LAC exports its state: set `OTEL_EXPORTER_OTLP_ENDPOINT` (and
 `OTEL_RESOURCE_ATTRIBUTES=service.namespace=<arena>`) in `.env`, see the README, "OpenTelemetry". The alert rule lives

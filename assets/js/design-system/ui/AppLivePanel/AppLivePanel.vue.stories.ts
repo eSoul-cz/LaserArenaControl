@@ -71,7 +71,7 @@ export const Stavy: Story = {
             h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'start' } }, [
                 ...phases.map(([name, state, snap, folded]) => stack([caption(name), panel(state, snap, folded)])),
                 stack([caption('Německy'), inLanguage('de_DE', () => panel('online', () => snapshot()))]),
-                stack([caption('Bez agenta a bez dat: nic'), panel('none', () => null)]),
+                stack([caption('Bez LMXControl a bez dat: nic'), panel('none', () => null)]),
             ]),
     }),
 };
@@ -109,12 +109,12 @@ export const HraDlouha: Story = {
     }),
 };
 export const ProgramNepripojen: Story = {
-    name: 'Nový program není připojený',
+    name: 'LMXControl není připojený',
     render: () => ({
         setup: () => () =>
             h(AppLivePanel, {
                 agentState: 'offline',
-                agentName: 'lac-agent 1.0.0',
+                agentName: 'LMXControl 1.0.0',
                 snapshot: null,
                 teams,
                 programLost: true,

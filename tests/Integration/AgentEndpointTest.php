@@ -154,7 +154,7 @@ final class AgentEndpointTest extends TestCase
         self::assertSame('online', $agent['state']);
         self::assertSame('ARMED', $agent['console']);
         self::assertSame('setup', $agent['phase']);
-        self::assertSame('lac-agent 0.1.0 windows/386', $agent['agent']);
+        self::assertSame('LMXControl 0.1.0', $agent['agent']);
     }
 
     #[Test]

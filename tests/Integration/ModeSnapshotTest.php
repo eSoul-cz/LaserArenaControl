@@ -9,6 +9,7 @@ use App\Game\Application\LoadSnapshotRecorder;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\Game\Infrastructure\DibiModeCatalogue;
 use App\Models\SystemType;
+use App\Modes\ConsoleStyleStore;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Lsr\Core\App;
@@ -54,6 +55,7 @@ final class ModeSnapshotTest extends TestCase
     #[Test]
     public function a_load_of_a_mapped_mode_keeps_the_settings_of_its_catalogue_mode(): void {
         $this->catalogue()->save($this->mode('csgo', 'Central'));
+        $this->wrote(self::META['mode']);
 
         $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null);
 
@@ -66,6 +68,7 @@ final class ModeSnapshotTest extends TestCase
     #[Test]
     public function nothing_is_kept_when_switched_off_unmapped_or_not_in_the_catalogue(): void {
         $this->catalogue()->save($this->mode('csgo', 'Central'));
+        $this->wrote(self::META['mode']);
         $mapping = '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", null]}}';
 
         $this->recorder(false, $mapping)->record(SystemType::EVO5, self::META, null);
@@ -74,6 +77,15 @@ final class ModeSnapshotTest extends TestCase
         // A broken catalogue mode or mapping file must not reach the load either
         $this->recorder(true, '{')->record(SystemType::EVO5, self::META, null);
         $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "no-such-preset"]}}')->record(SystemType::EVO5, self::META, null);
+
+        self::assertSame(0, $this->rowCount('mode_load_snapshots'));
+    }
+
+    #[Test]
+    public function a_style_lac_did_not_write_keeps_no_settings(): void {
+        $this->catalogue()->save($this->mode('csgo', 'Central'));
+
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null);
 
         self::assertSame(0, $this->rowCount('mode_load_snapshots'));
     }
@@ -168,6 +180,16 @@ final class ModeSnapshotTest extends TestCase
         return App::getServiceByType(DibiModeCatalogue::class) ?? self::fail('No mode catalogue service.');
     }
 
+    private function wrote(string $title): void {
+        $this->db->insert('console_release_styles', [
+            'id_system' => $this->db->select('systems', 'MIN([id_system])')->fetchSingle(),
+            'title'     => $title,
+            'code'      => 'csgo',
+            'hash'      => str_repeat('0', 64),
+            'synced_at' => new DateTimeImmutable(),
+        ]);
+    }
+
     private function recorder(bool $enabled, string $mapping): LoadSnapshotRecorder {
         if ($this->mappingFile !== '') {
             unlink($this->mappingFile);
@@ -181,6 +203,7 @@ final class ModeSnapshotTest extends TestCase
             $this->catalogue(),
             new DibiLoadSnapshots($this->db),
             new Logger(ROOT . 'logs/', 'modes-test'),
+            new ConsoleStyleStore($this->db),
             $enabled,
             $file,
         );

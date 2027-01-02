@@ -8,6 +8,7 @@ use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\Game\Infrastructure\DibiModeCatalogue;
 use App\Game\Infrastructure\LegacyModeMappingFile;
 use App\Models\SystemType;
+use App\Modes\ConsoleStyleStore;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Migration\LegacyModeMapping;
 use Lsr\LgDomain\Mode\ModeResolver;
@@ -19,8 +20,9 @@ use Throwable;
  * Keeps the settings of a loaded game (D-119, D-120), when switched on (`LAC_MODE_SNAPSHOT`, off by default).
  *
  * The legacy load names a legacy mode. Only a mode the approved mapping file names, and the catalogue holds, gets a
- * snapshot: the settings of that catalogue mode and preset. The console is not sent those settings yet. Nothing here
- * ever stops or changes a load: a failure is logged.
+ * snapshot: the settings of that catalogue mode and preset. And only for a style LAC wrote to a console: what a style
+ * somebody made by hand plays is not what the catalogue says. Nothing here ever stops or changes a load: a failure is
+ * logged.
  */
 final class LoadSnapshotRecorder
 {
@@ -30,6 +32,7 @@ final class LoadSnapshotRecorder
         private readonly DibiModeCatalogue $catalogue,
         private readonly DibiLoadSnapshots $loads,
         private readonly Logger            $logger,
+        private readonly ConsoleStyleStore $styles,
         private readonly bool              $enabled = false,
         private readonly string            $mappingFile = '',
     ) {
@@ -45,12 +48,12 @@ final class LoadSnapshotRecorder
         try {
             $loadId = DibiLoadSnapshots::loadId($meta);
             $title = $meta['mode'] ?? null;
-            if ($loadId === null) {
+            if ($loadId === null || ! is_string($title) || ! $this->styles->wrote($title)) {
                 return;
             }
             $system = System::from($systemType->value);
             $this->mapping ??= LegacyModeMappingFile::load($this->mappingFile);
-            $match = $this->mapping->resolve($system, is_string($title) ? $title : null, $legacyModeId);
+            $match = $this->mapping->resolve($system, $title, $legacyModeId);
             if ($match === null) {
                 return;
             }

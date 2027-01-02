@@ -5,6 +5,7 @@ import {
     gameKey,
     HIGHLIGHT_MS,
     liveWarnings,
+    noLiveHits,
     playerName,
     rankHighlight,
     scoreText,
@@ -78,7 +79,9 @@ watch(
 // A finished or forgotten game is not "interrupted", only one on the screen.
 const warnings = computed(() => liveWarnings(view.value?.shown ? view.value : null, false));
 const standings = computed(() => teamStandings(view.value));
-const numbersHidden = computed(() => teamNumbersHidden(view.value));
+// A console that tells no hits: no hit or score is shown, neither as zero.
+const silent = computed(() => noLiveHits(view.value));
+const numbersHidden = computed(() => teamNumbersHidden(view.value) || silent.value);
 const players = computed(() => view.value?.players ?? []);
 const teamStyle = (key: number | null) => {
     const team = props.teams.find((item) => item.key === key);
@@ -185,12 +188,14 @@ const count = (value: number | null | undefined) => value ?? '–';
                         </template>
                     </li>
                 </ul>
-                <div class="app-live-panel__columns" aria-hidden="true">
+                <div v-if="!silent" class="app-live-panel__columns" aria-hidden="true">
                     <span>{{ langText('live.hitsColumn') }}</span>
                     <span>{{ langText('live.deathsColumn') }}</span>
                     <span>{{ langText('live.scoreColumn') }}</span>
                 </div>
-                <p v-if="!players.length" class="app-live-panel__empty">{{ langText('live.noRanking') }}</p>
+                <p v-if="!players.length" class="app-live-panel__empty">
+                    {{ silent ? langText('live.noLiveHits') : langText('live.noRanking') }}
+                </p>
                 <!-- A scrollable list is reachable by the keyboard. -->
                 <TransitionGroup
                     v-else
@@ -203,21 +208,23 @@ const count = (value: number | null | undefined) => value ?? '–';
                     <li v-for="(player, at) in players" :key="player.vest" class="app-live-panel__row" :data-lit="lit.get(player.vest)">
                         <span class="app-live-panel__position" :style="teamStyle(player.team)">{{ player.position ?? at + 1 }}</span>
                         <span class="app-live-panel__name">{{ playerName(player) }}</span>
-                        <span
-                            ><span class="visually-hidden">{{ langText('live.hitsColumn') }} </span>{{ player.hits }}</span
-                        >
-                        <span
-                            ><span class="visually-hidden">{{ langText('live.deathsColumn') }} </span>{{ player.deaths }}</span
-                        >
-                        <span :data-negative="(player.score ?? 0) < 0 || undefined">
-                            <span class="visually-hidden">{{ langText('live.scoreColumn') }} </span>{{ scoreText(player.score) || '–' }}
-                        </span>
+                        <template v-if="!silent">
+                            <span
+                                ><span class="visually-hidden">{{ langText('live.hitsColumn') }} </span>{{ player.hits }}</span
+                            >
+                            <span
+                                ><span class="visually-hidden">{{ langText('live.deathsColumn') }} </span>{{ player.deaths }}</span
+                            >
+                            <span :data-negative="(player.score ?? 0) < 0 || undefined">
+                                <span class="visually-hidden">{{ langText('live.scoreColumn') }} </span>{{ scoreText(player.score) || '–' }}
+                            </span>
+                        </template>
                     </li>
                 </TransitionGroup>
-                <p class="app-live-panel__approx">{{ langText('live.approx') }}</p>
+                <p class="app-live-panel__approx">{{ silent ? langText('live.noLiveHits') : langText('live.approx') }}</p>
                 <dl class="app-live-panel__counts">
                     <dt>{{ langText('live.hitCount') }}</dt>
-                    <dd data-count="hits">{{ count(view?.hits) }}</dd>
+                    <dd data-count="hits">{{ count(silent ? null : view?.hits) }}</dd>
                     <dt :title="langText('live.lostHint')" :data-bad="(snapshot?.lostEvents ?? 0) > 0 || undefined">{{ langText('live.lost') }}</dt>
                     <dd data-count="lost" :data-bad="(snapshot?.lostEvents ?? 0) > 0 || undefined">{{ count(snapshot?.lostEvents) }}</dd>
                     <dt :title="langText('live.droppedHint')" :data-bad="(snapshot?.dropped ?? 0) > 0 || undefined">

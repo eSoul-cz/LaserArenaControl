@@ -111,3 +111,33 @@ describe('a game with hidden teams', () => {
         expect(coloured(list)).toEqual([]);
     });
 });
+
+describe('a console that sends no hits', () => {
+    const silent = { ...view(player(1), player(2)), systemType: 'evo5', unscored: 'console', phase: 'playing' } as LiveView;
+    const labels = { noLiveHits: 'none', noHits: 'no hits yet', noRanking: 'no ranking yet' };
+
+    it('draws unknown hits and deaths, not zero', () => {
+        const list = document.createElement('ol');
+        renderRanking(list, silent, labels);
+        expect([...list.querySelectorAll('.live-rank-hits, .live-rank-deaths')].map((cell) => cell.textContent?.trim())).toEqual([
+            '–',
+            '–',
+            '–',
+            '–',
+        ]);
+    });
+
+    it('says it instead of a ranking or hits that are yet to come', () => {
+        const ranking = document.createElement('ol');
+        const hits = document.createElement('ul');
+        renderRanking(ranking, { ...silent, players: [] }, labels);
+        renderHits(hits, [], silent, labels, 5);
+        expect([ranking.textContent, hits.textContent]).toEqual(['none', 'none']);
+    });
+
+    it('is not a warning about one game', () => {
+        const box = document.createElement('div');
+        renderWarnings(box, silent, { unscored: 'no score for this game' }, false);
+        expect(box.textContent).toBe('');
+    });
+});

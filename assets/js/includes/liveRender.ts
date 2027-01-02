@@ -2,7 +2,7 @@ import {formatClock, LiveHit, LivePlayer, LiveSnapshot, LiveView} from './liveFe
 import type {LiveNotice} from './liveNotices';
 import {takeFlashes} from './liveFlashes';
 import {logFlashes, logKey} from './liveLog';
-import {gameKey, HIGHLIGHT_MS, liveWarnings, playerName, rankHighlight, scoreText, teamNumbersHidden, teamStandings} from './liveData';
+import {gameKey, HIGHLIGHT_MS, liveWarnings, noLiveHits, playerName, rankHighlight, scoreText, teamNumbersHidden, teamStandings} from './liveData';
 
 export {playerName, scoreText};
 
@@ -330,8 +330,9 @@ function fillRow(
 	setClass(streakCell, `live-rank-streak live-streak-${tier}`);
 	setText(cell('streak-count'), streak > 0 ? String(streak) : '');
 
-	setValue(row.element, 'hits', String(player.hits));
-	setValue(row.element, 'deaths', String(player.deaths));
+	const silent = noLiveHits(view);
+	setValue(row.element, 'hits', silent ? '–' : String(player.hits));
+	setValue(row.element, 'deaths', silent ? '–' : String(player.deaths));
 	setValue(row.element, 'score', scoreText(player.score));
 	const score = cell('score');
 	const medal = ['text-gold', 'text-dark-silver', 'text-bronze'][index];
@@ -409,7 +410,7 @@ export function renderRanking(list: HTMLElement, view: LiveView | null, labels: 
 			rows.clear();
 			const empty = document.createElement('li');
 			empty.className = 'live-empty';
-			empty.textContent = labels['noRanking'] ?? '';
+			empty.textContent = labels[noLiveHits(view) ? 'noLiveHits' : 'noRanking'] ?? '';
 			list.replaceChildren(empty);
 		}
 		return;
@@ -495,7 +496,7 @@ export function renderTeams(box: HTMLElement, view: LiveView | null, labels: Liv
 		const item = document.createElement('div');
 		item.className = `live-team text-bg-team-${view?.systemType}-${team.team}`;
 		part(item, 'span', 'live-team-name').textContent = team.name;
-		if (teamNumbersHidden(view)) {
+		if (teamNumbersHidden(view) || noLiveHits(view)) {
 			return item;
 		}
 		const score = part(item, 'span', 'live-team-score');
@@ -562,7 +563,7 @@ export function renderHits(
 	if (latest.length === 0) {
 		const empty = document.createElement('li');
 		empty.className = 'live-empty';
-		empty.textContent = labels['noHits'] ?? '';
+		empty.textContent = labels[noLiveHits(view) ? 'noLiveHits' : 'noHits'] ?? '';
 		list.replaceChildren(empty);
 		return;
 	}

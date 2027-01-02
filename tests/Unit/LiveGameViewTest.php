@@ -55,6 +55,16 @@ final class LiveGameViewTest extends TestCase
     }
 
     #[Test]
+    public function an_evo5_console_is_shown_as_sending_no_hits_and_no_score(): void {
+        $this->feed(1, 1, 'phase', ['phase' => 'playing']);
+
+        $view = $this->views(type: 'evo5');
+
+        self::assertSame(LiveGameView::CONSOLE, $view?->unscored);
+        self::assertSame(LiveGameView::CONSOLE, $view->secret()->unscored, 'the hidden end keeps it');
+    }
+
+    #[Test]
     public function the_console_clock_keeps_the_fraction_of_a_second(): void {
         $now = new DateTimeImmutable('2026-12-31 19:14:00.900000');
         self::assertSame('19:09:00.900000', LiveGameView::consoleNow($now, 300)->format('H:i:s.u'));

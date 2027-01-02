@@ -46,6 +46,7 @@ docker-compose-staging.yml
 !/docs/unified-games.md
 !/docs/hidden-results.md
 !/docs/session-groups.md
+!/docs/automatic-modes.md
 !assets/icon/
 !assets/scss/results
 !templates/gate/screens/results

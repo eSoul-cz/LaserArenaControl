@@ -23,7 +23,7 @@ arenas we maintain keep the release's values (no fork).
 
 **Tournament modes are not in the catalogue.** They are made by hand on the console before each tournament, loaded by
 name by the tournament module, have no variations and are not synced; their integration comes after 1.0. LAC never
-changes or deletes them.
+changes or deletes them, the first cleaning included.
 
 ## How a system loads
 
@@ -70,9 +70,10 @@ at installation and update.
   {"code": "tdm", "name": "Team deathmatch", "description": "Text for players.", "type": "TEAM", "systems": ["evo6"],
    "rankable": true, "public": true, "title": "TDM", "podSwitch": true, "audience": "public", "audienceReason": "",
    "settings": {
-     "playTime": {"value": 15, "mark": "adjustable", "min": 1, "max": 60, "rankNeutral": true, "rankMin": 5, "rankMax": 20},
-     "hitTime":  {"value": 5, "mark": "adjustable", "min": 1, "max": 60, "rankNeutral": true, "rankMin": 3, "rankMax": 10},
-     "lives":    {"value": 999, "mark": "adjustable", "min": 1, "max": 999, "rankNeutral": false, "rankMin": null, "rankMax": null}},
+     "playTime": {"value": 15, "mark": "adjustable", "min": 1, "max": 60, "rankNeutral": true, "rankMin": 5, "rankMax": 20, "rankMinPerMinute": null},
+     "hitTime":  {"value": 5, "mark": "adjustable", "min": 1, "max": 60, "rankNeutral": true, "rankMin": 3, "rankMax": 10, "rankMinPerMinute": null},
+     "ammo":     {"value": 9999, "mark": "adjustable", "min": 0, "max": 9999, "rankNeutral": true, "rankMin": null, "rankMax": null, "rankMinPerMinute": 70},
+     "lives":    {"value": 999, "mark": "adjustable", "min": 1, "max": 999, "rankNeutral": false, "rankMin": null, "rankMax": null, "rankMinPerMinute": null}},
    "presets": {"13min-mines": {"code": "13min-mines", "name": "13 minutes, with mines", "description": "", "title": "TDM 13 MINY",
                             "settings": {"playTime": 13}, "podOverrides": {"mine": {"type": 1, "team": null}},
                             "public": true, "rankable": true, "audience": null, "audienceReason": ""}},
@@ -94,23 +95,29 @@ style can be built from the definition alone.
 - **Defaults:** the deathmatch family is 15 minutes without mines (mine pods at type 0, `podSwitch` true); an arena may
   change its own default.
 - **`audience`**: `public`, or `groups` (booked clubs and camps only, with `audienceReason` for the staff). A named mode
-  without one follows its mode. `public` (self-service) may be true only for a `public` audience.
+  without one follows its mode. `public` (self-service) may be true only for a `public` audience. CSGO, Barvičky and
+  Apokalypsa are for `groups`.
+- **Barvičky** hides the starting teams by default.
+- **Assisted** on the console (`assistOn`, `assistDoubleHits`) means the players whom staff or LAC mark special take two
+  lives, for the whole game; **showdown** (`showdownOn`, `showdownMinutes`) is the last minutes with their own rules.
+  Both are settings of the mode. Gladiator uses the assist: LAC marks every player special.
 
 ### What counts for the rankings
 
 `ModeResolver` decides it: the mode and the named mode are rankable, every variation changes only rank-neutral
-settings, and every setting with a ranked range (`rankMin`, `rankMax`) is inside it. In the central definitions: play
-time 5 to 20 minutes, mines on or off (both), hit streak and friendly fire count; ammunition from 1000 shots a player can
-use (`ammo.rankMin` 1000; reload settings are neutral, so T.M.A.'s reloading is a variation, on by default); back in the
-game after 3 to 10 seconds; lives do not.
+settings, and every setting with a ranked range (`rankMin`, `rankMax`, `rankMinPerMinute`) is inside it. In the central
+definitions: play time 5 to 20 minutes, mines on or off (both), hit streak and friendly fire count; ammunition of at
+least 70 shots per minute of play time (`ammo.rankMinPerMinute` 70: 1,050 in 15 minutes; reload settings are neutral,
+so T.M.A.'s reloading, five pulls of the trigger, is a variation, on by default); back in the game after 3 to 10 seconds;
+lives do not. **Points never decide**: ranks are computed from skills, so no points setting takes a game out, whatever its
+value and whoever set it, and points need no range.
 Revolver, gladiator, rock-paper-scissors, survival and limited ammunition are not rankable modes. Games stored before
 keep what they have. `ammoClips` (how one reloads) is rank-neutral; `ammoAsClips` and `virtualAmmoClips` (magazines and
 their rounds) are not, since they can leave a player fewer shots than `ammo` says.
 
 **An arena's own values** follow the same rule per setting, so the central definition says what an arena may set and
-still count: a rank-neutral setting, inside its ranked range if it has one, also when it is fixed per game. Points for
-hitting a teammate: `pointsHitOwn` fixed, rank-neutral, `rankMin` -125, `rankMax` -75 (an arena's own -125 counts). Mines
-as the default count. A setting that is not rank-neutral, changed in an arena's fork, takes that arena's mode out of the
+still count: a rank-neutral setting, inside its ranked range if it has one, also when it is fixed per game, and any
+points. Mines as the default count. A setting that is not rank-neutral, changed in an arena's fork, takes that arena's mode out of the
 rankings (a named mode the arena adds or changes: only that one), unless the owner approves it. This concerns consoles
 set up by LAC; an arena on its own styles counts as today.
 
@@ -183,7 +190,7 @@ interface ConsoleStyleSet {
     public function wanted(System $system): array;
     /** @return array{add: list<string>, change: list<string>, remove: list<string>} Against what LAC last wrote; `remove` holds only titles LAC wrote */
     public function changes(System $system): array;
-    /** @return list<array{title: string, remove: bool}> The first cleaning: every style of the console, tournament styles kept unless ticked */
+    /** @return list<array{title: string, remove: bool, kept: bool}> The first cleaning: every style of the console; `kept` (tournament styles) cannot be removed */
     public function cleaning(System $system): array;
     /** @param list<string> $removed */
     public function written(System $system, array $removed): void;
@@ -197,7 +204,8 @@ interface SystemModes {
 ```
 
 A setting of a style is `ResolvedMode::styleSettings()` of the mode or named mode; a working style holds the base mode's.
-A named mode an arena saves gets a `title` of its own (unique, printable ASCII) so that it has a plain style.
+A named mode an arena saves gets a `title` of its own so that it has a plain style: printable ASCII, at most 40
+characters, without `{ } # , " [ ]`, not beginning with `LAC-`, unique without regard to case.
 `fallback()` offers the plain style of the named mode, or of the base mode when that named mode is not on the console.
 
 ## Setting a console up (screens and load parts)
@@ -205,8 +213,8 @@ A named mode an arena saves gets a `title` of its own (unique, printable ASCII) 
 1. Read the styles (`styles` command) and keep them in `console_style_backups`; the program copies the database before
    it changes anything.
 2. The first time only, the **cleaning list** (`cleaning()`): every style the console holds, each marked to be deleted,
-   except the tournament styles (titles with `TURNAJ`), which are marked to stay. A person approves the list; nothing not
-   ticked is deleted.
+   except the tournament styles (titles with `TURNAJ`), which are listed as kept and cannot be ticked. A person approves
+   the list; nothing not ticked is deleted.
 3. With no game loaded or running, a person confirms and LAC stops the console through the program.
 4. `sync` with `styles` = `ConsoleStyleSet::wanted()` and `remove` = the approved titles; the console is started again.
 5. `written()`; the system's `console_styles` becomes `release`.
@@ -230,11 +238,12 @@ Style changes made after the backup are lost, as are the high scores the console
   `release` loads add `meta.setup`:
 
 ```json
-{"v": 1, "modeId": 1, "code": "tdm", "preset": "13min-bm", "adjust": {"lives": 5},
- "notRanked": true, "reasons": ["lives"]}
+{"v": 1, "modeId": 1, "code": "tdm", "preset": "13min-bm", "presetName": "13 minutes, without mines",
+ "adjust": {"lives": 5}, "notRanked": true, "reasons": ["lives"]}
 ```
 
-`modeId` = `rowOf(code, preset)`; `reasons` = `ResolvedMode::$unrankedBy`; `notRanked` = `! isRankable()`.
+`modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `reasons` =
+`ResolvedMode::$unrankedBy`; `notRanked` = `! isRankable()`.
 - `LoadSnapshotRecorder` records `ResolvedMode::snapshot()` under the load id (`hash`-`loadTime`).
 - Commands `prepare`, `styles`, `sync`; timeouts: 50 s for `load`/`loadStart` with settings and `prepare`, 15 s for
   `styles`, 65 s for `sync`; `AgentReply` keeps `settings` and `export`. LAC sends `prepare` between games, when the next
@@ -261,12 +270,14 @@ Style changes made after the backup are lost, as are the high scores the console
 - Mode, named mode and mark of a `release` game come from `meta.setup` and the load's snapshot, never from the title.
   Code that reads a title (`LiveModeNames`, `LiveRules::isColourGame()`, `Game::COLOUR_CHANGING_TITLE`, the base sides
   of Zakladny) reads `meta.setup` first.
-- At import `ObservedSettings` and the file's `MINESTYLE` lines (`ObservedPod::fromResultArguments()`) are compared with
-  the snapshot as `ModeAssigner` does: a difference that does not keep the rank marks the game.
+- At import `ObservedSettings` and the file's `MINESTYLE` lines (`ObservedPod::fromResultArguments()` with the file's
+  firmware) are compared with the snapshot as `ModeAssigner` does: a difference that does not keep the rank marks the
+  game. A hand start gives `ModeAssigner` the arena's pods.
 - A hand start on the console of a plain style: `ofStyle()` gives mode and named mode; marked when its definition is not
   rankable.
-- A tournament style, or any other made by hand: as today, the mode from the words of its title, not marked. A hand start of a `LAC-` style without load data: matched by its settings (`ModeMatcher`); no match: no
-  mode, staff choose, marked.
+- A tournament style, or any other made by hand: as today, the mode from the words of its title, not marked.
+- A hand start of a `LAC-` style without load data: matched by its settings (`ModeMatcher`); no match: no mode, staff
+  choose, marked (a working style holds whatever the last load left in it).
 - Results of games from before keep their stored mode. A result file with an old style's title is recognised as today
   (words of `game_modes-names` in the title), whether the style still exists or not.
 - `Game::$notRanked` is decided when a game is first stored (`meta.setup.notRanked`, the comparison, or an unrankable
@@ -287,7 +298,7 @@ LaserLiga takes games by `POST /api/games` (`src/Controllers/Api/GamesImport.php
 | `notRanked` | bool, sent only as `true` | the game does not count; LAC sends it every time the game is sent while it holds |
 | `metaData.setup` | object as above | named mode and variations, for the game page |
 
-LaserLiga stores `notRanked` in `games.not_ranked` (unified tables; with them off it is ignored), clears it when a game
-arrives without it, and asks `RankingRule` wherever only the mode's flag decides. It must also take the mode of a game
+LaserLiga stores `notRanked` with the game, in `not_ranked` of the unified and of the legacy tables, clears it when a
+game arrives without it, and asks `RankingRule` wherever only the mode's flag decides. It must also take the mode of a game
 with `metaData.setup` from `mode.name`: today the title wins there, and the release's titles name no mode. **An arena may not make a marked game
 before the LaserLiga it sends to does this**: today's LaserLiga ignores the field and counts the game.

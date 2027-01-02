@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tools\Console;
 
+use App\Agent\AgentStatus;
 use App\Agent\AgentStatusReader;
 use App\Agent\Commands\AgentCommandService;
 use App\Models\System;
@@ -11,7 +12,7 @@ use App\Models\System;
 /**
  * Chooses how a system's console is driven, at every request. The TCP control app (`LMXController`) is the default;
  * the program on the console PC (`lac-agent`) drives it while it says it does, or while the system's switch in the
- * settings says so and it says nothing ({@see \App\Agent\AgentStatus::drivesConsole()}). The program stays connected
+ * settings says so and it says nothing ({@see AgentStatus::drivesConsole()}). The program stays connected
  * either way.
  */
 readonly class ConsoleGatewayFactory

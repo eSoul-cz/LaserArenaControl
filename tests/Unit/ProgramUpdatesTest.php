@@ -103,6 +103,7 @@ final class ProgramUpdatesTest extends TestCase
         ?string $agent = null,
         ?string $rolledBack = null,
         string  $console = 'STANDBY',
+        array   $capabilities = ['liveEvent', 'program'],
     ): void {
         $device ??= $this->device;
         $this->consoles[$device->id] = ['console' => $console, 'queue' => 0, 'bus' => 'up'];
@@ -112,6 +113,7 @@ final class ProgramUpdatesTest extends TestCase
             'system' => (string) $device->systemId,
             'agent'  => $agent ?? 'lac-agent ' . $version . ' windows/386 go1.27.5',
             'run'    => $run,
+            'capabilities' => $capabilities,
         ] + ($rolledBack === null ? [] : ['updateFailed' => ['version' => $rolledBack, 'reason' => 'unhealthy']]));
         $this->heartbeat($device);
     }
@@ -437,6 +439,14 @@ final class ProgramUpdatesTest extends TestCase
 
         self::assertSame(2, $this->asked());
         self::assertSame(ProgramUpdate::NO_ANSWER, $this->view()->reason);
+    }
+
+    #[Test]
+    public function a_program_of_before_the_name_lmxcontrol_is_never_asked(): void {
+        $this->start(capabilities: ['liveEvent']);
+        $this->pass(3600);
+
+        self::assertSame(0, $this->asked());
     }
 
     /**

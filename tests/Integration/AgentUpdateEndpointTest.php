@@ -118,6 +118,7 @@ final class AgentUpdateEndpointTest extends TestCase
             'v'      => 0,
             'system' => (string) self::SYSTEM_ID,
             'agent'  => 'lac-agent ' . $version . ' windows/386 go1.27.5',
+            'capabilities' => ['liveEvent', 'program'],
             'run'    => 'u' . $version,
         ]));
         $this->standBy();

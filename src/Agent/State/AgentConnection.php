@@ -107,6 +107,22 @@ final readonly class AgentConnection
     }
 
     /**
+     * The program as people know it, "LMXControl 1.2.3"; what it said of itself when that has no version.
+     */
+    public function programName(): ?string {
+        $version = $this->programVersion();
+        if ($version !== null) {
+            return 'LMXControl ' . $version;
+        }
+        return $this->agent === '' ? null : $this->agent;
+    }
+
+    /** Whether the program can be told to take over, stop and start the console (`hello.capabilities`). */
+    public function controlsConsoleProgram(): bool {
+        return in_array('program', $this->capabilities, true);
+    }
+
+    /**
      * The architecture of the program's Windows build, or null when it did not say one.
      */
     public function programArchitecture(): ?string {
@@ -114,10 +130,14 @@ final readonly class AgentConnection
     }
 
     /**
-     * Whether the program can replace itself: a released Windows build. A development build never does.
+     * Whether the program can replace itself with the release of this LAC: a released Windows build that is already
+     * LMXControl (capability `program`). A development build never does, and neither does a program of before that name:
+     * it refuses the new file and would download it again and again; it is installed anew on the console PC.
      */
     public function updatesItself(): bool {
-        return $this->programArchitecture() !== null && ! in_array($this->programVersion(), [null, 'dev'], true);
+        return $this->controlsConsoleProgram()
+               && $this->programArchitecture() !== null
+               && ! in_array($this->programVersion(), [null, 'dev'], true);
     }
 
     /**

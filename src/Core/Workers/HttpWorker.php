@@ -9,6 +9,8 @@ use App\GameModels\StaticCache;
 use App\Http\Controllers\Health;
 use App\Services\FontAwesomeManager;
 use App\Services\HealthCheck;
+use Lsr\Core\Requests\Request;
+use Lsr\Core\Routing\Exceptions\ModelNotFoundException;
 use Lsr\Interfaces\RequestInterface;
 use Lsr\Roadrunner\ErrorHandlers\HttpErrorHandler;
 use Lsr\Roadrunner\Lifecycle\MemoryGuard;
@@ -20,6 +22,8 @@ class HttpWorker extends \Lsr\Roadrunner\Workers\HttpWorker
 {
     private ?LoggerInterface $workerLogger = null;
 
+    private readonly HttpErrorHandler $missingRecord;
+
     public function __construct(
         HttpErrorHandler                    $error500Handler,
         HttpErrorHandler                    $error403Handler,
@@ -30,6 +34,22 @@ class HttpWorker extends \Lsr\Roadrunner\Workers\HttpWorker
         private readonly ?MemoryGuard       $memoryGuard = null,
     ) {
         parent::__construct($error500Handler, $error403Handler, $error404Handler, $error405Handler);
+        $this->missingRecord = $error404Handler;
+    }
+
+    /**
+     * An address that names a record the database does not have answers 404; the parent knows only unknown addresses
+     * and reports this as an error of the application.
+     */
+    #[Override]
+    public function handleError(Throwable $error): void {
+        if ($error instanceof ModelNotFoundException) {
+            $request = $this->app->getRequest();
+            assert($request instanceof Request);
+            $this->respond($this->missingRecord->showError($request, $error));
+            return;
+        }
+        parent::handleError($error);
     }
 
     #[Override]

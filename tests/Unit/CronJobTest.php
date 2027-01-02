@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Cron\CronJob;
+use App\Cron\GamesSyncJob;
+use App\GameModels\Game\PrintStyle;
+use App\GameModels\StaticCache;
 use DateTimeImmutable;
 use Lsr\Scheduler\SchedulerJobContext;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Spiral\RoadRunner\Metrics\Metrics;
+use stdClass;
 
 final class CronJobTest extends TestCase
 {
@@ -59,6 +63,26 @@ final class CronJobTest extends TestCase
     }
 
     #[Test]
+    public function a_failed_games_sync_leaves_no_output_buffer_open(): void {
+        $counted = [];
+        $metrics = $this->createStub(Metrics::class);
+        $metrics->method('add')->willReturnCallback(static function (string $name) use (&$counted): void {
+            $counted[] = $name;
+        });
+        $level = ob_get_level();
+
+        // Without a database the sync fails; the scheduler lives on and must not collect buffers.
+        new GamesSyncJob($metrics)->run(new SchedulerJobContext('sync', new DateTimeImmutable(), null));
+
+        $left = ob_get_level() - $level;
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+        self::assertContains('cron_job_error', $counted);
+        self::assertSame(0, $left);
+    }
+
+    #[Test]
     public function a_job_that_succeeds_counts_no_error(): void {
         $metrics = $this->createMock(Metrics::class);
         $metrics->expects(self::never())->method('add');
@@ -72,5 +96,30 @@ final class CronJobTest extends TestCase
         };
 
         $job->run(new SchedulerJobContext('fine', new DateTimeImmutable(), null));
+    }
+    #[Test]
+    public function a_job_starts_without_what_the_run_before_kept_of_the_game_models(): void {
+        $seen = new stdClass();
+        $job = new readonly class ($this->createStub(Metrics::class), $seen) extends CronJob {
+            public function __construct(Metrics $metrics, private stdClass $seen) {
+                parent::__construct($metrics);
+            }
+
+            protected function metricLabel(): string {
+                return 'statics';
+            }
+
+            protected function execute(): void {
+                $this->seen->kept = PrintStyle::$gotVars;
+            }
+        };
+        PrintStyle::$gotVars = true;
+        try {
+            $job->run(new SchedulerJobContext('statics', new DateTimeImmutable(), null));
+
+            self::assertFalse($seen->kept, 'The job saw what an earlier run kept.');
+        } finally {
+            StaticCache::clear();
+        }
     }
 }

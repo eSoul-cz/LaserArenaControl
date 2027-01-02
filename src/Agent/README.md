@@ -66,6 +66,13 @@ answers `check` (format 1), `v`, `time`, `systemMatches` (the comparison `hello`
 token was heard within twice the heartbeat, in a session opened with the current token). It only reads: it opens no session, takes no queued command and does not count
 as a sign of life. An older LAC answers `404`.
 
+**Two programs with one token.** The agent names its run in `X-Agent-Run` on every request. A request of a run whose
+session a newer `hello` took over means both programs are running: while the newer one is heard from, the older one's
+messages and polls are answered with nothing (its state and hits do not mix into the current game, and no command reaches
+it), and `GET /api/agents` says `conflict: {machine, other}`, which the new game page shows as a warning. Once the newer
+one is silent for twice the heartbeat, the older one is told to say `hello` again and takes over. A program that names no
+run is taken as before. Result uploads are accepted from either: the same content is imported once.
+
 ## Commands to the agent (LAC-34)
 
 `load`, `loadStart`, `start`, `end`, `status`, `retryDownload`, `cancelDownload` (and `update`) are sent by
@@ -147,7 +154,10 @@ What the live state forgets after 6 hours is kept for every game (`App\Agent\Tim
 
 - **On arrival** the intake writes `phase`, `hit`, `power`, `pods`, `lives`, `noShots` and `podHit` to `live_events` before it confirms
   the batch (one insert, unique by system, run and `seq`). If that fails, the request fails and the agent sends the batch
-  again. A `ranking` (player names), `remaining`, `scores` and `peers` are not kept.
+  again. A `ranking` (player names), `remaining`, `scores` and `peers` are not kept. What LAC did not hear is noted
+  there as a `gap` (`FeedGap`): events the numbers of the feed show as lost (`lost`), and a `peers` of a partial game,
+  with an empty list, as the agent sends when it has the console's bus again (`bus`); a list that only
+  changes in a partial game notes nothing.
 - **At import** `GameTimelines::attach()` takes the games of the feed with the file's name that started within 5 s of the
   result's start (one without a start, after an agent restart, only when every event lies inside the played time), builds
   the timeline (`TimelineBuilder`) and saves it to `game_events` and `game_timelines` under the game's code, replacing what
@@ -159,7 +169,16 @@ What the live state forgets after 6 hours is kept for every game (`App\Agent\Tim
 - **Rows**: a hit by a mine (unit 53 to 60) is a `podHit` of the pack, a hit on a mine a `hit` with the unit as target; a
   `late` hit counts but has no usable time; every minipod of `pods` is a `pod` row; a `noShots` of a pack that had already
   hit another is a `status` row (no shots yet: the pack dropped out), one before its first hit is no row. Vests without a result keep their
-  events. Nothing derived (scores, lead changes) is stored.
+  events. Nothing derived (scores, lead changes) is stored. A hit, and a `podHit`, keeps the team its target was in
+  (`targetTeam`).
+- **Gaps**: a `gap` row says from when to when the timeline misses events and why, so nothing reads the silence as a
+  time when nothing happened. It starts at the last thing heard before it. An agent that joined the running game: from
+  the start (`LateStart`). The console's bus lost and back: `BusLost`. Lost events: `EventsLost`. Before another run of
+  the agent is heard: `AgentDown`, or `EventsLost` for a run that is back after a second program had its session. From
+  the last event to the end when the feed never said the game ended: `AgentDown`; only when the feed had a phase of the
+  game and then fell silent for more than 30 s before the end of the result file. A bus lost and not back before the
+  agent's last word looks the same and is told the same way until the bus is heard again. Gaps are placed, as the events,
+  by the console PC's clock alone, so one set wrong moves nothing.
 - **Cleanup**: the job `liveEventsCleanup` removes kept events after 30 days and logs how many fitted no imported game.
   The timelines stay.
 
@@ -272,7 +291,8 @@ ever blocks a game.
 `GET /api/agents` lists every system with the state of its agent: `none` (no agent registered), `offline` (registered, not
 heard from for twice the heartbeat, or never), `online`, with the agent version, the console state and phase, the game,
 the queue the agent reports and the last result. The settings page of a system shows the same, and `control` (the agent drives the console) and `clockSkew`
-(seconds, when the clocks differ by more than 2 s) are in the answer too. The state is in
+(seconds, when the clocks differ by more than 2 s) are in the answer too. The live view and the hidden end count a game's time by the console PC's clock: the
+difference is taken off LAC's time, so a clock set wrong shifts neither the countdown nor the moment the end is hidden. The state is in
 Redis (`lac:agent:<device id>:connection`, kept 7 days), shared by every worker.
 
 ## Answers to the open questions of the protocol draft

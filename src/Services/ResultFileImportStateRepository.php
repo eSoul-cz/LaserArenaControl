@@ -205,7 +205,6 @@ readonly class ResultFileImportStateRepository
                 'queued_at' => $now,
                 'processing_version' => null,
                 'processing_started_at' => null,
-                'retry_at' => null,
                 'attempts%sql' => 'attempts + 1',
             ],
             [
@@ -238,6 +237,24 @@ readonly class ResultFileImportStateRepository
         )->fetchPairs('status', 'files');
 
         return $counts;
+    }
+
+    /**
+     * How many seconds ago the newest result file of each system type was first seen, for the types that had a new one
+     * in the last day. A file that changes or is imported again is not new.
+     *
+     * @return array<string, int>
+     * @throws Exception
+     */
+    public function newestFileAges(): array {
+        /** @var array<string, int|string> $ages */
+        $ages = DB::query(
+            'SELECT [system], TIMESTAMPDIFF(SECOND, MAX([created_at]), NOW()) AS [age] FROM %n
+             WHERE [created_at] >= NOW() - INTERVAL 1 DAY GROUP BY [system]',
+            self::TABLE,
+        )->fetchPairs('system', 'age');
+
+        return array_map(static fn (int|string $age): int => max(0, (int) $age), $ages);
     }
 
     /**

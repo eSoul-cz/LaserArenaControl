@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Agent\State\AgentConnection;
+use App\Agent\State\AgentStateStore;
 use App\Core\App;
 use App\Gate\Hiding\HidingMode;
 use App\Gate\Hiding\ResultsHiding;
+use App\Http\Controllers\Api\GameLoading;
 use App\Models\System;
 use App\Models\SystemType;
 use App\Tools\GameLoading\Evo6GameLoader;
 use App\Tools\GameLoading\GameLoader;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RedisException;
 use Spiral\RoadRunner\Metrics\Metrics;
 use Tests\Support\InProcessClient;
+use Tests\Support\RecordingLogger;
 
 /**
  * The load request of the new game page (`assets/js/game-form`), which sends the old form's fields as JSON: the stored
@@ -60,8 +66,8 @@ final class NewGameLoadTest extends TestCase
             $container->removeService($name);
             $container->addService($name, $silent);
         }
-        // The loaders keep the metrics they were made with: make them again.
-        foreach ([...$container->findByType(GameLoader::class), Evo6GameLoader::DI_NAME] as $name) {
+        // The loaders keep the metrics they were made with, and the controller its loader: make them again.
+        foreach ($this->loadServices() as $name) {
             $container->removeService($name);
         }
     }
@@ -74,7 +80,7 @@ final class NewGameLoadTest extends TestCase
                 $container->addService($name, $service);
             }
         }
-        foreach ([...$container->findByType(GameLoader::class), Evo6GameLoader::DI_NAME] as $name) {
+        foreach ($this->loadServices() as $name) {
             $container->removeService($name);
         }
         $this->system->delete();
@@ -85,11 +91,23 @@ final class NewGameLoadTest extends TestCase
         rmdir($this->loadDir);
     }
 
+    /** @return list<string> The services a load request goes through that keep what they were made with */
+    private function loadServices(): array {
+        $container = App::getContainer();
+
+        return [
+            ...$container->findByType(GameLoading::class),
+            ...$container->findByType(GameLoader::class),
+            Evo6GameLoader::DI_NAME,
+        ];
+    }
+
     #[Test]
     public function the_load_request_of_the_page_writes_the_load_file(): void {
         $body = file_get_contents(self::BODY);
         self::assertIsString($body);
 
+        $before = time();
         $response = InProcessClient::send('POST', '/api/game/load/' . $this->system->id, $body);
 
         $answer = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
@@ -97,6 +115,10 @@ final class NewGameLoadTest extends TestCase
         // What the console is told to load: the seeded mode's name with the chosen variations.
         self::assertSame('1-TEAM-DEATHMACH-BM-L9', $answer['values']['mode']);
         self::assertSame('1', $answer['values']['group']);
+
+        // The alert for a silent console program reads when the system was last used
+        $state = App::getServiceByType(AgentStateStore::class);
+        self::assertGreaterThanOrEqual($before, $state?->lastLoadAt((int) $this->system->id)?->getTimestamp());
 
         $file = file_get_contents($this->loadDir . '0000.game');
         self::assertIsString($file);
@@ -132,6 +154,45 @@ final class NewGameLoadTest extends TestCase
         self::assertSame('Příliš Žluťoučký', $meta['p2n']);
         self::assertSame('9-TST01', $meta['p3u']);
         self::assertSame([1, 2, 3, 5], $meta['vests']);
+    }
+
+    #[Test]
+    public function a_load_that_cannot_be_remembered_still_loads(): void {
+        $store = new class implements AgentStateStore {
+            public function connection(int $deviceId): ?AgentConnection {
+                return null;
+            }
+
+            public function saveConnection(int $deviceId, AgentConnection $connection): void {
+            }
+
+            public function recordLoad(int $systemId, DateTimeImmutable $at): void {
+                throw new RedisException('MISCONF Redis is configured to save RDB snapshots');
+            }
+
+            public function lastLoadAt(int $systemId): ?DateTimeImmutable {
+                return null;
+            }
+        };
+        $logger = new RecordingLogger();
+        $container = App::getContainer();
+        // The loader of the requests below; tearDown() makes the application's own again
+        $loader = $container->createInstance(GameLoader::class, ['agentState' => $store, 'logger' => $logger]);
+        $container->removeService('gamesLoad');
+        $container->addService('gamesLoad', $loader);
+        $body = file_get_contents(self::BODY);
+        self::assertIsString($body);
+
+        foreach ([1, 2] as $attempt) {
+            $response = InProcessClient::send('POST', '/api/game/load/' . $this->system->id, $body);
+
+            self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+            self::assertFileExists($this->loadDir . '0000.game');
+            unlink($this->loadDir . '0000.game');
+        }
+
+        // Once for the outage, not once for each load
+        self::assertSame(['The time of a load was not stored.'], array_column($logger->records, 'message'));
     }
 
     /** @param string $body The load request of the page */

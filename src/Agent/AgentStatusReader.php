@@ -61,11 +61,16 @@ readonly class AgentStatusReader
             && $this->clock->now()->getTimestamp() - $connection->lastSeenAt->getTimestamp()
             <= AgentMessageHandler::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds;
 
+        // A second program calls at least every long poll and heartbeat; silent longer, it is gone.
+        $other = $online && $connection->otherSeenAt !== null
+            && $this->clock->now()->getTimestamp() - $connection->otherSeenAt->getTimestamp() <= 4 * $this->heartbeatSeconds;
+
         return new AgentStatus(
             $online ? AgentStatus::ONLINE : AgentStatus::OFFLINE,
             $device,
             $connection,
             $lastSeen ?? $device->lastSeenAt,
+            $other ? ['machine' => $connection->machine, 'other' => $connection->otherMachine] : null,
         );
     }
 }

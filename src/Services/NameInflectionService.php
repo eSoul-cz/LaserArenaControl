@@ -36,7 +36,6 @@ class NameInflectionService
         6 => ['m' => [], 'f' => [], 'o' => []],
         7 => ['m' => [], 'f' => [], 'o' => []],
     ];
-    private static bool $checkedLang;
 
     public static function nominative(string $name): string {
         return $name;
@@ -134,11 +133,7 @@ class NameInflectionService
     }
 
     private static function checkLang(): bool {
-        if (isset(self::$checkedLang)) {
-            return self::$checkedLang;
-        }
-        self::$checkedLang = in_array(App::getShortLanguageCode(), self::INFLECTION_LANGUAGES, true);
-        return self::$checkedLang;
+        return in_array(App::getShortLanguageCode(), self::INFLECTION_LANGUAGES, true);
     }
 
     /**

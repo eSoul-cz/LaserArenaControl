@@ -35,6 +35,10 @@ services:
 	groups.phoneJoin: App\Groups\Application\PhoneJoin
 	groups.operatorWins: App\Groups\Application\OperatorWins
 	groups.tabletAccounts: App\Groups\Application\TabletAccounts
+	# Sending the groups to LaserLiga
+	groups.syncRepository: App\Groups\Infrastructure\GroupSyncRepository
+	groups.syncMessage: App\Groups\Application\GroupSyncMessage
+	groups.sync: App\Groups\Application\GroupSync
 
 search:
 	groups.controllers:

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Workers;
 
+use App\GameModels\StaticCache;
 use Override;
 use Psr\Log\LoggerInterface;
 use Spiral\RoadRunner\Jobs\Task\ReceivedTaskInterface;
@@ -21,9 +22,12 @@ class JobsWorker extends \Lsr\Roadrunner\Workers\JobsWorker
     #[Override]
     public function handleTask(ReceivedTaskInterface $task): void {
         SavedSettings::reload();
+        // As for a request (HttpWorker): what the game models cached belongs to one task
+        StaticCache::clear();
         try {
             parent::handleTask($task);
         } finally {
+            StaticCache::clear();
             OpenTransaction::rollback($this->workerLogger ?? $this->app->getLogger(), 'the job ' . $task->getName());
         }
     }

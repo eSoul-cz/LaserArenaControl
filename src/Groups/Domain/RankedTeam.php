@@ -8,8 +8,9 @@ namespace App\Groups\Domain;
 final readonly class RankedTeam
 {
     /**
-     * @param int|null     $teamId Null for people who played together and are no team of the group
-     * @param list<string> $people Their names
+     * @param int|null                           $teamId Null for people who played together and are no team of the group
+     * @param list<string>                       $people Their names
+     * @param list<array{code:string,color:int}> $sides  The sides of the games the line counts
      */
     public function __construct(
         public int    $place,
@@ -23,6 +24,7 @@ final readonly class RankedTeam
         public int    $losses,
         public int    $score,
         public int    $games,
+        public array  $sides = [],
     ) {
     }
 }

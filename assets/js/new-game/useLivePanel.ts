@@ -18,6 +18,8 @@ interface AgentState {
     control: boolean;
     /** Seconds the console PC's clock differs from LAC's, when more than it may. */
     clockSkew: number | null;
+    /** Set while a second program uses the same token; `machine` is the computer LAC listens to. */
+    conflict: { machine: string } | null;
 }
 
 /** The feed's topic on the same hub as the arena's events (`LiveUpdate::topic()`). */
@@ -58,10 +60,16 @@ export function useLivePanel(systemId: number, eventsUrl: string) {
         }
     }
 
+    let asked = 0;
+    let shown = 0;
     async function loadAgents(): Promise<void> {
         if (document.hidden) return;
+        const turn = ++asked;
         try {
             const { agents } = await request<{ agents: AgentState[] }>('/api/agents');
+            // An answer slower than the one after it is old news.
+            if (turn < shown) return;
+            shown = turn;
             agent.value = agents.find((candidate) => candidate.system.id === systemId) ?? null;
             if (agent.value !== null && agent.value.state !== 'none') start();
         } catch {
@@ -84,7 +92,8 @@ export function useLivePanel(systemId: number, eventsUrl: string) {
     const agentName = computed(() => agent.value?.agent ?? '');
     const programLost = computed(() => agent.value?.control === true && agent.value.state === 'offline');
     const clockSkew = computed(() => agent.value?.clockSkew ?? null);
+    const conflict = computed(() => agent.value?.conflict ?? null);
     const settingsUrl = `/settings/systems?system=${systemId}`;
 
-    return { agentState, agentName, snapshot, programLost, clockSkew, settingsUrl };
+    return { agentState, agentName, snapshot, programLost, clockSkew, conflict, settingsUrl };
 }

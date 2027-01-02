@@ -33,13 +33,32 @@ A group keeps its id and its row in `game_groups`, so LaserLiga, photos, prints 
   account, else by the name; who is new joins the group. They owe the game like anybody else.
 - A game given to a group from the game list links its players as taking a group over does: by the account, else by the
   name, else as a new person. Moved to another group or taken out, the old group's people no longer play it; what they
-  paid for it goes to who plays it now, or stays with them as paid ahead.
+  paid for it goes to who plays it now, or stays with them as paid ahead. A stored game keeps the names of when it was
+  played, so here a name also finds the one person who played under it before (renamed since, or merged into another);
+  a name two people have had is not guessed between.
 - Which games are paid is worked out from the payments: a game paid ahead pays the person's oldest unpaid game.
   A game that runs or is loaded is paid under its load, and the import makes that the payment of the result.
 - A result the staff gave to another person, or to nobody, stays: another import of the file does not bring the old name
   back, saving the game's group again does not link a result of nobody by its name, and LaserLiga's account of that vest is not put on it again.
 - The session group keeps the payments. A payment saved through the old group endpoint (`POST /gameGroups/{id}`) is
   copied to it: what it adds to the paid games of a name, or takes off.
+
+## Sending to LaserLiga
+
+With the address and the key of LaserLiga set, a changed group goes to `POST /api/session-groups` within seconds (job
+`groupSync`): its name and whether it is archived, its people with the account code of those who have one, its teams,
+its finished games with who wore which vest, and the ranking exactly as LAC shows and prints it.
+
+Nothing else leaves the arena: no payment, price or reservation, no stars, preferred vest, label of its own, free or
+paused mark, no queue, tablet or code to join.
+
+- What is sent is the present state: one message replaces the group on LaserLiga. While LaserLiga cannot be reached the
+  group waits and is sent once it can; a LaserLiga that does not know the address yet (404) is asked again after an
+  hour, so **update LaserLiga first**.
+- A deleted group is removed from LaserLiga.
+- The groups there are when this version is installed are not sent. Only one that changes afterwards goes out, so no
+  history is uploaded at once; archiving by the daily clean-up alone does not count.
+- The printed sheet's QR code opens the group's page once LaserLiga named it, until then the latest game of the group.
 
 ## Code
 

@@ -36,11 +36,15 @@ class App extends \Lsr\Core\App
      */
     #[Override]
     public function run(): ResponseInterface {
-        $switch = self::getServiceByType(UnifiedGamesSwitch::class);
         $request = $this->getRequest();
-        if ($switch?->enabled === true && ! ($request instanceof Request && $request->getStaticFilePath() !== null)) {
+        if ($request instanceof Request && $request->getStaticFilePath() !== null) {
+            return parent::run();
+        }
+
+        if (self::getServiceByType(UnifiedGamesSwitch::class)?->enabled === true) {
             $page = self::getServiceByType(UnverifiedSwitchPage::class);
             assert($page instanceof UnverifiedSwitchPage);
+            // The page answers before the parent sets the language of the request
             $this->translations->setLang($this->getDesiredLanguageCode());
             $blocked = $page->response($request);
             if ($blocked !== null) {

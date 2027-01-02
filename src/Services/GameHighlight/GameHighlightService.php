@@ -24,10 +24,12 @@ use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
 use Lsr\Caching\Cache;
 use Lsr\Db\DB;
+use Lsr\Roadrunner\Lifecycle\ResettableInterface;
+use Override;
 use RuntimeException;
 use Throwable;
 
-class GameHighlightService
+class GameHighlightService implements ResettableInterface
 {
     public const  string TABLE = 'game_highlights';
     public const string PLAYER_REGEXP = '/@([^@]+)@(?:<([^@]+)>)?/';
@@ -66,6 +68,15 @@ class GameHighlightService
                 $this->teamCheckers[] = $checker;
             }
         }
+    }
+
+    /**
+     * The players found belong to the games of one request or task: a worker keeps this service, and the game may be
+     * imported again or a player renamed before the next one.
+     */
+    #[Override]
+    public function reset(): void {
+        $this->playerCache = [];
     }
 
     /**

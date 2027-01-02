@@ -55,6 +55,11 @@ scheduler:
 			every: '5 seconds'
 			task: @cron.groupPhone
 			group: liga
+		groupSync:
+			# Sends the changed session groups to LaserLiga; does nothing while the groups are off or nothing changed
+			every: '10 seconds'
+			task: @cron.groupSync
+			group: liga
 		resultsImport:
 			# Replaces the RoadRunner file watcher (D-36): only files the console finished writing are imported
 			every: '5 seconds'

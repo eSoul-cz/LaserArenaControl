@@ -20,6 +20,8 @@ readonly class ResultFileImportResult
         public string $unfinishedEvent = '',
         public bool   $empty = false,
         public bool   $saveFailed = false,
+        /** The save failed on a number outside its column's range: only then is it tried again */
+        public bool   $outOfRange = false,
     ) {
     }
 
@@ -59,7 +61,7 @@ readonly class ResultFileImportResult
      * @template SourceGame of Game
      * @param SourceGame $game
      */
-    public static function saveFailed(Game $game): self {
-        return new self(game: $game, saveFailed: true);
+    public static function saveFailed(Game $game, bool $outOfRange = false): self {
+        return new self(game: $game, saveFailed: true, outOfRange: $outOfRange);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tools\GameLoading;
 
+use App\Agent\State\AgentStateStore;
 use App\Core\App;
 use App\Game\Application\LoadSnapshotRecorder;
 use App\Gate\Hiding\ResultsHiding;
@@ -11,17 +12,25 @@ use App\Groups\Application\GameLinks;
 use App\Models\System;
 use App\Models\SystemType;
 use InvalidArgumentException;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 class GameLoader
 {
     /** @var array<string, LoaderInterface> */
     private array $loaders = [];
+    /** An outage of the store is logged when it starts, not with every load */
+    private bool $loadNotRemembered = false;
+
 
     public function __construct(
         private readonly LoadSnapshotRecorder $snapshots,
         private readonly ResultsHiding        $hiding,
         private readonly GameLinks            $groupLinks,
+        private readonly AgentStateStore      $agentState,
+        private readonly ClockInterface       $clock,
+        private readonly LoggerInterface      $logger,
     ) {
     }
 
@@ -36,7 +45,12 @@ class GameLoader
             throw new InvalidArgumentException('Cannot find loader for system - ' . $system);
         }
 
-        $meta = $loader->loadGame($data);
+        try {
+            $meta = $loader->loadGame($data);
+        } finally {
+            // After the load file, so that it never waits for this; in `finally`, so that a failed load counts too
+            $this->rememberLoad((int) $loader->system->id);
+        }
         // After the load file is written: what is kept about the load never delays or stops it
         $this->snapshots->record(
             $loader->system->type,
@@ -47,6 +61,21 @@ class GameLoader
         $this->groupLinks->loaded($loader->system, $meta, $data);
 
         return $meta;
+    }
+
+    /**
+     * The alert for a silent console program asks whether the arena works. Not being able to tell it never stops a load.
+     */
+    private function rememberLoad(int $systemId): void {
+        try {
+            $this->agentState->recordLoad($systemId, $this->clock->now());
+            $this->loadNotRemembered = false;
+        } catch (Throwable $e) {
+            if ( ! $this->loadNotRemembered) {
+                $this->logger->warning('The time of a load was not stored.', ['exception' => $e]);
+            }
+            $this->loadNotRemembered = true;
+        }
     }
 
     /**

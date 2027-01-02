@@ -232,13 +232,16 @@ final readonly class GameLinks
             foreach ($game->players() as $player) {
                 if ($player->rosterMemberId !== null && ($owners[$player->rosterMemberId] ?? null) === $from) {
                     $left[$player->vest] = $player->rosterMemberId;
+                    // The game keeps this name: by it the game finds them when it comes back
+                    $this->repository->rememberName($player->rosterMemberId, mb_substr(trim($player->name), 0, 50));
                     $player->rosterMemberId = null;
                 }
             }
             $this->repository->forgetPlayedAs($game->code, $from);
         }
         if ($to !== null && in_array($to, $groups, true)) {
-            $this->byName($to, $game);
+            // A game given by hand is an old one: its names may be ones its players had then
+            $this->byName($to, $game, formerNames: true);
             foreach ($game->players() as $player) {
                 if (isset($left[$player->vest]) && $player->rosterMemberId !== null) {
                     $this->repository->movePayment($left[$player->vest], $player->rosterMemberId, $game->code);
@@ -252,6 +255,36 @@ final readonly class GameLinks
         }
 
         return $revisions;
+    }
+
+    /**
+     * A stored game was edited: a new revision of the groups it was a game of and of those it is one now, so that what
+     * is made of their games (the message to LaserLiga) is made again. Inside the edit of the game, in its transaction.
+     *
+     * @param int|null  $from    The group of the game before the edit
+     * @param list<int> $members The people on its vests before the edit
+     */
+    public function edited(Game $game, ?int $from, array $members): void {
+        if ( ! $this->switch->enabled) {
+            return;
+        }
+        $groups = [];
+        if ($from !== null || $members !== []) {
+            $groups = $this->repository->sessionGroups($from, $members);
+        }
+        $after = self::onVests($game);
+        if ($game->groupId !== null || $after !== []) {
+            $groups = array_unique([...$groups, ...$this->repository->sessionGroups($game->groupId, $after)]);
+        }
+        sort($groups);
+        foreach ($groups as $groupId) {
+            $this->repository->bump($groupId);
+        }
+    }
+
+    /** @return list<int> The people of session groups on the vests of the game */
+    public static function onVests(Game $game): array {
+        return array_values(array_filter(array_map(static fn (Player $player) => $player->rosterMemberId, $game->players())));
     }
 
     /**
@@ -499,8 +532,10 @@ final readonly class GameLinks
     /**
      * Who is nobody's yet becomes a person of the group, by the account, else by the name. A result the staff gave to
      * nobody keeps the name, and stays nobody's.
+     *
+     * @param bool $formerNames The names of the game may be old ones, see {@see self::people()}
      */
-    private function byName(int $groupId, Game $game): void {
+    private function byName(int $groupId, Game $game, bool $formerNames = false): void {
         $players = array_values(array_filter(
             $game->players(),
             static fn (Player $player) => trim($player->name) !== ''
@@ -516,7 +551,7 @@ final readonly class GameLinks
                 'team'   => null,
             ],
             $players,
-        ));
+        ), $formerNames);
         foreach ($players as $player) {
             $player->rosterMemberId ??= $vests[$player->vest] ?? null;
         }
@@ -527,11 +562,14 @@ final readonly class GameLinks
      * has no other account), else a new one. Every account is given out before any name. Two rows of one name are two
      * people.
      *
+     * With former names, a name also finds the one person who played under it before: renamed since, or merged into
+     * another. A name two people have had finds neither this way.
+     *
      * @param list<FormRow> $rows
      *
      * @return array<int,int> Person by vest
      */
-    private function people(int $groupId, array $rows): array {
+    private function people(int $groupId, array $rows, bool $formerNames = false): array {
         $vests = [];
         $known = $this->repository->memberGroups(array_values(array_filter(array_column($rows, 'person'))));
         foreach ($rows as $row) {
@@ -559,15 +597,21 @@ final readonly class GameLinks
                 $vests[$row['vest']] = $member->id;
             }
         }
-        // The whole name ("Karel 2"), then the name without what tells namesakes apart: the second "Karel" of a form is
-        // the second Karel of the group, not a third one
-        foreach ([static fn (MemberRow $member) => $member->displayName(), static fn (MemberRow $member) => $member->name] as $nameOf) {
+        $former = $formerNames && $rows !== [] ? $this->playedUnder($groupId) : [];
+        // The whole name ("Karel 2"), then a former one, then the name without what tells namesakes apart: the second
+        // "Karel" of a form is the second Karel of the group, not a third one
+        $passes = [
+            static fn (MemberRow $member, string $key) => NameKey::of($member->displayName()) === $key,
+            static fn (MemberRow $member, string $key) => ($former[$key] ?? null) === [$member->id => true],
+            static fn (MemberRow $member, string $key) => NameKey::of($member->name) === $key,
+        ];
+        foreach ($passes as $goesBy) {
             foreach ($rows as $row) {
                 if (isset($vests[$row['vest']])) {
                     continue;
                 }
                 $key = NameKey::of($row['name']);
-                $member = array_find($free($row), static fn (MemberRow $member) => NameKey::of($nameOf($member)) === $key);
+                $member = array_find($free($row), static fn (MemberRow $member) => $goesBy($member, $key));
                 if ($member !== null) {
                     $vests[$row['vest']] = $member->id;
                 }
@@ -600,6 +644,18 @@ final readonly class GameLinks
         }
 
         return $vests;
+    }
+
+    /**
+     * @return array<string,array<int,true>> Who of the group has played under each name
+     */
+    private function playedUnder(int $groupId): array {
+        $names = [];
+        foreach ($this->repository->playedNames($groupId) as [$memberId, $name]) {
+            $names[NameKey::of($name)][$memberId] = true;
+        }
+
+        return $names;
     }
 
     /**

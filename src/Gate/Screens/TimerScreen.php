@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Gate\Screens;
 
-use App\Core\App;
 use App\Gate\Logic\ScreenTriggerType;
 use App\Gate\Models\GateScreenModel;
 use App\Gate\Settings\GateSettings;
@@ -61,8 +60,7 @@ class TimerScreen extends GateScreen implements WithSettings
             $screenModel = new GateScreenModel();
 
             if (isset($screenData['type']) && ( ! isset($screenModel->screenSerialized) || $screenData['type'] !== $screenModel->screenSerialized)) {
-                // @phpstan-ignore-next-line
-                $screenModel->setScreen(App::getService($screenData['type']));
+                $screenModel->setScreen(GateScreen::fresh($screenData['type']));
             }
             if (isset($screenData['trigger'])) {
                 $screenModel->setTrigger(ScreenTriggerType::from($screenData['trigger']));

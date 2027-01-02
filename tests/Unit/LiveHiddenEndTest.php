@@ -95,6 +95,18 @@ final class LiveHiddenEndTest extends TestCase
     }
 
     #[Test]
+    public function a_console_pc_with_a_slow_clock_does_not_have_the_end_taken_early(): void {
+        // LAC shows 19:14, the console PC 19:09: six minutes of the game remain, of which the last two are hidden.
+        $this->clock->modify('2026-12-23 19:14:00');
+        foreach ([1 => ['phase', ['phase' => 'playing', 'start' => '2026-12-23T19:00:00', 'plannedEnd' => '2026-12-23T19:15:00']], 2 => ['hit', ['t' => 540, 'shooter' => 3, 'target' => 1, 'at' => '2026-12-23T19:09:00']]] as $seq => [$event, $data]) {
+            $this->intake->accept(1, 'run', [new LiveEvent($seq, $event, $data, '2026-12-23T18:09:00.000Z', 1, '0007.game')], 300);
+        }
+
+        self::assertNull($this->store->game(1, 'run', 1)?->frozen);
+        self::assertSame([], array_filter($this->updates, static fn (LiveUpdate $update): bool => $update->secret));
+    }
+
+    #[Test]
     public function the_end_is_hidden_from_the_very_second_the_set_time_remains(): void {
         $this->playing();
 

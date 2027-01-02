@@ -217,7 +217,7 @@ readonly class GameTimelines
      */
     private function save(PlayedGame $game, array $events): void {
         $code = $game->code;
-        $recorded = TimelineBuilder::build($events, $game->start);
+        $recorded = TimelineBuilder::build($events, $game->start, $game->end);
         if ($recorded === []) {
             // The kept events are gone, or there never were any: what is stored stays, checked against the hits of now
             $stored = $this->timelines->find($code);

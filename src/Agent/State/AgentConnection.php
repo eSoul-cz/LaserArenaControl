@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\State;
 
+use App\Agent\AgentStatus;
 use DateTimeImmutable;
 
 /**
@@ -26,6 +27,8 @@ final readonly class AgentConnection
      * @param int|null $tokenRotatedAt When the token the session was opened with replaced an earlier one (Unix time);
      *                                 null for a device's first token
      * @param UpdateFailure|null $updateFailed The version the program rolled back and does not install again
+     * @param string $replacedRun The run whose session this one took over, with the computer it ran on
+     * @param DateTimeImmutable|null $otherSeenAt When a program of another run last called with the same token
      */
     public function __construct(
         public string            $session,
@@ -41,68 +44,56 @@ final readonly class AgentConnection
         public ?array            $lastResult = null,
         public ?int              $tokenRotatedAt = null,
         public ?array            $updateFailed = null,
+        public string            $replacedRun = '',
+        public string            $replacedMachine = '',
+        public ?DateTimeImmutable $otherSeenAt = null,
+        public string            $otherMachine = '',
     ) {
     }
 
+    /**
+     * How many seconds the clock of the console PC is behind LAC's (ahead: negative), as its last `state` showed it;
+     * 0 within {@see AgentStatus::CLOCK_TOLERANCE_SECONDS} and when nothing tells. The console's times (the starts and
+     * ends of games, their events) are by that clock.
+     */
+    public function clockOffset(): int {
+        $sent = $this->state['at'] ?? null;
+        $sentAt = is_string($sent) ? strtotime($sent) : false;
+        if ($this->stateAt === null || $sentAt === false) {
+            return 0;
+        }
+        $offset = $this->stateAt->getTimestamp() - $sentAt;
+        return abs($offset) > AgentStatus::CLOCK_TOLERANCE_SECONDS ? $offset : 0;
+    }
+
     public function withSeen(DateTimeImmutable $at): self {
-        return new self(
-            $this->session,
-            $this->agent,
-            $this->machine,
-            $this->run,
-            $this->console,
-            $this->capabilities,
-            $this->connectedAt,
-            $at,
-            $this->state,
-            $this->stateAt,
-            $this->lastResult,
-            $this->tokenRotatedAt,
-            $this->updateFailed,
-        );
+        return self::fromArray(['lastSeenAt' => $at->format(DATE_ATOM)] + $this->toArray());
     }
 
     /**
      * @param ConsoleState $state
      * @param UpdateFailure|null $updateFailed Null keeps what is known
      */
-    public function withState(array $state, DateTimeImmutable $at, ?array $updateFailed = null): self {
-        return new self(
-            $this->session,
-            $this->agent,
-            $this->machine,
-            $this->run,
-            $this->console,
-            $this->capabilities,
-            $this->connectedAt,
-            $at,
-            $state,
-            $at,
-            $this->lastResult,
-            $this->tokenRotatedAt,
-            $updateFailed ?? $this->updateFailed,
-        );
+    public function withState(array $state, DateTimeImmutable $at): self {
+        $stamp = $at->format(DATE_ATOM);
+        return self::fromArray(['state' => $state, 'stateAt' => $stamp, 'lastSeenAt' => $stamp] + $this->toArray());
     }
 
     /**
      * @param ResultState $result
      */
     public function withResult(array $result, DateTimeImmutable $at): self {
-        return new self(
-            $this->session,
-            $this->agent,
-            $this->machine,
-            $this->run,
-            $this->console,
-            $this->capabilities,
-            $this->connectedAt,
-            $at,
-            $this->state,
-            $this->stateAt,
-            $result,
-            $this->tokenRotatedAt,
-            $this->updateFailed,
-        );
+        return self::fromArray(['lastResult' => $result, 'lastSeenAt' => $at->format(DATE_ATOM)] + $this->toArray());
+    }
+
+    /**
+     * Another program of the same token still calls ({@see AgentMessageHandler::fromOtherProgram()}).
+     */
+    public function withOther(string $run, DateTimeImmutable $at): self {
+        return self::fromArray([
+            'otherSeenAt'  => $at->format(DATE_ATOM),
+            'otherMachine' => $run === $this->replacedRun ? $this->replacedMachine : '',
+        ] + $this->toArray());
     }
 
     /**
@@ -123,6 +114,10 @@ final readonly class AgentConnection
             'lastResult'     => $this->lastResult,
             'tokenRotatedAt' => $this->tokenRotatedAt,
             'updateFailed'   => $this->updateFailed,
+            'replacedRun'    => $this->replacedRun,
+            'replacedMachine' => $this->replacedMachine,
+            'otherSeenAt'    => $this->otherSeenAt?->format(DATE_ATOM),
+            'otherMachine'   => $this->otherMachine,
         ];
     }
 
@@ -154,6 +149,10 @@ final readonly class AgentConnection
             $result,
             isset($data['tokenRotatedAt']) ? (int) $data['tokenRotatedAt'] : null,
             $updateFailed,
+            (string) ($data['replacedRun'] ?? ''),
+            (string) ($data['replacedMachine'] ?? ''),
+            isset($data['otherSeenAt']) ? new DateTimeImmutable((string) $data['otherSeenAt']) : null,
+            (string) ($data['otherMachine'] ?? ''),
         );
     }
 }

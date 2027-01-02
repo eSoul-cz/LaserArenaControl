@@ -230,6 +230,58 @@ final class AgentCommandsTest extends TestCase
     }
 
     #[Test]
+    public function a_poll_that_a_newer_one_replaced_takes_no_command(): void {
+        $id = $this->agent->device->id;
+        $queue = new RedisAgentCommandQueue($this->redis, App::getServiceByType(ClockInterface::class));
+
+        // The network cut the connection of the older poll, LAC still waits in it; the agent has asked again since.
+        $pid = pcntl_fork();
+        self::assertNotSame(-1, $pid);
+        if ($pid === 0) {
+            try {
+                usleep(300000);
+                $other = new Redis();
+                $redis = App::getContainer()->getParameter('redis');
+                $other->connect($redis['host'], $redis['port']);
+                $newer = new RedisAgentCommandQueue($other, new NativeClock());
+                $newer->drain($id, 's', 1);
+                $newer->push($id, 's', new AgentCommand('c-start', AgentCommandType::START), 30);
+            } finally {
+                posix_kill(posix_getpid(), SIGKILL);
+            }
+        }
+
+        $older = $queue->drain($id, 's', 5);
+        pcntl_waitpid($pid, $status);
+
+        self::assertSame([], $older);
+        self::assertSame(['c-start'], array_map(static fn (AgentCommand $c): string => $c->id, $queue->drain($id, 's')), 'the command waits for the next request');
+    }
+
+    #[Test]
+    public function a_body_of_an_older_program_takes_no_command_of_the_newer_one(): void {
+        $send = fn (string $run, array $message): ResponseInterface => InProcessClient::send(
+            'POST',
+            '/api/agent/v0/messages',
+            json_encode($message, JSON_THROW_ON_ERROR) . "\n",
+            ['X-Device-Token' => $this->agent->token, 'X-Agent-Run' => $run, 'Content-Type' => 'application/x-ndjson'],
+        );
+        $send('old', ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'run' => 'old']);
+        $send('new', ['type' => 'hello', 'v' => 0, 'system' => (string) self::SYSTEM_ID, 'run' => 'new']);
+        $handler = App::getServiceByType(AgentMessageHandler::class);
+        self::assertInstanceOf(AgentMessageHandler::class, $handler);
+        $session = $handler->session($this->agent->device);
+        self::assertNotNull($session);
+        $id = $this->agent->device->id;
+        $this->queue->push($id, $session, new AgentCommand('c-start', AgentCommandType::START), 30);
+
+        $response = $send('old', ['type' => 'state', 'console' => 'STANDBY']);
+
+        self::assertSame('', (string) $response->getBody());
+        self::assertSame(['c-start'], array_map(static fn (AgentCommand $c): string => $c->id, $this->queue->drain($id, $session)));
+    }
+
+    #[Test]
     public function a_waiting_poll_wakes_when_a_command_is_queued(): void {
         $id = $this->agent->device->id;
         $queue = new RedisAgentCommandQueue($this->redis, App::getServiceByType(ClockInterface::class));

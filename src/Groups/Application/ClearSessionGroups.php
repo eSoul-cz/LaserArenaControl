@@ -8,6 +8,7 @@ use App\CQRS\CommandResponses\ClearGroupsCommandResponse;
 use App\Groups\Infrastructure\GroupMirror;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\GroupRow;
+use App\Groups\Infrastructure\GroupSyncRepository;
 use App\Groups\Infrastructure\MemberRow;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
@@ -24,11 +25,12 @@ final readonly class ClearSessionGroups
     private const string DELETE_EMPTY_AFTER = '-24 hours';
 
     public function __construct(
-        private GroupRepository $repository,
-        private GroupMirror     $mirror,
-        private GroupChanges    $changes,
-        private GroupDetails    $details,
-        private Tablets         $tablets,
+        private GroupRepository     $repository,
+        private GroupMirror         $mirror,
+        private GroupChanges        $changes,
+        private GroupDetails        $details,
+        private Tablets             $tablets,
+        private GroupSyncRepository $sent,
     ) {
     }
 
@@ -97,8 +99,13 @@ final readonly class ClearSessionGroups
                 return [true, null, $tablets];
             }
             $this->mirror->setActive($row->id, false);
+            $revision = null;
+            if ($row->adopted) {
+                $revision = $this->repository->bump($row->id);
+                $this->sent->archivedByItself($row->id, $revision);
+            }
 
-            return [false, $row->adopted ? $this->repository->bump($row->id) : null, $this->tablets->release($row->id)];
+            return [false, $revision, $this->tablets->release($row->id)];
         });
         if ($done === null) {
             return;

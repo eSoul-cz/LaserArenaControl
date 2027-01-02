@@ -8,6 +8,7 @@ import { fakeGroup, FakeGroups, fakePerson } from './fake';
 import PayPart from './PayPart.vue';
 import { useGroupStore } from './useGroupStore';
 
+vi.mock('@/design-system/ui/announce', async (original) => ({ ...(await original()), announce: vi.fn() }));
 vi.mock('@/includes/hub', () => ({ subscribeHub: vi.fn(() => () => {}) }));
 await loadTexts(['sessionGroups', 'shell', 'game']);
 

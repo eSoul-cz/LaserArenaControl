@@ -91,6 +91,50 @@ final class AgentMessageHandlerTest extends TestCase
     }
 
     #[Test]
+    public function a_second_program_with_the_same_token_is_ignored_and_remembered(): void {
+        $this->hello();
+        $hello = self::line(['type' => 'hello', 'v' => 0, 'agent' => 'lac-agent 0.1.0', 'system' => 'Písek', 'run' => 'beef', 'machine' => 'SPARE']);
+        // A hello of another run is not yet a second program: the program may just have been started again.
+        self::assertNull($this->handler->fromOtherProgram($this->device, 'beef', $hello));
+        $this->handler->handleBody($this->device, $hello);
+
+        // The replaced run goes on talking: its state and hits must not mix with the current one's.
+        $this->clock->sleep(5);
+        $state = self::line(['type' => 'state', 'console' => 'PLAYING']);
+        self::assertSame([], $this->handler->fromOtherProgram($this->device, '6f1c', $state));
+        self::assertNull($this->handler->fromOtherProgram($this->device, 'beef', $state));
+        self::assertNull($this->handler->fromOtherProgram($this->device, '', $state), 'a program that names no run is not told apart');
+
+        $connection = $this->store->connection($this->device->id);
+        self::assertSame('SPARE', $connection?->machine);
+        self::assertSame('2026-12-22T10:00:05+00:00', $connection?->otherSeenAt?->format(DATE_ATOM));
+        self::assertNull($connection?->state);
+    }
+
+    #[Test]
+    public function a_body_of_the_old_run_that_waited_for_the_new_hello_is_not_written_into_its_session(): void {
+        $this->hello();
+        $this->handler->handleBody($this->device, self::line(['type' => 'hello', 'v' => 0, 'system' => 'Písek', 'run' => 'beef']));
+
+        $answer = $this->handler->handleRequest($this->device, self::line(['type' => 'state', 'console' => 'PLAYING']), '6f1c');
+        self::assertTrue($answer->ofOtherProgram);
+        self::assertSame([], $answer->messages);
+
+        self::assertNull($this->store->connection($this->device->id)?->state);
+    }
+
+    #[Test]
+    public function the_older_program_takes_over_once_the_newer_one_is_silent(): void {
+        $this->hello();
+        $this->handler->handleBody($this->device, self::line(['type' => 'hello', 'v' => 0, 'system' => 'Písek', 'run' => 'beef']));
+
+        $this->clock->sleep(31);
+
+        $answers = $this->handler->fromOtherProgram($this->device, '6f1c', '');
+        self::assertSame('invalid', $answers[0]['code'] ?? null, 'told to say hello again');
+    }
+
+    #[Test]
     public function the_system_may_be_named_by_id_or_name_in_any_case(): void {
         self::assertSame('welcome', $this->hello('3')['type']);
         self::assertSame('welcome', $this->hello('PÍSEK')['type']);
@@ -313,6 +357,21 @@ final class AgentMessageHandlerTest extends TestCase
         self::assertFalse($view?->interrupted);
         self::assertFalse($view->busLost);
         self::assertSame('11:00', $view->incompleteSince);
+    }
+
+    #[Test]
+    public function the_time_of_a_running_game_is_counted_by_the_clock_of_the_console_pc(): void {
+        $this->hello();
+        // The PC is 5 minutes behind LAC, whose clock shows 10:00: the game of 10 minutes is in its second.
+        $this->handler->handleBody(
+            $this->device,
+            self::line(['type' => 'state', 'console' => 'PLAYING', 'at' => '2026-12-22T09:55:00.000Z'])
+            . self::line(['type' => 'liveEvent', 'seq' => 1, 'gameSeq' => 1, 'game' => '0259.game', 'event' => 'phase', 'data' => [
+                'phase' => 'playing', 'start' => '2026-12-22T09:54:00', 'plannedEnd' => '2026-12-22T10:04:00',
+            ]]),
+        );
+
+        self::assertSame(540, $this->liveView()?->remainingSeconds);
     }
 
     #[Test]

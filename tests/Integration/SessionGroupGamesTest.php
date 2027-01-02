@@ -12,7 +12,10 @@ use App\DataObjects\Import\ResultFileImportStatus;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceType;
+use App\Game\Application\Edit\EditedGame;
+use App\Game\Application\Edit\StoredGameEdits;
 use App\Game\Application\Query\GameReader;
+use App\Game\Application\Query\StoredGame;
 use App\GameModels\Factory\GameModeFactory;
 use App\GameModels\Game\Game;
 use App\GameModels\Game\Lasermaxx\Evo5\Game as ConsoleGame;
@@ -559,6 +562,35 @@ final class SessionGroupGamesTest extends TestCase
         $this->ok('POST', $path . '/undo', ['undo' => $second]);
 
         self::assertSame([], $this->ok('POST', $path . '/undo', ['undo' => $first])['payments']);
+    }
+
+    #[Test]
+    public function an_edit_of_a_stored_game_is_a_new_revision_of_its_groups(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $detail = $this->ok('GET', '/groups/' . $group);
+        $code = $detail['gamesPlayed'][0]['code'];
+
+        $this->service(StoredGameEdits::class)->edit(
+            $code,
+            static function (StoredGame $stored): EditedGame {
+                $stored->game->player(1)->skill = 1;
+                return new EditedGame($stored->game);
+            },
+            false,
+        );
+
+        self::assertGreaterThan($detail['revision'], $this->ok('GET', '/groups/' . $group)['revision']);
+    }
+
+    /** Give the game to a group, as the game list does */
+    private function move(string $code, int $groupId): void {
+        $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $groupId]);
+    }
+
+    private function onVest(int $groupId, string $code, int $vest): ?int {
+        $games = array_column($this->ok('GET', '/groups/' . $groupId)['gamesPlayed'], 'players', 'code');
+
+        return array_column($games[$code], 'personId', 'vest')[$vest];
     }
 
     /**
@@ -1263,6 +1295,90 @@ final class SessionGroupGamesTest extends TestCase
         $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => 0]);
         $this->ok('POST', '/api/games/' . $code . '/group', ['groupId' => $group]);
         self::assertSame($people['Terka'], $of($group)[3]);
+    }
+
+    #[Test]
+    public function a_game_that_comes_back_is_the_renamed_persons_again(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $people = $this->people($group);
+        $code = $this->ok('GET', '/groups/' . $group)['gamesPlayed'][0]['code'];
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Terka'], ['name' => 'Tereza']);
+
+        $this->move($code, $other);
+        $this->move($code, $group);
+
+        self::assertEqualsCanonicalizing(array_values($people), array_values($this->people($group)));
+        self::assertSame($people['Terka'], $this->onVest($group, $code, 2));
+    }
+
+    #[Test]
+    public function a_game_with_a_former_name_moved_in_is_the_renamed_persons(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $people = $this->people($group);
+        $this->ok('PATCH', '/groups/' . $group . '/people/' . $people['Terka'], ['name' => 'Tereza']);
+        // A game she played before anybody made the group: its result says the name of then
+        $code = SessionGroupWorld::game(
+            null,
+            [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Terka'], 'ids' => [null]]],
+            new DateTimeImmutable('-3 hours'),
+        );
+
+        $this->move($code, $group);
+
+        self::assertSame($people['Terka'], $this->onVest($group, $code, 1));
+    }
+
+    #[Test]
+    public function a_game_of_somebody_merged_while_it_was_away_comes_back_to_who_stayed(): void {
+        $group = SessionGroupWorld::birthday(games: 0);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $path = '/groups/' . $group;
+        $kuba = $this->people($group)['Kuba'];
+        $this->ok('POST', $path . '/people', ['people' => [['name' => 'Bourák']]]);
+        $late = $this->people($group)['Bourák'];
+        $code = SessionGroupWorld::game(
+            $group,
+            [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Bourák'], 'ids' => [$late]]],
+            new DateTimeImmutable('-1 hour'),
+        );
+        $this->move($code, $other);
+        $merged = $this->ok('POST', $path . '/people/' . $late . '/merge', ['into' => $kuba]);
+
+        $this->move($code, $group);
+        self::assertSame($kuba, $this->onVest($group, $code, 1));
+        self::assertArrayNotHasKey('Bourák', $this->people($group));
+
+        // Taken back, the name is its own person's again
+        $this->move($code, $other);
+        $this->ok('POST', $path . '/merge/undo', ['undo' => $merged['undo']]);
+        $this->move($code, $group);
+        self::assertSame($this->people($group)['Bourák'], $this->onVest($group, $code, 1));
+    }
+
+    #[Test]
+    public function a_name_two_people_have_played_under_is_not_guessed_between(): void {
+        $group = SessionGroupWorld::birthday(games: 1);
+        $other = SessionGroupWorld::birthday('Jiní', 0);
+        $path = '/groups/' . $group;
+        $people = $this->people($group);
+        $code = $this->ok('GET', $path)['gamesPlayed'][0]['code'];
+        $this->ok('PATCH', $path . '/people/' . $people['Terka'], ['name' => 'Tereza']);
+        // A second Terka, who played and was renamed too
+        $this->ok('POST', $path . '/people', ['people' => [['name' => 'Terka']]]);
+        $second = $this->people($group)['Terka'];
+        SessionGroupWorld::game(
+            $group,
+            [['id' => null, 'name' => 'A', 'color' => 0, 'people' => ['Terka'], 'ids' => [$second]]],
+            new DateTimeImmutable('-1 minute'),
+        );
+        $this->ok('PATCH', $path . '/people/' . $second, ['name' => 'Terezie']);
+
+        $this->move($code, $other);
+        $this->move($code, $group);
+
+        self::assertNotContains($this->onVest($group, $code, 2), [$people['Terka'], $second]);
+        self::assertSame($this->people($group)['Terka'], $this->onVest($group, $code, 2));
     }
 
     #[Test]

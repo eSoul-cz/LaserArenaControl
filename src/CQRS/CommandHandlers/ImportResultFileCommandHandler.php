@@ -203,21 +203,17 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
 
             $this->guardTimeout($startedAt, $command->timeoutSeconds);
             $parseStartedAt = microtime(true);
-            $game = $command->content === null
-                ? $this->importer->parse(
-                    $parser,
-                    $command->system,
-                    $command->path,
-                    $logger,
-                )
-                : $this->importer->parseContent(
-                    $parser,
-                    $command->system,
-                    $command->path,
-                    $command->content,
-                    $command->mtime,
-                    $logger,
-                );
+            // Read once: a second try of the save must be of the same content, though the file may have changed since.
+            $content = $command->content ?? (string) file_get_contents($command->path);
+            $parse = fn () => $this->importer->parseContent(
+                $parser,
+                $command->system,
+                $command->path,
+                $content,
+                $command->mtime,
+                $logger,
+            );
+            $game = $parse();
             $this->setMetric(
                 'result_file_import_parse_time',
                 (microtime(true) - $parseStartedAt) * 1000,
@@ -231,12 +227,18 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 return $this->recordMetrics($command, $this->stale($command, 'stale-after-import', $state), $startedAt);
             }
 
+            // Read again because its game-over time was waited out: finished, though the console's clock may say not yet.
+            $settled = $state->retryAt !== null && $state->retryAt->getTimestamp() <= $this->clock->now()->getTimestamp();
+            if ($settled) {
+                $game->settle();
+            }
+
             $lost = $command->force || ! $game->isFinished()
                 ? []
                 : $this->rewriteCheck->lostVests(
                     $game,
                     $command->system,
-                    static fn (): string => $command->content ?? (string) file_get_contents($command->path),
+                    static fn (): string => $content,
                 );
             if ($lost !== []) {
                 return $this->recordMetrics($command, $this->keepImported($command, $version, $lost, $logger), $startedAt);
@@ -253,6 +255,29 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
                 $this->gameStartedTime,
                 $logger,
             );
+            if ($result->outOfRange) {
+                // A value no column holds must not lose the game: read it again, a failed save leaves the object half
+                // stored, and save it with such values cut to their column's limit.
+                $logger->warning(
+                    'The game was not saved; saving it again with values cut to the limits of their columns.',
+                    ['file' => $command->path],
+                );
+                $game = $parse();
+                $this->preserveParsedGameIdentity($game, $command);
+                if ($settled) {
+                    $game->settle();
+                }
+                $result = $this->importer->importParsed(
+                    $game,
+                    $command->system,
+                    $command->path,
+                    $this->clock->now()->getTimestamp(),
+                    $this->gameLoadedTime,
+                    $this->gameStartedTime,
+                    $logger,
+                    clip: true,
+                );
+            }
             $this->setMetric(
                 'result_file_import_save_time',
                 (microtime(true) - $saveStartedAt) * 1000,
@@ -544,7 +569,9 @@ readonly class ImportResultFileCommandHandler implements CommandHandlerInterface
             };
             // A final result read before its game-over time passed stays as it is: read it again then.
             $gameOverAt = ResultFileImporter::gameOverAt($result->unfinishedGame);
-            $retryAt = $gameOverAt === null ? null : $now->setTimestamp($gameOverAt + 1);
+            // By LAC's own clock no longer than the game-over time: the console's may be ahead by any amount.
+            $after = $result->unfinishedGame->timing->after ?? 0;
+            $retryAt = $gameOverAt === null ? null : $now->setTimestamp(min($gameOverAt, $now->getTimestamp() + $after) + 1);
             match ($status) {
                 ResultFileImportStatus::LOADED => $this->stateRepository->markLoaded($version, $now, $retryAt),
                 ResultFileImportStatus::STARTED => $this->stateRepository->markStarted($version, $now, $retryAt),

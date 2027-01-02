@@ -75,7 +75,9 @@ readonly class ConsolePairing
             'token'             => $token,
             'allowInsecureHTTP' => ! $secure,
             'caCertificate'     => $ca,
-            'options'           => ['control' => $control],
+            // The powers, mines and missing vests of the live screen come from the console's lists, which the program
+            // only reads, and only when it is told to.
+            'options'           => ['control' => $control, 'powers' => $control, 'noShots' => $control],
         ]);
 
         $agent = $this->registry->agentForSystem($systemId);

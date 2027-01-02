@@ -58,6 +58,17 @@ With no version chosen, the download carries the newest release without a suffix
 The settings show whether the program is connected, how many results wait or were refused, the last result and a difference of more than 2 s between the clocks of the two computers.
 With the new program chosen and not connected, the new game page says so without being opened.
 
+The download also lets the program read powers, mines and vests that fired no shots yet from the console's lists, for the live screen.
+Keep the LMXradio Monitor window open on the console PC: only it shows what players pick up from the minipods.
+A console PC connected with an older download gets them by a new download, or by `powers` and `noShots` under `live` in `lac-agent.json`.
+
+Somebody away from the arena learns of it only when LAC exports its state: set `OTEL_EXPORTER_OTLP_ENDPOINT` (and
+`OTEL_RESOURCE_ATTRIBUTES=service.namespace=<arena>`) in `.env`, see the README, "OpenTelemetry". The alert rule lives
+with the collector, not in LAC. It asks for two things, so that a console PC switched off after closing stays quiet:
+the program has been silent for 10 minutes (`lac.agent.silence`), and the system was used after it fell silent
+(`lac.system.activity.age`: a game loaded from LAC or a new result file). A game started on the console by hand, whose
+result LAC cannot read from a mounted results folder, leaves no such sign.
+
 ## Going back to an earlier LAC release
 
 A release without the switch drives a console through the program only with `FEATURE_AGENTCONTROL=true` in `.env`.

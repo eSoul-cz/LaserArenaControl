@@ -188,6 +188,8 @@ final readonly class CutoverBaseline
         'session_tablets'            => 'own',
         'session_join_links'         => 'own',
         'session_join_entries'       => 'own',
+        'session_group_sync'         => 'own',
+        'session_person_names'       => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
         'print_templates'            => 'own',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\Live;
 
+use App\Agent\Timeline\FeedGap;
 use App\Agent\Timeline\LiveEventArchive;
 use DateTimeImmutable;
 use Dibi\Row;
@@ -54,12 +55,14 @@ final readonly class ArchivedLiveHistory implements LiveHistory
      */
     private function rows(int $systemId, string $run, int $gameSeq, int $beforeSeq): array {
         return DB::query(
-            'SELECT * FROM %n WHERE [system_id] = %i AND [run] = %s AND [game_seq] = %i AND [seq] < %i ORDER BY [seq]',
+            'SELECT * FROM %n WHERE [system_id] = %i AND [run] = %s AND [game_seq] = %i AND [seq] < %i AND [event] <> %s ORDER BY [seq]',
             LiveEventArchive::TABLE,
             $systemId,
             mb_substr($run, 0, 64),
             $gameSeq,
             $beforeSeq,
+            // A note of the intake, not an event of the feed
+            FeedGap::EVENT,
         )->fetchAll();
     }
 

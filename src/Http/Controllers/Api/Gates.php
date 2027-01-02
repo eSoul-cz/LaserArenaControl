@@ -12,16 +12,8 @@ use Psr\Http\Message\ResponseInterface;
 
 class Gates extends ApiController
 {
-    /** @var string[] */
-    private array $ips;
-
-    public function __construct() {
-
-        $this->ips = (array) Info::get('gates_ips', []);
-    }
-
     public function start(): ResponseInterface {
-        foreach ($this->ips as $ip) {
+        foreach (self::addresses() as $ip) {
             try {
                 GatesController::start($ip);
             } catch (Exception $e) {
@@ -32,7 +24,7 @@ class Gates extends ApiController
     }
 
     public function stop(): ResponseInterface {
-        foreach ($this->ips as $ip) {
+        foreach (self::addresses() as $ip) {
             try {
                 GatesController::end($ip);
             } catch (Exception $e) {
@@ -40,5 +32,14 @@ class Gates extends ApiController
             }
         }
         return $this->respond(['status' => 'ok']);
+    }
+
+    /**
+     * Read at every call: the controller is built once in a worker's life, and the addresses can be changed meanwhile.
+     *
+     * @return string[]
+     */
+    private static function addresses(): array {
+        return (array) Info::get('gates_ips', []);
     }
 }

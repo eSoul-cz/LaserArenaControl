@@ -116,6 +116,43 @@ RUN set -eu; \
     php -d opcache.enable_cli=0 bin/console translations:compile; \
     php -d opcache.enable_cli=0 -r 'const ROOT = "/var/www/"; require "vendor/autoload.php"; (new App\Services\ImageService())->optimize(ROOT . "assets/images/questionmark.jpg");'
 
+# The program on a console PC (LMXControl) that belongs to this LAC, fetched from its release as
+# config/console-program.json names it: the version and the SHA-256 of both builds. While it names no version the folder
+# stays empty and nothing is asked of anybody. `composer_auth` (a BuildKit secret, never part of a layer) has to be able
+# to read the release. Only the folder goes on into the application's image.
+FROM alpine:3 AS console-program
+
+RUN apk add --no-cache curl jq
+COPY config/console-program.json /tmp/pin.json
+RUN --mount=type=secret,id=composer_auth <<'EOF'
+set -eu
+fail() { echo "console program: $*" >&2; exit 1; }
+mkdir /out
+version=$(jq -r '.version // empty' /tmp/pin.json)
+if [ -z "$version" ]; then
+    echo 'console program: config/console-program.json names no version, the image carries none'
+    exit 0
+fi
+echo "$version" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || fail "'$version' is not a version"
+[ -s /run/secrets/composer_auth ] || fail "version $version needs the build secret composer_auth to read its release"
+token=$(jq -er '."github-oauth"."github.com"' /run/secrets/composer_auth) || fail 'composer_auth holds no GitHub token'
+# curl sends the token only to the host it was asked for, not to the one a download redirects to
+get() { curl -fsSL --retry 3 -H "Authorization: Bearer $token" -H "Accept: $1" -o "$2" "$3"; }
+get application/vnd.github+json /tmp/release.json \
+    "https://api.github.com/repos/eSoul-cz/lac-agent/releases/tags/v$version" \
+    || fail "there is no release v$version of eSoul-cz/lac-agent, or the token cannot read it"
+mkdir "/out/$version"
+for arch in 386 amd64; do
+    file="LMXControl-windows-$arch.exe"
+    sum=$(jq -er --arg arch "$arch" '.sha256[$arch]' /tmp/pin.json) || fail "no SHA-256 of $file is pinned"
+    url=$(jq -er --arg file "$file" '.assets[] | select(.name == $file) | .url' /tmp/release.json) \
+        || fail "release v$version has no file $file"
+    get application/octet-stream "/out/$version/$file" "$url" || fail "$file of release v$version was not downloaded"
+    echo "$sum  /out/$version/$file" | sha256sum -c - \
+        || fail "$file of release v$version is not the file config/console-program.json pins"
+done
+EOF
+
 
 FROM base AS production
 
@@ -152,6 +189,9 @@ COPY --from=assets /var/www/assets/scss assets/scss
 COPY --from=assets /var/www/assets/manifest.json /var/www/assets/manifest-public.json /var/www/assets/vest-with-clip.svg assets/
 COPY docker/production/config.ini docker/production/database-ready.php docker/production/
 COPY --chmod=755 docker/production/start.sh /usr/local/bin/lac-start
+# The console program of this LAC, and where LAC looks for it
+COPY --from=console-program /out lac-agent
+ENV LAC_AGENT_RELEASES=/var/www/lac-agent
 
 # What the application writes: the volumes, its temporary files and the list of used icons. The generated theme lies in
 # the upload volume, where the web server reads it too.

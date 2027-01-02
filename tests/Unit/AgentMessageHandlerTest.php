@@ -164,6 +164,28 @@ final class AgentMessageHandlerTest extends TestCase
     }
 
     #[Test]
+    public function a_rolled_back_update_is_kept_from_hello_and_state(): void {
+        $hello = ['type' => 'hello', 'v' => 0, 'agent' => 'lac-agent 1.0.0', 'system' => 'Písek', 'run' => '6f1c'];
+        $this->handler->handleBody($this->device, self::line($hello + ['updateFailed' => ['version' => '2.0.0', 'reason' => 'unhealthy']]));
+        self::assertSame(['version' => '2.0.0', 'reason' => 'unhealthy'], $this->store->connection($this->device->id)?->updateFailed);
+
+        // A state without the field, as every other message, leaves it.
+        $this->handler->handleBody($this->device, self::line(['type' => 'state', 'console' => 'STANDBY']));
+        self::assertSame(['version' => '2.0.0', 'reason' => 'unhealthy'], $this->store->connection($this->device->id)?->updateFailed);
+
+        // A reason LAC does not know is dropped, the version stays.
+        $this->handler->handleBody(
+            $this->device,
+            self::line(['type' => 'state', 'console' => 'STANDBY', 'updateFailed' => ['version' => '2.1.0', 'reason' => 'other']]),
+        );
+        self::assertSame(['version' => '2.1.0'], $this->store->connection($this->device->id)?->updateFailed);
+
+        // The next run says nothing: nothing failed any more.
+        $this->handler->handleBody($this->device, self::line($hello + ['updateFailed' => ['reason' => 'unhealthy']]));
+        self::assertNull($this->store->connection($this->device->id)?->updateFailed);
+    }
+
+    #[Test]
     public function a_ping_is_answered_with_a_pong_carrying_the_same_time(): void {
         $this->hello();
 

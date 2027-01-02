@@ -30,7 +30,7 @@
 					class="tab-pane row fade system-tab {if $system->id === $activeSystem}show active{/if}"
 					id="system-{$system->id}" role="tabpanel" data-id="{$system->id}"
 					aria-labelledby="system-tab-{$system->id}">
-				{include systemSettings, $system, $vests[$system->id], $vestsGrid[$system->id], $columnCounts[$system->id], $rowCounts[$system->id], $agentStatuses[$system->id], $programAvailable}
+				{include systemSettings, $system, $vests[$system->id], $vestsGrid[$system->id], $columnCounts[$system->id], $rowCounts[$system->id], $agentStatuses[$system->id], $programAvailable, $programUpdates[$system->id]}
 			</div>
 		</div>
 
@@ -52,6 +52,8 @@
 			<form id="program-revoke-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'revoke']}"
 				  data-confirm="{_'Opravdu odpojit program? Pro nové připojení bude potřeba nový párovací soubor.', context: 'settings'}"></form>
+			<form id="program-retry-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
+				  action="{link ['settings', 'systems', $system->id, 'program', 'retry']}"></form>
 		{/foreach}
 	</div>
 
@@ -91,7 +93,7 @@
 	</div>
 {/block}
 
-{define systemSettings, App\Models\System $system, App\GameModels\Vest[] $vests, App\GameModels\Vest[][] $vestsGrid, int $columnCount, int $rowCount, App\Agent\AgentStatus $agentStatus, bool $programAvailable}
+{define systemSettings, App\Models\System $system, App\GameModels\Vest[] $vests, App\GameModels\Vest[][] $vestsGrid, int $columnCount, int $rowCount, App\Agent\AgentStatus $agentStatus, bool $programAvailable, App\Agent\Update\ProgramUpdateView $update}
 	<h3 class="mt-3 mb-4">{_'Nastavení systému %s', context: 'settings', format: [$system->name]}</h3>
 	<div class="row">
 		<aside class="col-12 col-sm-3">
@@ -129,7 +131,7 @@
 		<main class="tab-content col-12 col-sm-9" id="system-tabs-{$system->id}">
 			<div class="tab-pane fade show active" id="system-{$system->id}-general" role="tabpanel"
 				 aria-labelledby="system-tab-{$system->id}-general">
-				{include systemSettingsGeneral, $system, $agentStatus, $programAvailable}
+				{include systemSettingsGeneral, $system, $agentStatus, $programAvailable, $update}
 			</div>
 			<div class="tab-pane fade" id="system-{$system->id}-vests" role="tabpanel"
 				 aria-labelledby="system-tab-{$system->id}-vests">
@@ -143,8 +145,8 @@
 	</div>
 {/define}
 
-{define systemSettingsGeneral, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable}
-	{include consoleProgram, $system, $agentStatus, $programAvailable}
+{define systemSettingsGeneral, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable, App\Agent\Update\ProgramUpdateView $update}
+	{include consoleProgram, $system, $agentStatus, $programAvailable, $update}
 	<div class="form-group mb-2">
 		<label class="form-label" for="system-{$system->id}-name">{_'Název systému'}:</label>
 		<input type="text" class="form-control" id="system-{$system->id}-name" name="systems[{$system->id}][name]"
@@ -294,7 +296,7 @@
 	</div>
 {/define}
 
-{define consoleProgram, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable}
+{define consoleProgram, App\Models\System $system, App\Agent\AgentStatus $agentStatus, bool $programAvailable, App\Agent\Update\ProgramUpdateView $update}
 	{* Its controls submit the forms after the settings form (`form="..."`), so the autosave does not see them. *}
 	{var $connection = $agentStatus->connection}
 	{var $registered = $agentStatus->state !== App\Agent\AgentStatus::NONE}
@@ -318,7 +320,7 @@
 					<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
 					{if $connection !== null}
 						<span class="text-muted">
-							{$connection->agent}{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {switch $connection->state['console']}
+							<span class="console-program-agent">{$connection->agent}</span>{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {switch $connection->state['console']}
 								{case 'STANDBY'}{_'volná', context: 'consoleState'}
 								{case 'ARMED'}{_'nachystaná', context: 'consoleState'}
 								{case 'PLAYING'}{_'hraje', context: 'consoleState'}
@@ -393,6 +395,12 @@
 							<span>{_'Na nový program lze přepnout, až bude připojený.', context: 'errors'}</span>
 						{/if}
 					</div>
+				</div>
+			{/if}
+
+			{if $registered}
+				<div class="mt-3 console-program-version" data-console-version="{link ['settings', 'systems', $system->id, 'program', 'version']}" data-system="{$system->id}">
+					{include '../../components/settings/consoleProgramVersion.latte', agentStatus: $agentStatus, update: $update}
 				</div>
 			{/if}
 

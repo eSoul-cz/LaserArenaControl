@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\State;
 
+use App\Agent\Update\ProgramUpdate;
 use DateTimeImmutable;
 
 /**
@@ -25,4 +26,13 @@ interface AgentStateStore
      * The last game asked to be loaded on the system in the last day.
      */
     public function lastLoadAt(int $systemId): ?DateTimeImmutable;
+
+    /**
+     * Where the program of a device stands on its way to LAC's version; null when it has nothing to do there.
+     */
+    public function programUpdate(int $deviceId): ?ProgramUpdate;
+
+    public function saveProgramUpdate(int $deviceId, ProgramUpdate $update): void;
+
+    public function forgetProgramUpdate(int $deviceId): void;
 }

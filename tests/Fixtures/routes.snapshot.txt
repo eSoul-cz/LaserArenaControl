@@ -8,6 +8,8 @@ DELETE  /settings/tips/{id} -> App\Http\Controllers\Settings\TipsSettings::remov
 DELETE  /settings/vests/{id} -> App\Http\Controllers\Settings\SystemsSettings::deleteVest [] name=
 GET     / -> App\Http\Controllers\NewGame::show [App\Http\Inertia\VuePageMiddleware] name=dashboard
 GET     /api/agent/v0/check -> App\Http\Controllers\Api\AgentEndpoint::check [] name=
+GET     /api/agent/v0/update -> App\Http\Controllers\Api\AgentUpdateEndpoint::manifest [] name=
+GET     /api/agent/v0/update/{version}/{platform} -> App\Http\Controllers\Api\AgentUpdateEndpoint::download [] name=
 GET     /api/agents -> App\Http\Controllers\Api\AgentStatus::list [] name=
 GET     /api/debug/glob -> App\Http\Controllers\Api\Debug::glob [] name=
 GET     /api/debug/pwd -> App\Http\Controllers\Api\Debug::pwd [] name=
@@ -77,6 +79,7 @@ GET     /settings/music -> App\Http\Controllers\Settings\Music::show [] name=set
 GET     /settings/packs -> App\Http\Controllers\Settings\Packs::show [App\Http\Inertia\VuePageMiddleware] name=settings-packs
 GET     /settings/print -> App\Http\Controllers\Settings\PrintSettings::show [] name=settings-print
 GET     /settings/systems -> App\Http\Controllers\Settings\SystemsSettings::show [] name=settings-systems
+GET     /settings/systems/{id}/program/version -> App\Http\Controllers\Settings\ConsoleProgramSettings::version [] name=
 GET     /settings/tables -> App\Arena\Tables\Controllers\SettingsController::tables [] name=settings-tables
 GET     /settings/tips -> App\Http\Controllers\Settings\TipsSettings::show [] name=settings-tips
 GET     /settings/tournament -> App\Competition\Controllers\SettingsController::tournaments [] name=settings-tournament
@@ -195,6 +198,7 @@ POST    /settings/systems/create -> App\Http\Controllers\Settings\SystemsSetting
 POST    /settings/systems/{id}/add-vests -> App\Http\Controllers\Settings\SystemsSettings::addVests [] name=
 POST    /settings/systems/{id}/program/control -> App\Http\Controllers\Settings\ConsoleProgramSettings::control [] name=
 POST    /settings/systems/{id}/program/pairing -> App\Http\Controllers\Settings\ConsoleProgramSettings::pairing [] name=
+POST    /settings/systems/{id}/program/retry -> App\Http\Controllers\Settings\ConsoleProgramSettings::retry [] name=
 POST    /settings/systems/{id}/program/revoke -> App\Http\Controllers\Settings\ConsoleProgramSettings::revoke [] name=
 POST    /settings/tables -> App\Arena\Tables\Controllers\SettingsController::saveTables [] name=
 POST    /settings/tables/new -> App\Arena\Tables\Controllers\SettingsController::addTable [] name=

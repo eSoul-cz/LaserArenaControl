@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use App\Agent\State\AgentConnection;
 use App\Agent\State\AgentStateStore;
+use App\Agent\Update\ProgramUpdate;
 use App\Core\App;
 use App\Gate\Hiding\HidingMode;
 use App\Gate\Hiding\ResultsHiding;
@@ -172,6 +173,16 @@ final class NewGameLoadTest extends TestCase
 
             public function lastLoadAt(int $systemId): ?DateTimeImmutable {
                 return null;
+            }
+
+            public function programUpdate(int $deviceId): ?ProgramUpdate {
+                return null;
+            }
+
+            public function saveProgramUpdate(int $deviceId, ProgramUpdate $update): void {
+            }
+
+            public function forgetProgramUpdate(int $deviceId): void {
             }
         };
         $logger = new RecordingLogger();

@@ -746,6 +746,11 @@ msgid "Snímky nahrazené novějším před odesláním (neškodné)"
 msgstr "Snímky nahrazené novějším před odesláním (neškodné)"
 
 #: texts/catalog/live.neon
+msgctxt "live.noLiveHits"
+msgid "Tato konzole během hry neposílá zásahy ani body. Výsledky uvidíte po hře."
+msgstr "Tato konzole během hry neposílá zásahy ani body. Výsledky uvidíte po hře."
+
+#: texts/catalog/live.neon
 msgctxt "live.noRanking"
 msgid "Pořadí zatím není k dispozici"
 msgstr "Pořadí zatím není k dispozici"

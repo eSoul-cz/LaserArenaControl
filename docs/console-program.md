@@ -34,6 +34,15 @@ The download is the pairing file `lac-agent-pairing.json`, or an archive of it w
 Both paths are as the application sees them (inside its container), relative to the application or absolute.
 Restart the application after changing them (`docker compose restart php` on an arena).
 
+## EVO-5 consoles
+
+The program drives an EVO-5 console too, in the one console build it knows; with any other build it presses and sends nothing.
+
+- The console sends no hits, points or powers during a game. The live screens show that a game runs and since when, and say that results come after it.
+- The download therefore asks the program for no lists of powers or vests.
+- The program loads, starts or stops only when the console's signals agree that it may. Otherwise it does nothing and the message says why.
+- After the console program starts, set up the first game on the console.
+
 ## What to watch
 
 The settings show whether the program is connected, how many results wait or were refused, the last result and a difference of more than 2 s between the clocks of the two computers.

@@ -17,6 +17,7 @@ use App\GameModels\Game\Game;
 use App\GameModels\Vest;
 use App\Models\MusicMode;
 use App\Services\GuzzleFactory;
+use App\Services\Http\CallLog;
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
@@ -271,13 +272,7 @@ class LigaApi
             $response = $this->client->post('games', $config);
             $status = $response->getStatusCode();
             if ($status > 299) {
-                $response->getBody()->rewind();
-                $this->logger->error(
-                    'Request failed (' . $status . '): ' . $this->serializer->serialize(
-                        $response->getBody()->getContents(),
-                        'json',
-                    ),
-                );
+                $this->logger->error('Request failed (' . $status . ') of the games');
                 return false;
             }
         } catch (GuzzleException $e) {
@@ -363,10 +358,8 @@ class LigaApi
             $config['headers']['Content-Type'] = 'application/json';
             $config['headers']['Content-Length'] = strlen($config['body']);
             $response = $this->client->post('music', $config);
-            $response->getBody()->rewind();
-            $body = $response->getBody()->getContents();
             if ($response->getStatusCode() !== 200) {
-                $this->logger->error('Music sync failed: ' . $body);
+                $this->logger->error('Music sync failed: ' . $response->getStatusCode());
                 return false;
             }
 
@@ -452,11 +445,12 @@ class LigaApi
                 );
                 $body = curl_exec($ch);
                 $info = curl_getinfo($ch);
-                $this->logger->debug('Music upload response: ' . $body);
+                $this->logger->debug('Music upload of mode ' . $mode->id . ': ' . $info['http_code']);
                 if ($info['http_code'] !== 200) {
                     $this->logger->error(
-                        'Music upload failed: ' . $body . ' ' .
-                        $this->serializer->serialize($info, 'json'),
+                        'Music upload failed: ' . $info['http_code'] . ' ' . (
+                            is_string($body) ? CallLog::message($body, [$this->apiKey]) : curl_errno($ch)
+                        ),
                     );
                     if ($info['http_code'] !== 404) {
                         return false;
@@ -508,12 +502,7 @@ class LigaApi
         return $data;
     }
 
-    /**
-     * @param  bool  $remake
-     *
-     * @return Client
-     */
-    /** For calls whose requests and answers must not be written to the log: names, account codes, join addresses */
+    /** For calls that repeat every few seconds: the log does not list them */
     public function unloggedClient(): Client {
         return $this->unlogged ??= $this->guzzleFactory->makeClient($this->url, $this->apiKey, false);
     }
@@ -577,36 +566,17 @@ class LigaApi
                     }
                 }
             } catch (UnexpectedValueException $e) {
-                $response->getBody()->rewind();
-                $this->logger->error(
-                    'Failed to parse GET /api/vests response',
-                    context: ['response' => $response->getBody()->getContents()],
-                );
+                $this->logger->error('Failed to parse GET /api/vests response');
                 $this->logger->exception($e);
             }
         } else {
-            $response->getBody()->rewind();
-            $this->logger->error(
-                'Failed to call GET /api/vests',
-                context: [
-                    'response' => $response->getBody()
-                        ->getContents(),
-                ],
-            );
+            $this->logger->error('Failed to call GET /api/vests', context: ['status' => $response->getStatusCode()]);
         }
 
         // Send all updates to laser liga
         $response = $this->post('/api/vests', ['vest' => $vestsAll]);
         if ($response->getStatusCode() >= 300) {
-            $response->getBody()->rewind();
-            $this->logger->error(
-                'Failed to call POST /api/vests',
-                context: [
-                    'response' => $response->getBody()
-                        ->getContents(),
-                    'request'  => $vestsAll,
-                ],
-            );
+            $this->logger->error('Failed to call POST /api/vests', context: ['status' => $response->getStatusCode()]);
         }
         return $response->getStatusCode() < 300;
     }

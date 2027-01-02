@@ -757,154 +757,154 @@
             {
                 "position": 11,
                 "score": -2175,
-                "skill": -699,
+                "skill": -164,
                 "skillParts": {
                     "accuracy": 135.0,
                     "bonuses": 0.0,
                     "hits": 119.4969,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1244.6079
+                    "teamHits": -688.683
                 },
                 "vest": 1
             },
             {
                 "position": 10,
                 "score": -2075,
-                "skill": -746,
+                "skill": -179,
                 "skillParts": {
                     "accuracy": 60.0,
                     "bonuses": 0.0,
                     "hits": 119.4969,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1244.6079
+                    "teamHits": -688.683
                 },
                 "vest": 2
             },
             {
                 "position": 7,
                 "score": -1875,
-                "skill": -463,
+                "skill": -86,
                 "skillParts": {
                     "accuracy": 100.0,
                     "bonuses": 0.0,
                     "hits": 81.761,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -851.5738
+                    "teamHits": -471.2042
                 },
                 "vest": 3
             },
             {
                 "position": 1,
                 "score": -500,
-                "skill": 126,
+                "skill": 148,
                 "skillParts": {
                     "accuracy": 65.0,
                     "bonuses": 0.0,
                     "hits": 12.5786,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -131.0114
+                    "teamHits": -72.493
                 },
                 "vest": 4
             },
             {
                 "position": 9,
                 "score": -2050,
-                "skill": -780,
+                "skill": -181,
                 "skillParts": {
                     "accuracy": 60.0,
                     "bonuses": 0.0,
                     "hits": 125.7862,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1310.1136
+                    "teamHits": -724.9295
                 },
                 "vest": 5
             },
             {
                 "position": 5,
                 "score": -1350,
-                "skill": -232,
+                "skill": 13,
                 "skillParts": {
                     "accuracy": 55.0,
                     "bonuses": 0.0,
                     "hits": 50.3145,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -524.0454
+                    "teamHits": -289.9718
                 },
                 "vest": 6
             },
             {
                 "position": 8,
                 "score": -1900,
-                "skill": -717,
+                "skill": -164,
                 "skillParts": {
                     "accuracy": 165.0,
                     "bonuses": 0.0,
                     "hits": 125.7862,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1310.1136
+                    "teamHits": -724.9295
                 },
                 "vest": 7
             },
             {
                 "position": 4,
                 "score": -1200,
-                "skill": -135,
+                "skill": 42,
                 "skillParts": {
                     "accuracy": 30.0,
                     "bonuses": 0.0,
                     "hits": 37.7358,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -393.0341
+                    "teamHits": -217.4789
                 },
                 "vest": 8
             },
             {
                 "position": 3,
                 "score": -1125,
-                "skill": 18,
+                "skill": 160,
                 "skillParts": {
                     "accuracy": 235.0,
                     "bonuses": 0.0,
                     "hits": 44.0252,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -458.5398
+                    "teamHits": -253.7253
                 },
                 "vest": 9
             },
             {
                 "position": 2,
                 "score": -650,
-                "skill": 131,
+                "skill": 151,
                 "skillParts": {
                     "accuracy": 70.0,
                     "bonuses": 0.0,
                     "hits": 12.5786,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -131.0114
+                    "teamHits": -72.493
                 },
                 "vest": 10
             },
             {
                 "position": 6,
                 "score": -1725,
-                "skill": -681,
+                "skill": -172,
                 "skillParts": {
                     "accuracy": 45.0,
                     "bonuses": 0.0,
                     "hits": 106.9182,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -1113.5966
+                    "teamHits": -616.1901
                 },
                 "vest": 11
             }
@@ -1032,7 +1032,7 @@
                         "accuracy": 27,
                         "activity": 21,
                         "ammoRest": 9929,
-                        "avgSkill": -699,
+                        "avgSkill": -164,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 15,
@@ -1147,7 +1147,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 70,
-                        "skill": -699,
+                        "skill": -164,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1168,7 +1168,7 @@
                         "accuracy": 12,
                         "activity": 17,
                         "ammoRest": 9838,
-                        "avgSkill": -746,
+                        "avgSkill": -179,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 12,
@@ -1283,7 +1283,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 161,
-                        "skill": -746,
+                        "skill": -179,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1304,7 +1304,7 @@
                         "accuracy": 20,
                         "activity": 24,
                         "ammoRest": 9934,
-                        "avgSkill": -463,
+                        "avgSkill": -86,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 17,
@@ -1419,7 +1419,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 65,
-                        "skill": -463,
+                        "skill": -86,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1440,7 +1440,7 @@
                         "accuracy": 13,
                         "activity": 28,
                         "ammoRest": 9984,
-                        "avgSkill": 126,
+                        "avgSkill": 148,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 20,
@@ -1555,7 +1555,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 15,
-                        "skill": 126,
+                        "skill": 148,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1576,7 +1576,7 @@
                         "accuracy": 12,
                         "activity": 25,
                         "ammoRest": 9838,
-                        "avgSkill": -780,
+                        "avgSkill": -181,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 18,
@@ -1691,7 +1691,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 161,
-                        "skill": -780,
+                        "skill": -181,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1712,7 +1712,7 @@
                         "accuracy": 11,
                         "activity": 34,
                         "ammoRest": 9926,
-                        "avgSkill": -232,
+                        "avgSkill": 13,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 24,
@@ -1827,7 +1827,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 73,
-                        "skill": -232,
+                        "skill": 13,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1848,7 +1848,7 @@
                         "accuracy": 33,
                         "activity": 25,
                         "ammoRest": 9938,
-                        "avgSkill": -717,
+                        "avgSkill": -164,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 18,
@@ -1963,7 +1963,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 61,
-                        "skill": -717,
+                        "skill": -164,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -1984,7 +1984,7 @@
                         "accuracy": 6,
                         "activity": 16,
                         "ammoRest": 9899,
-                        "avgSkill": -135,
+                        "avgSkill": 42,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 11,
@@ -2099,7 +2099,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 100,
-                        "skill": -135,
+                        "skill": 42,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -2120,7 +2120,7 @@
                         "accuracy": 47,
                         "activity": 19,
                         "ammoRest": 9984,
-                        "avgSkill": 18,
+                        "avgSkill": 160,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 13,
@@ -2235,7 +2235,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 15,
-                        "skill": 18,
+                        "skill": 160,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -2256,7 +2256,7 @@
                         "accuracy": 14,
                         "activity": 15,
                         "ammoRest": 9985,
-                        "avgSkill": 131,
+                        "avgSkill": 151,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 11,
@@ -2371,7 +2371,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 14,
-                        "skill": 131,
+                        "skill": 151,
                         "team": {
                             "bonus": null,
                             "color": 5,
@@ -2392,7 +2392,7 @@
                         "accuracy": 9,
                         "activity": 14,
                         "ammoRest": 9799,
-                        "avgSkill": -681,
+                        "avgSkill": -172,
                         "birthday": false,
                         "bonuses": 0,
                         "calories": 10,
@@ -2507,7 +2507,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 200,
-                        "skill": -681,
+                        "skill": -172,
                         "team": {
                             "bonus": null,
                             "color": 5,

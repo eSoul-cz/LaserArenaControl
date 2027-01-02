@@ -29,6 +29,7 @@ class Install implements InstallInterface
             && DropLegacyGroupKey::install($fresh, $output)
             && EndGroupHiding::install($fresh, $output)
             && MarkGroupsSent::install($fresh, $output)
+            && RemoveOldCallLogs::install($fresh, $output)
             && Seeder::install($fresh, $output)
             // After the seeder: it ties the rows of game_modes to the release's modes
             && CatalogueSeeder::install($fresh, $output)

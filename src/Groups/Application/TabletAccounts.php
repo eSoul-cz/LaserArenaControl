@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Groups\Application;
 
 use App\Groups\Application\Tablet\TabletFound;
+use App\Groups\Domain\NameKey;
 use App\Models\Auth\Player;
 use App\Services\LaserLiga\PlayerProvider;
 use App\Services\LaserLiga\PlayerSearchMatch;
 
 /**
  * Registered players as a tablet is offered them while a name is typed: by the nickname, with a reference to the account
- * that only the token of this sending opens. Searching stores nothing; a player is stored once somebody is added.
+ * that only the token of this sending opens. Accounts offered under the same name carry a part of their e-mail, so that
+ * people can tell them apart; the tablet is given nothing else of an account. Searching stores nothing; a player is
+ * stored once somebody is added.
  */
 final readonly class TabletAccounts
 {
@@ -36,20 +39,38 @@ final readonly class TabletAccounts
         }
         $found = [];
         foreach ($this->players->findPlayersLocal($search, false) as $player) {
-            $found[$player->getCode()] ??= $player->nickname;
+            $found[$player->getCode()] ??= $player;
         }
         // The arena's own players wait in the same answer: a LaserLiga that hangs is not waited for
         foreach ($this->players->findPlayersPublic($search, true, self::SEARCH_SECONDS) ?? [] as $player) {
             if (PlayerSearchMatch::matches($player, $search)) {
-                $found[$player->getCode()] ??= $player->nickname;
+                $found[$player->getCode()] ??= $player;
             }
         }
+        $found = array_slice($found, 0, self::LIMIT, true);
+        $named = array_count_values(array_map(static fn (Player $player) => NameKey::of($player->nickname), $found));
         $result = [];
-        foreach (array_slice($found, 0, self::LIMIT, true) as $code => $nickname) {
-            $result[] = new TabletFound($nickname, $this->seal($token, (string) $code));
+        foreach ($found as $code => $player) {
+            $result[] = new TabletFound(
+                $player->nickname,
+                $this->seal($token, (string) $code),
+                $named[NameKey::of($player->nickname)] > 1 ? self::shortEmail($player->email ?? '') : null,
+            );
         }
 
         return $result;
+    }
+
+    /** The first two letters before the `@` and the last one, and the domain: `jo…a@example.com` */
+    private static function shortEmail(string $email): ?string {
+        $at = strrpos($email, '@');
+        if ($at === false || $at === 0) {
+            return null;
+        }
+        $name = substr($email, 0, $at);
+        $short = mb_strlen($name) > 3 ? mb_substr($name, 0, 2) . '…' . mb_substr($name, -1) : mb_substr($name, 0, 1) . '…';
+
+        return $short . substr($email, $at);
     }
 
     /**

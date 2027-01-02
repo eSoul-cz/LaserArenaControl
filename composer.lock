@@ -2216,7 +2216,7 @@
       ],
       "description": "Shared laser game domain: Game aggregate, systems, modes, scoring and the unified game schema.",
       "time": "2027-01-02T15:59:16+00:00",
-      "published-time": "2027-01-02T16:23:11+00:00"
+      "published-time": "2027-01-02T16:19:25+00:00"
     },
     {
       "name": "lsr/lg-result-parsing",

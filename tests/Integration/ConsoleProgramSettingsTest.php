@@ -131,7 +131,7 @@ final class ConsoleProgramSettingsTest extends TestCase
 
     #[Test]
     public function a_console_the_program_cannot_drive_stays_on_the_old_control_and_is_listened_to(): void {
-        $this->type(SystemType::EVO5);
+        $this->type(SystemType::LASERFORCE);
         $this->hello(self::token($this->program('pairing', '{"lac":"https://192.168.1.10"}')));
 
         $refused = $this->program('control', '{"control":"1"}');
@@ -141,6 +141,16 @@ final class ConsoleProgramSettingsTest extends TestCase
         self::assertFalse($this->programStatus()['control']);
         self::assertSame('online', $this->programStatus()['state']);
         self::assertStringContainsString('ovládat neumí', $this->settingsPage());
+    }
+
+    #[Test]
+    public function an_evo5_console_is_switched_to_and_the_settings_say_it_sends_no_live_score(): void {
+        $this->type(SystemType::EVO5);
+        $this->hello(self::token($this->program('pairing', '{"lac":"https://192.168.1.10"}')));
+
+        self::assertSame(200, $this->program('control', '{"control":"1"}')->getStatusCode());
+        self::assertTrue($this->programStatus()['control']);
+        self::assertStringContainsString('Konzole EVO-5 během hry neposílá zásahy ani body.', $this->settingsPage());
     }
 
     #[Test]

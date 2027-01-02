@@ -151,14 +151,14 @@ final class GroupSync
      */
     private function post(string $json, int $groupId): ?GroupResult {
         try {
-            // Names and account codes: none of it into a log
+            // Often repeated: not listed in the log of calls
             $response = $this->api->unloggedClient()->request(
                 'POST',
                 self::PATH,
                 self::TIMEOUTS + ['headers' => ['Content-Type' => 'application/json'], 'body' => $json, 'http_errors' => false],
             );
         } catch (GuzzleException $e) {
-            // Not the exception itself: its message holds the request
+            // Only what failed: this repeats as long as LaserLiga is out of reach
             return $this->wait(self::OFF_SECONDS, 'LaserLiga cannot be reached (' . $e::class . ').');
         }
         $status = $response->getStatusCode();

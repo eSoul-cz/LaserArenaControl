@@ -309,14 +309,15 @@ final class AutomaticLoadTest extends TestCase
     #[Test]
     public function stop_drops_the_waiting_load_although_the_program_answers_the_write_ahead_first(): void {
         $world = $this->world();
-        $this->waitingBehindAWriteAhead($world);
+        $load = $this->waitingBehindAWriteAhead($world);
 
         [$status] = $world->stop();
 
         self::assertSame(200, $status);
         self::assertSame(['end'], array_column($world->commands(), 'type'), 'nothing is loaded behind the stop');
-        $run = $world->run();
-        self::assertSame(['load', 'failed', 'notWritten', null], [$run['kind'], $run['state'], $run['settings'], $run['fallback']]);
+        $told = array_values(array_filter($world->told, static fn (array $run): bool => $run[0] === $load));
+        self::assertSame(['waiting', 'failed'], array_column($told, 1), 'the page is told the load was dropped');
+        self::assertSame(['prepare', 'done'], [$world->run()['kind'], $world->run()['state']]);
     }
 
     #[Test]
@@ -327,8 +328,9 @@ final class AutomaticLoadTest extends TestCase
         [$status] = $world->stop(null);
 
         self::assertSame(503, $status);
-        $world->answer();
         self::assertSame(['end'], array_column($world->commands(), 'type'));
+        $world->answer();
+        self::assertSame([], $world->commands(), 'the write ahead ended and no load follows');
     }
 
     #[Test]
@@ -685,12 +687,17 @@ final class AutomaticLoadTest extends TestCase
         $world->control('loadSafe', 'LAC-TDM');
     }
 
-    /** The program holds a write ahead, and a load waits for it */
-    private function waitingBehindAWriteAhead(AutomaticLoadWorld $world): void {
+    /**
+     * The program holds a write ahead, and a load waits for it.
+     *
+     * @return string Id of the waiting load's run
+     */
+    private function waitingBehindAWriteAhead(AutomaticLoadWorld $world): string {
         $world->prepare();
         $world->commands();
         $world->load();
-        $world->control('loadSafe', 'LAC-TDM');
+
+        return $world->control('loadSafe', 'LAC-TDM')[1]['values']['console']['id'];
     }
 
     private function loseTheProgram(AutomaticLoadWorld $world): void {

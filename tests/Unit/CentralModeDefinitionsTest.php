@@ -40,7 +40,8 @@ final class CentralModeDefinitionsTest extends TestCase
                 static fn (string $column): bool => preg_match(self::MAY_BE_EMPTY, $column) !== 1,
             );
             self::assertSame([], array_values($missing), $style['title']);
-            self::assertLessThanOrEqual(1024, strlen($style['settings']['Description']), $style['title']);
+            // The narrowest a text column of the console holds
+            self::assertLessThanOrEqual(255, strlen($style['settings']['Description']), $style['title']);
         }
         $titles = array_map(static fn (array $style): string => mb_strtolower($style['title']), $styles['styles']);
         self::assertSame($titles, array_values(array_unique($titles)));

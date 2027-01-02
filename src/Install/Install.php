@@ -10,6 +10,7 @@ namespace App\Install;
 
 use App\Arena\Tables\Services\TableGameLinkSync;
 use App\Competition\Install\TournamentGateSeeder;
+use App\Modes\CatalogueSeeder;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class Install implements InstallInterface
@@ -30,6 +31,8 @@ class Install implements InstallInterface
             && MarkGroupsSent::install($fresh, $output)
             && RemoveOldCallLogs::install($fresh, $output)
             && Seeder::install($fresh, $output)
+            // After the seeder: it ties the rows of game_modes to the release's modes
+            && CatalogueSeeder::install($fresh, $output)
             && TournamentGateSeeder::install($fresh, $output)
             && TableGameLinkSync::install($fresh, $output)
             && CutoverTracking::takeCopy($output)

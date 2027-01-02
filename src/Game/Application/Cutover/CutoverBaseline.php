@@ -134,7 +134,7 @@ final readonly class CutoverBaseline
             'other'    => [
                 'id', 'system', 'arena_id', 'code', 'start', 'end', 'file_time', 'import_time', 'synced_at', 'results_file',
                 'file_number', 'timing_before', 'timing_game_length', 'timing_after', 'respawn', 'lives', 'ammo',
-                'allow_friendly_fire', 'visited', 'photos_secret', 'photos_public', 'music_id',
+                'allow_friendly_fire', 'visited', 'photos_secret', 'photos_public', 'music_id', 'not_ranked',
             ],
         ],
         'game_players'      => [
@@ -192,6 +192,9 @@ final readonly class CutoverBaseline
         'session_person_names'       => 'own',
         'mode_catalogue'             => 'own',
         'arena_pods'                 => 'own',
+        'game_mode_codes'            => 'own',
+        'console_release_styles'     => 'own',
+        'console_style_backups'      => 'own',
         'print_templates'            => 'own',
         'mvEvo5RegressionData'       => 'own',
         'mvEvo6RegressionData'       => 'own',

@@ -10,6 +10,7 @@ use JsonException;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\QueryRows;
 use Lsr\LgDomain\Game\System;
+use Lsr\LgDomain\Mode\Fork\ModeFork;
 use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\ModeLookup;
 use Lsr\LgDomain\Mode\Pod\PodLayout;
@@ -19,8 +20,8 @@ use Lsr\LgDomain\Mode\SettingsSnapshot;
 use Throwable;
 
 /**
- * The mode catalogue cache of the arena (`mode_catalogue`, `arena_pods`) and the snapshots of its loads. The forks of an arena (`mode_forks`) are not applied: nothing defines yet
- * how they are stored.
+ * The mode catalogue of the arena (`mode_catalogue`, the release's modes with the forks of `mode_forks` on top,
+ * `arena_pods`) and the snapshots of its loads.
  */
 final readonly class DibiModeCatalogue implements ModeLookup
 {
@@ -34,12 +35,80 @@ final readonly class DibiModeCatalogue implements ModeLookup
     public function byCode(string $code, ?int $arenaId = null): ?GameMode {
         $rows = QueryRows::fetch(
             $this->db,
-            'SELECT [definition] FROM [mode_catalogue] WHERE [code] = %s AND [active] = 1 AND %SQL ORDER BY [origin] LIMIT 1',
+            'SELECT [definition], [origin] FROM [mode_catalogue] WHERE [code] = %s AND [active] = 1 AND %SQL ORDER BY [origin] LIMIT 1',
             $code,
             $this->visibleTo($arenaId),
         );
+        if ( ! isset($rows[0])) {
+            return null;
+        }
+        $mode = self::mode($rows[0]->string('definition'));
+
+        return $rows[0]->string('origin') === 'central' ? $this->fork($mode->code, $arenaId)?->apply($mode) ?? $mode : $mode;
+    }
+
+    /**
+     * The release's definition, without the arena's fork.
+     *
+     * @throws Exception
+     * @throws JsonException
+     */
+    public function central(string $code): ?GameMode {
+        $rows = QueryRows::fetch(
+            $this->db,
+            'SELECT [definition] FROM [mode_catalogue] WHERE [code] = %s AND [active] = 1 AND [origin] = %s AND [arena_id] IS NULL',
+            $code,
+            'central',
+        );
 
         return isset($rows[0]) ? self::mode($rows[0]->string('definition')) : null;
+    }
+
+    /**
+     * Central modes the release no longer has stay in the table, out of use.
+     *
+     * @param list<string> $codes The codes the release has
+     *
+     * @throws Exception
+     */
+    public function retireCentral(array $codes): void {
+        $this->db->query('UPDATE [mode_catalogue] SET [active] = 0 WHERE [origin] = %s AND [code] NOT IN %in', 'central', $codes);
+    }
+
+    /**
+     * @throws Exception
+     * @throws JsonException
+     */
+    public function fork(string $code, ?int $arenaId = null): ?ModeFork {
+        $rows = QueryRows::fetch(
+            $this->db,
+            'SELECT [definition] FROM [mode_forks] WHERE [arena_key] = %i AND [mode_code] = %s AND [active] = 1',
+            $arenaId ?? 0,
+            $code,
+        );
+
+        return isset($rows[0]) ? self::forkOf($rows[0]->string('definition')) : null;
+    }
+
+    /**
+     * @throws Exception
+     * @throws JsonException
+     */
+    public function saveFork(ModeFork $fork, ?int $arenaId = null): void {
+        $values = [
+            'arena_id'   => $arenaId,
+            'mode_code'  => $fork->modeCode,
+            'active'     => true,
+            'definition' => json_encode($fork->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
+        $this->db->query('INSERT INTO [mode_forks] %v ON DUPLICATE KEY UPDATE %a', $values, $values);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function deleteFork(string $code, ?int $arenaId = null): void {
+        $this->db->query('DELETE FROM [mode_forks] WHERE [arena_key] = %i AND [mode_code] = %s', $arenaId ?? 0, $code);
     }
 
     public function snapshotOfLoad(string $loadId): ?SettingsSnapshot {
@@ -52,14 +121,23 @@ final readonly class DibiModeCatalogue implements ModeLookup
      * @throws JsonException
      */
     public function modes(?int $arenaId = null): array {
+        $forks = [];
+        foreach (QueryRows::fetch($this->db, 'SELECT [mode_code], [definition] FROM [mode_forks] WHERE [arena_key] = %i AND [active] = 1', $arenaId ?? 0) as $row) {
+            $forks[$row->string('mode_code')] = self::forkOf($row->string('definition'));
+        }
         $rows = QueryRows::fetch(
             $this->db,
-            'SELECT [code], [definition] FROM [mode_catalogue] WHERE [active] = 1 AND %SQL ORDER BY [origin], [code]',
+            'SELECT [code], [origin], [definition] FROM [mode_catalogue] WHERE [active] = 1 AND %SQL ORDER BY [origin], [code]',
             $this->visibleTo($arenaId),
         );
         $modes = [];
         foreach ($rows as $row) {
-            $modes[$row->string('code')] ??= self::mode($row->string('definition'));
+            $code = $row->string('code');
+            if (isset($modes[$code])) {
+                continue;
+            }
+            $mode = self::mode($row->string('definition'));
+            $modes[$code] = $row->string('origin') === 'central' ? ($forks[$mode->code] ?? null)?->apply($mode) ?? $mode : $mode;
         }
 
         return array_values($modes);
@@ -126,10 +204,35 @@ final readonly class DibiModeCatalogue implements ModeLookup
                 $row->string('location'),
                 $row->bool('installed'),
                 PodRole::tryFrom($row->string('role')),
+                self::types($row->stringOrNull('types')),
             );
         }
 
         return new PodLayout($slots);
+    }
+
+    /**
+     * @throws Exception
+     * @throws JsonException
+     * @throws Throwable
+     */
+    public function saveLayout(PodLayout $layout, ?int $arenaId = null): void {
+        $this->db->transaction(function () use ($layout, $arenaId): bool {
+            $this->db->query('DELETE FROM [arena_pods] WHERE [arena_key] = %i', $arenaId ?? 0);
+            foreach ($layout->slots as $slot) {
+                $this->db->insert('arena_pods', [
+                    'arena_id'  => $arenaId,
+                    'slot'      => $slot->index,
+                    'name'      => $slot->name,
+                    'location'  => $slot->location,
+                    'installed' => $slot->installed,
+                    'role'      => $slot->role?->value,
+                    'types'     => $slot->types === [] ? null : json_encode($slot->types, JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT),
+                ]);
+            }
+
+            return true;
+        });
     }
 
     /** For `%SQL`, which takes the text as it is: identifiers are quoted here, not by dibi. */
@@ -137,6 +240,27 @@ final readonly class DibiModeCatalogue implements ModeLookup
         return $arenaId === null
             ? '`arena_id` IS NULL'
             : "((`arena_id` IS NULL AND `origin` = 'central') OR `arena_id` = " . $arenaId . ')';
+    }
+
+    /**
+     * @return array<int, int> Catalogue pod type => the arena's preset number
+     * @throws JsonException
+     */
+    private static function types(?string $json): array {
+        /** @var array<int, int> $types */
+        $types = $json === null ? [] : json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+        return $types;
+    }
+
+    /**
+     * @throws JsonException
+     */
+    private static function forkOf(string $definition): ModeFork {
+        /** @var array<array-key, mixed> $data */
+        $data = json_decode($definition, true, 512, JSON_THROW_ON_ERROR);
+
+        return ModeFork::fromArray($data);
     }
 
     /**

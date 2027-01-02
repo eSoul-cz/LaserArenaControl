@@ -9,6 +9,7 @@ use App\Game\Application\LoadSnapshotRecorder;
 use App\Game\Infrastructure\DibiLoadSnapshots;
 use App\Game\Infrastructure\DibiModeCatalogue;
 use App\Models\SystemType;
+use App\Modes\ConsoleStyleStore;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Lsr\Core\App;
@@ -21,6 +22,7 @@ use Lsr\LgDomain\Mode\SettingDifference;
 use Lsr\LgDomain\Mode\SettingsSnapshot;
 use Lsr\Logging\Logger;
 use Lsr\Scheduler\SchedulerJobContext;
+use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -38,6 +40,12 @@ final class ModeSnapshotTest extends TestCase
 
     private string $mappingFile = '';
 
+    /** The release's modes an install puts into the catalogue are not what these tests are about */
+    #[Before(-1)]
+    protected function emptyCatalogue(): void {
+        $this->db->delete('mode_catalogue', ['1=1']);
+    }
+
     protected function tearDown(): void {
         if ($this->mappingFile !== '') {
             unlink($this->mappingFile);
@@ -47,8 +55,9 @@ final class ModeSnapshotTest extends TestCase
     #[Test]
     public function a_load_of_a_mapped_mode_keeps_the_settings_of_its_catalogue_mode(): void {
         $this->catalogue()->save($this->mode('csgo', 'Central'));
+        $this->wrote(self::META['mode']);
 
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
 
         $snapshot = $this->catalogue()->snapshotOfLoad('d41d8cd98f00b204e9800998ecf8427e-1766000000');
         self::assertNotNull($snapshot);
@@ -57,16 +66,36 @@ final class ModeSnapshotTest extends TestCase
     }
 
     #[Test]
+    public function a_title_lac_wrote_to_another_console_keeps_no_snapshot(): void {
+        $this->catalogue()->save($this->mode('csgo', 'Central'));
+        $this->wrote(self::META['mode']);
+
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId() + 1);
+
+        self::assertNull($this->catalogue()->snapshotOfLoad('d41d8cd98f00b204e9800998ecf8427e-1766000000'));
+    }
+
+    #[Test]
     public function nothing_is_kept_when_switched_off_unmapped_or_not_in_the_catalogue(): void {
         $this->catalogue()->save($this->mode('csgo', 'Central'));
+        $this->wrote(self::META['mode']);
         $mapping = '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", null]}}';
 
-        $this->recorder(false, $mapping)->record(SystemType::EVO5, self::META, null);
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO": ["csgo", null]}}')->record(SystemType::EVO5, self::META, 3);
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["missing", null]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(false, $mapping)->record(SystemType::EVO5, self::META, null, $this->systemId());
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO": ["csgo", null]}}')->record(SystemType::EVO5, self::META, 3, $this->systemId());
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["missing", null]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
         // A broken catalogue mode or mapping file must not reach the load either
-        $this->recorder(true, '{')->record(SystemType::EVO5, self::META, null);
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "no-such-preset"]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(true, '{')->record(SystemType::EVO5, self::META, null, $this->systemId());
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "no-such-preset"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
+
+        self::assertSame(0, $this->rowCount('mode_load_snapshots'));
+    }
+
+    #[Test]
+    public function a_style_lac_did_not_write_keeps_no_settings(): void {
+        $this->catalogue()->save($this->mode('csgo', 'Central'));
+
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
 
         self::assertSame(0, $this->rowCount('mode_load_snapshots'));
     }
@@ -161,6 +190,20 @@ final class ModeSnapshotTest extends TestCase
         return App::getServiceByType(DibiModeCatalogue::class) ?? self::fail('No mode catalogue service.');
     }
 
+    private function wrote(string $title): void {
+        $this->db->insert('console_release_styles', [
+            'id_system' => $this->systemId(),
+            'title'     => $title,
+            'code'      => 'csgo',
+            'settings'  => '{}',
+            'synced_at' => new DateTimeImmutable(),
+        ]);
+    }
+
+    private function systemId(): int {
+        return (int) $this->db->select('systems', 'MIN([id_system])')->fetchSingle();
+    }
+
     private function recorder(bool $enabled, string $mapping): LoadSnapshotRecorder {
         if ($this->mappingFile !== '') {
             unlink($this->mappingFile);
@@ -174,6 +217,7 @@ final class ModeSnapshotTest extends TestCase
             $this->catalogue(),
             new DibiLoadSnapshots($this->db),
             new Logger(ROOT . 'logs/', 'modes-test'),
+            new ConsoleStyleStore($this->db),
             $enabled,
             $file,
         );

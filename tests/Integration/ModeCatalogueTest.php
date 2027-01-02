@@ -6,14 +6,11 @@ namespace Tests\Integration;
 
 use App\Cli\Commands\Modes\CleaningCommand;
 use App\Cli\Commands\Modes\ImportStylesCommand;
-use App\Models\System;
 use App\Modes\ArenaModes;
 use App\Modes\CatalogueSeeder;
 use App\Modes\ConsoleStyles;
 use App\Modes\ConsoleStyleStore;
 use App\Modes\ModeEditor;
-use App\Modes\StylePlan;
-use Lsr\Core\App;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System as GameSystem;
 use Lsr\LgDomain\Mode\Audience;
@@ -25,9 +22,9 @@ use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use Lsr\LgDomain\Mode\SettingDifference;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
+use Tests\Support\ConsoleWrites;
 use Tests\Support\InventedConsole;
 use Tests\Support\UnifiedGamesSandbox;
 
@@ -37,6 +34,7 @@ use Tests\Support\UnifiedGamesSandbox;
  */
 final class ModeCatalogueTest extends TestCase
 {
+    use ConsoleWrites;
     use UnifiedGamesSandbox;
 
     private string $file = '';
@@ -136,9 +134,8 @@ final class ModeCatalogueTest extends TestCase
             InventedConsole::style('01-T-DM', 'tdm'),
             InventedConsole::style('Csgo', 'csgo', columns: ['StartTime' => 99]),
         ];
-        $store->keepBackup((int) $system->id, InventedConsole::export($console));
 
-        $list = $styles->cleaning($system);
+        $list = $styles->cleaning($system, InventedConsole::export($console));
         self::assertSame(
             [['00-T-TURNAJ', false, true, false], ['01-T-DM', true, false, false], ['Csgo', true, false, true]],
             array_map(static fn (array $style): array => [$style['title'], $style['remove'], $style['kept'], $style['needed']], $list),
@@ -153,13 +150,12 @@ final class ModeCatalogueTest extends TestCase
         self::assertTrue($this->plan($system, $console, self::approved($list))->changesNothing());
         self::assertSame('CSGO', $this->service(ArenaModes::class)->plainStyle($system, $this->service(ArenaModes::class)->all()['csgo'], null));
         self::assertSame(['00-t-turnaj' => '00-T-TURNAJ'], $store->foreignTitles((int) $system->id));
-        $this->refused(static fn () => $styles->cleaning($system), 'only once');
+        self::assertSame([], $styles->cleaning($system, InventedConsole::export($console)));
     }
 
     #[Test]
     public function a_style_of_somebodys_own_is_neither_written_over_nor_deleted_without_their_decision(): void {
         $system = $this->console();
-        $store = $this->service(ConsoleStyleStore::class);
         $styles = $this->service(ConsoleStyles::class);
         $console = [
             self::tournament(),
@@ -168,8 +164,7 @@ final class ModeCatalogueTest extends TestCase
             // The program hides the user's folder: this value could not be put back
             InventedConsole::style('OUR MUSIC', 'tdm', columns: ['GameMusic' => 'C:\\Users\\…\\song.mp3']),
         ];
-        $store->keepBackup((int) $system->id, InventedConsole::export($console));
-        $list = $styles->cleaning($system);
+        $list = $styles->cleaning($system, InventedConsole::export($console));
         self::assertSame([false, false], [$list[3]['remove'], $list[3]['restorable']]);
 
         // Nothing decided: nothing touched, and LAC writes no CSGO of its own
@@ -234,10 +229,10 @@ final class ModeCatalogueTest extends TestCase
         $styles->sending($system, $plan);
         $after = InventedConsole::synced($before, $plan);
 
-        // The console took it, or it did not: both readings are of LAC's own styles
-        self::assertTrue($this->plan($system, $after)->changesNothing());
+        // The console did not take it, or it did: either reading is of LAC's own styles
         $again = $this->plan($system, $before);
         self::assertSame([['TDM 10'], []], [$again->change, $again->untouched]);
+        self::assertTrue($this->plan($system, $after)->changesNothing());
 
         // Sent once more, and this time nothing arrives: the values the console still holds stay known
         $styles->sending($system, $this->plan($system, $after));
@@ -327,86 +322,7 @@ final class ModeCatalogueTest extends TestCase
         self::assertSame(99, $this->service(ModeEditor::class)->fork('csgo')?->settings['startTime']->value);
         self::assertSame(1, $this->rowCount('console_style_backups'));
         $installed = array_filter($this->service(ArenaModes::class)->layout()->slots, static fn (PodSlot $slot): bool => $slot->installed);
-        self::assertSame([1, 2, 3, 4], array_keys($installed));
-    }
-
-    private function console(bool $pods = true): System {
-        $this->db->insert('systems', ['name' => 'Evo6', 'type' => 'evo6', 'default' => false, 'active' => true]);
-        $system = System::get($this->db->getInsertId());
-        if ($pods) {
-            $this->service(ModeEditor::class)->saveLayout(InventedConsole::pods());
-            self::assertEquals(InventedConsole::pods(), $this->service(ArenaModes::class)->layout());
-        }
-
-        return $system;
-    }
-
-    /** @param callable(): mixed $action */
-    private function refused(callable $action, string $why): void {
-        try {
-            $action();
-        } catch (RuntimeException | InvalidModeSettings $e) {
-            self::assertStringContainsString($why, $e->getMessage());
-            return;
-        }
-        self::fail('Not refused: ' . $why);
-    }
-
-    /**
-     * One write of LAC to a console that holds these styles, confirmed.
-     *
-     * @param list<array<string, bool|int|string>> $console
-     * @param array<string, string>                $approved
-     *
-     * @return array{0: list<array<string, bool|int|string>>, 1: StylePlan} The console afterwards, and the plan
-     */
-    private function write(System $system, array $console, array $approved = []): array {
-        $styles = $this->service(ConsoleStyles::class);
-        $plan = $this->plan($system, $console, $approved);
-        $styles->sending($system, $plan);
-        $console = InventedConsole::synced($console, $plan);
-        $styles->written($system);
-
-        return [$console, $plan];
-    }
-
-    /**
-     * @param list<array<string, bool|int|string>> $console
-     * @param array<string, string>                $approved
-     */
-    private function plan(System $system, array $console, array $approved = []): StylePlan {
-        return $this->service(ConsoleStyles::class)->plan($system, InventedConsole::export($console), $approved);
-    }
-
-    /** @return array<string, bool|int|string> */
-    private static function tournament(): array {
-        return InventedConsole::style('00-T-TURNAJ', 'tdm');
-    }
-
-    /**
-     * The list as a person approves it without changing a tick.
-     *
-     * @param list<array{title: string, remove: bool, seen: string}> $list
-     *
-     * @return array<string, string>
-     */
-    private static function approved(array $list): array {
-        return array_column(array_filter($list, static fn (array $style): bool => $style['remove']), 'seen', 'title');
-    }
-
-    /** @return list<array{0: string, 1: ?string, 2: string}> */
-    private static function untouched(StylePlan $plan): array {
-        return array_map(static fn (array $style): array => [$style['title'], $style['code'], $style['reason']], $plan->untouched);
-    }
-
-    /**
-     * @template T of object
-     *
-     * @param class-string<T> $class
-     *
-     * @return T
-     */
-    private function service(string $class): object {
-        return App::getServiceByType($class) ?? self::fail('No service ' . $class . '.');
+        // The extra pod is never switched on in these styles
+        self::assertSame([1, 3, 4], array_keys($installed));
     }
 }

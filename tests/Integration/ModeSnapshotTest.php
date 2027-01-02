@@ -57,7 +57,7 @@ final class ModeSnapshotTest extends TestCase
         $this->catalogue()->save($this->mode('csgo', 'Central'));
         $this->wrote(self::META['mode']);
 
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
 
         $snapshot = $this->catalogue()->snapshotOfLoad('d41d8cd98f00b204e9800998ecf8427e-1766000000');
         self::assertNotNull($snapshot);
@@ -66,17 +66,27 @@ final class ModeSnapshotTest extends TestCase
     }
 
     #[Test]
+    public function a_title_lac_wrote_to_another_console_keeps_no_snapshot(): void {
+        $this->catalogue()->save($this->mode('csgo', 'Central'));
+        $this->wrote(self::META['mode']);
+
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId() + 1);
+
+        self::assertNull($this->catalogue()->snapshotOfLoad('d41d8cd98f00b204e9800998ecf8427e-1766000000'));
+    }
+
+    #[Test]
     public function nothing_is_kept_when_switched_off_unmapped_or_not_in_the_catalogue(): void {
         $this->catalogue()->save($this->mode('csgo', 'Central'));
         $this->wrote(self::META['mode']);
         $mapping = '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", null]}}';
 
-        $this->recorder(false, $mapping)->record(SystemType::EVO5, self::META, null);
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO": ["csgo", null]}}')->record(SystemType::EVO5, self::META, 3);
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["missing", null]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(false, $mapping)->record(SystemType::EVO5, self::META, null, $this->systemId());
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO": ["csgo", null]}}')->record(SystemType::EVO5, self::META, 3, $this->systemId());
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["missing", null]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
         // A broken catalogue mode or mapping file must not reach the load either
-        $this->recorder(true, '{')->record(SystemType::EVO5, self::META, null);
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "no-such-preset"]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(true, '{')->record(SystemType::EVO5, self::META, null, $this->systemId());
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "no-such-preset"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
 
         self::assertSame(0, $this->rowCount('mode_load_snapshots'));
     }
@@ -85,7 +95,7 @@ final class ModeSnapshotTest extends TestCase
     public function a_style_lac_did_not_write_keeps_no_settings(): void {
         $this->catalogue()->save($this->mode('csgo', 'Central'));
 
-        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null);
+        $this->recorder(true, '{"byTitle": {"3-TEAM-CSGO-BM": ["csgo", "bm"]}}')->record(SystemType::EVO5, self::META, null, $this->systemId());
 
         self::assertSame(0, $this->rowCount('mode_load_snapshots'));
     }
@@ -182,12 +192,16 @@ final class ModeSnapshotTest extends TestCase
 
     private function wrote(string $title): void {
         $this->db->insert('console_release_styles', [
-            'id_system' => $this->db->select('systems', 'MIN([id_system])')->fetchSingle(),
+            'id_system' => $this->systemId(),
             'title'     => $title,
             'code'      => 'csgo',
             'settings'  => '{}',
             'synced_at' => new DateTimeImmutable(),
         ]);
+    }
+
+    private function systemId(): int {
+        return (int) $this->db->select('systems', 'MIN([id_system])')->fetchSingle();
     }
 
     private function recorder(bool $enabled, string $mapping): LoadSnapshotRecorder {

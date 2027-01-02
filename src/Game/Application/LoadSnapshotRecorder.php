@@ -20,7 +20,7 @@ use Throwable;
  * Keeps the settings of a loaded game (D-119, D-120), when switched on (`LAC_MODE_SNAPSHOT`, off by default).
  *
  * The legacy load names a legacy mode. Only a mode the approved mapping file names, and the catalogue holds, gets a
- * snapshot: the settings of that catalogue mode and preset. And only for a style LAC wrote to a console: what a style
+ * snapshot: the settings of that catalogue mode and preset. And only for a style LAC wrote to the console that is loaded: what a style
  * somebody made by hand plays is not what the catalogue says. Nothing here ever stops or changes a load: a failure is
  * logged.
  */
@@ -41,14 +41,14 @@ final class LoadSnapshotRecorder
     /**
      * @param array<string, mixed> $meta The meta data of the load file
      */
-    public function record(SystemType $systemType, array $meta, ?int $legacyModeId): void {
+    public function record(SystemType $systemType, array $meta, ?int $legacyModeId, int $systemId): void {
         if ( ! $this->enabled || $this->mappingFile === '') {
             return;
         }
         try {
             $loadId = DibiLoadSnapshots::loadId($meta);
             $title = $meta['mode'] ?? null;
-            if ($loadId === null || ! is_string($title) || ! $this->styles->wrote($title)) {
+            if ($loadId === null || ! is_string($title) || ! $this->styles->wrote($systemId, $title)) {
                 return;
             }
             $system = System::from($systemType->value);

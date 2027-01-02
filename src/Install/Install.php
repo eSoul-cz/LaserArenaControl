@@ -28,6 +28,7 @@ class Install implements InstallInterface
             && DropLegacyGroupKey::install($fresh, $output)
             && EndGroupHiding::install($fresh, $output)
             && MarkGroupsSent::install($fresh, $output)
+            && RemoveOldCallLogs::install($fresh, $output)
             && Seeder::install($fresh, $output)
             && TournamentGateSeeder::install($fresh, $output)
             && TableGameLinkSync::install($fresh, $output)

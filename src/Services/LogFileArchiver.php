@@ -19,7 +19,7 @@ use ZipArchive;
  * touched) and only after its copy in the archive was read back with the same size. A week that cannot be archived
  * keeps all its files and is reported, the other weeks are still archived.
  *
- * The request logs hold whole requests and responses, so they are not kept: {@see removeExpired()} deletes them.
+ * The logs of calls are of no use after a while, so they are not kept: {@see removeExpired()} deletes them.
  */
 final readonly class LogFileArchiver
 {

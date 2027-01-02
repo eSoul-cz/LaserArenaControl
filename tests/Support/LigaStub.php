@@ -8,6 +8,7 @@ use App\Competition\Services\TournamentProvider;
 use App\Core\App;
 use App\Groups\Application\PhoneJoin;
 use App\Groups\Application\TabletAccounts;
+use App\Http\Controllers\Public\LaserLiga as PublicLigaPage;
 use App\Services\GuzzleFactory;
 use App\Services\LaserLiga\LigaApi;
 use App\Services\LaserLiga\Outbox\OutboxDelivery;
@@ -26,7 +27,7 @@ use function assert;
 final class LigaStub
 {
     /** Services that keep the client they were built with */
-    private const array CLIENTS_OF_THE_API = [OutboxDelivery::class, StoredGameSender::class, TournamentProvider::class, PlayerProvider::class, TabletAccounts::class, PhoneJoin::class];
+    private const array CLIENTS_OF_THE_API = [OutboxDelivery::class, StoredGameSender::class, TournamentProvider::class, PlayerProvider::class, TabletAccounts::class, PhoneJoin::class, PublicLigaPage::class];
 
     public LigaApi $api;
 
@@ -48,12 +49,24 @@ final class LigaStub
             file_put_contents($dir . '/requests', json_encode([$_SERVER['REQUEST_METHOD'], $path, file_get_contents('php://input')]) . "\n", FILE_APPEND);
             $state = json_decode((string) @file_get_contents($dir . '/state.json'), true) ?? [];
             header('Content-Type: application/json');
+            // An answer that repeats what it was sent; `music` is taken, so that the upload that follows it is made
+            if (isset($state['repeats'])) {
+                http_response_code(str_ends_with($path, '/music') ? 200 : $state['repeats']);
+                echo json_encode(['title' => 'Refused: ' . ($_SERVER['HTTP_AUTHORIZATION'] ?? '') . ' ' . $path . ' ' . file_get_contents('php://input')]);
+                return true;
+            }
             if (preg_match('~games/([^/]+)/users$~', $path, $match) === 1) {
                 echo json_encode((object) ($state['users'][$match[1]] ?? []));
                 return true;
             }
             if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($state['players']) && preg_match('~players(\?|$)~', $path) === 1) {
                 echo json_encode($state['players']);
+                return true;
+            }
+            // One account: asked for by its code, or the answer to a registration
+            if (isset($state['account'])
+                && preg_match($_SERVER['REQUEST_METHOD'] === 'POST' ? '~/players$~' : '~players/\d+-[a-z\d]+$~i', $path) === 1) {
+                echo json_encode($state['account']);
                 return true;
             }
             // LaserLiga knows no player here, such as one a result file names by code
@@ -153,6 +166,20 @@ final class LigaStub
                 $container->removeService($name);
             }
         }
+    }
+
+    /** From now on every request is answered with the status, and with the request itself as the message */
+    public function repeats(int $status): void {
+        $this->state('repeats', $status);
+    }
+
+    /**
+     * The account a look-up by code and a registration answer with.
+     *
+     * @param array<string,mixed> $account
+     */
+    public function account(array $account): void {
+        $this->state('account', $account);
     }
 
     private function state(string $key, mixed $value): void {

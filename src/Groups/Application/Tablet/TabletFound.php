@@ -11,6 +11,8 @@ final readonly class TabletFound
         public string $nickname,
         /** An opaque reference to the account, to be sent back when the player is added */
         public string $account,
+        /** A part of the account's e-mail, only when another offered account has the same name */
+        public ?string $email = null,
     ) {
     }
 }

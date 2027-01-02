@@ -1,18 +1,10 @@
 import {fetchGet, fetchPost, SuccessResponse} from '../../includes/apiClient';
 
-export type ConnectionType = 'rfid'|'laserforce'|'mylasermaxx'|'other';
-
-export type PlayerConnection = {
-	type: ConnectionType,
-	identifier: string|number,
-};
-
+/** A registered player as the customers' Laser Liga page is given one (App\Http\Response\ListedPlayer). */
 export type LigaPlayer = {
 	code: string,
 	nickname: string,
-	email: string,
 	rank: number,
-	connections: PlayerConnection[],
 };
 
 export type RegisterData = {

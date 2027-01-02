@@ -13,6 +13,7 @@ use App\Game\Domain\Scoring\MatchOutcomes;
 use Lsr\Lg\Results\AbstractResultsParser;
 use Lsr\Lg\Results\Interface\Models\GameInterface;
 use Lsr\Lg\Results\Interface\ResultParserExtensionInterface;
+use Lsr\Lg\Results\TeamCollection;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 
 class ResultParserExtension implements ResultParserExtensionInterface
@@ -35,8 +36,12 @@ class ResultParserExtension implements ResultParserExtensionInterface
                 $group->clearCache();
                 $game->tournamentGame = TournamentGame::get((int)$meta['tournament_game']);
 
+                // The sorted teams of a game being parsed are an empty list: the ORM reads them before the first team is
+                // there. The winner is read from a list made now, on a copy: the rest of the import keeps what it had.
+                $finished = clone $game;
+                $finished->teamsSorted = new TeamCollection($game->teams->query()->sortBy('score')->desc()->get());
                 /** @var Team|null $win */
-                $win = $game->mode?->getWin($game);
+                $win = $game->mode?->getWin($finished);
 
                 /** @var GameTeam[] $positions */
                 $positions = [];

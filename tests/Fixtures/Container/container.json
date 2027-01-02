@@ -259,6 +259,18 @@
             "type": "App\\Cli\\Commands\\Logs\\ClearLogsCommand",
             "tags": []
         },
+        "#App\\Cli\\Commands\\Modes\\CleaningCommand": {
+            "type": "App\\Cli\\Commands\\Modes\\CleaningCommand",
+            "tags": []
+        },
+        "#App\\Cli\\Commands\\Modes\\ImportStylesCommand": {
+            "type": "App\\Cli\\Commands\\Modes\\ImportStylesCommand",
+            "tags": []
+        },
+        "#App\\Cli\\Commands\\Modes\\StylesCommand": {
+            "type": "App\\Cli\\Commands\\Modes\\StylesCommand",
+            "tags": []
+        },
         "#App\\Cli\\Commands\\Regression\\CalculateDeathsOwnRegressionCommand": {
             "type": "App\\Cli\\Commands\\Regression\\CalculateDeathsOwnRegressionCommand",
             "tags": []
@@ -859,6 +871,18 @@
             "tags": []
         },
         "#console.lazy:log:clear": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
+        "#console.lazy:modes:cleaning": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
+        "#console.lazy:modes:import": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
+        "#console.lazy:modes:styles": {
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
@@ -1915,6 +1939,26 @@
         },
         "modeSnapshot.logger": {
             "type": "App\\Core\\Logging\\MaskedLogger",
+            "tags": []
+        },
+        "modes.catalogue": {
+            "type": "App\\Modes\\ModeCatalogue",
+            "tags": []
+        },
+        "modes.definitions": {
+            "type": "App\\Modes\\CentralDefinitions",
+            "tags": []
+        },
+        "modes.import": {
+            "type": "App\\Modes\\Import\\StyleImport",
+            "tags": []
+        },
+        "modes.styleStore": {
+            "type": "App\\Modes\\ConsoleStyleStore",
+            "tags": []
+        },
+        "modes.styles": {
+            "type": "App\\Modes\\ConsoleStyles",
             "tags": []
         },
         "otel.globalSdkRegistration": {
@@ -3013,6 +3057,21 @@
         "App\\Cli\\Commands\\Logs\\ClearLogsCommand": [
             [
                 "#App\\Cli\\Commands\\Logs\\ClearLogsCommand"
+            ]
+        ],
+        "App\\Cli\\Commands\\Modes\\CleaningCommand": [
+            [
+                "#App\\Cli\\Commands\\Modes\\CleaningCommand"
+            ]
+        ],
+        "App\\Cli\\Commands\\Modes\\ImportStylesCommand": [
+            [
+                "#App\\Cli\\Commands\\Modes\\ImportStylesCommand"
+            ]
+        ],
+        "App\\Cli\\Commands\\Modes\\StylesCommand": [
+            [
+                "#App\\Cli\\Commands\\Modes\\StylesCommand"
             ]
         ],
         "App\\Cli\\Commands\\Regression\\CalculateDeathsOwnRegressionCommand": [
@@ -4332,6 +4391,46 @@
         "App\\Models\\Group\\StoredGroupPlayers": [
             [
                 "game.groupPlayers"
+            ]
+        ],
+        "App\\Modes\\ArenaModes": [
+            [
+                "modes.catalogue"
+            ]
+        ],
+        "App\\Modes\\CentralDefinitions": [
+            [
+                "modes.definitions"
+            ]
+        ],
+        "App\\Modes\\ConsoleStyleSet": [
+            [
+                "modes.styles"
+            ]
+        ],
+        "App\\Modes\\ConsoleStyleStore": [
+            [
+                "modes.styleStore"
+            ]
+        ],
+        "App\\Modes\\ConsoleStyles": [
+            [
+                "modes.styles"
+            ]
+        ],
+        "App\\Modes\\Import\\StyleImport": [
+            [
+                "modes.import"
+            ]
+        ],
+        "App\\Modes\\ModeCatalogue": [
+            [
+                "modes.catalogue"
+            ]
+        ],
+        "App\\Modes\\ModeEditor": [
+            [
+                "modes.catalogue"
             ]
         ],
         "App\\Packs\\PackBoard": [
@@ -5800,6 +5899,9 @@
                 "#App\\Cli\\Commands\\LaserLiga\\SyncPlayersCommand",
                 "#App\\Cli\\Commands\\Logs\\ArchiveLogsCommand",
                 "#App\\Cli\\Commands\\Logs\\ClearLogsCommand",
+                "#App\\Cli\\Commands\\Modes\\CleaningCommand",
+                "#App\\Cli\\Commands\\Modes\\ImportStylesCommand",
+                "#App\\Cli\\Commands\\Modes\\StylesCommand",
                 "#App\\Cli\\Commands\\Regression\\CalculateDeathsOwnRegressionCommand",
                 "#App\\Cli\\Commands\\Regression\\CalculateDeathsRegressionCommand",
                 "#App\\Cli\\Commands\\Regression\\CalculateHitsOwnRegressionCommand",
@@ -5834,6 +5936,9 @@
                 "#console.lazy:laserliga:sync-players",
                 "#console.lazy:log:archive",
                 "#console.lazy:log:clear",
+                "#console.lazy:modes:cleaning",
+                "#console.lazy:modes:import",
+                "#console.lazy:modes:styles",
                 "#console.lazy:regression:deaths",
                 "#console.lazy:regression:deaths-own",
                 "#console.lazy:regression:hits",
@@ -5887,6 +5992,9 @@
                 "#console.lazy:laserliga:sync-players",
                 "#console.lazy:log:archive",
                 "#console.lazy:log:clear",
+                "#console.lazy:modes:cleaning",
+                "#console.lazy:modes:import",
+                "#console.lazy:modes:styles",
                 "#console.lazy:regression:deaths",
                 "#console.lazy:regression:deaths-own",
                 "#console.lazy:regression:hits",
@@ -5931,6 +6039,9 @@
                 "#App\\Cli\\Commands\\LaserLiga\\SyncPlayersCommand",
                 "#App\\Cli\\Commands\\Logs\\ArchiveLogsCommand",
                 "#App\\Cli\\Commands\\Logs\\ClearLogsCommand",
+                "#App\\Cli\\Commands\\Modes\\CleaningCommand",
+                "#App\\Cli\\Commands\\Modes\\ImportStylesCommand",
+                "#App\\Cli\\Commands\\Modes\\StylesCommand",
                 "#App\\Cli\\Commands\\Regression\\CalculateDeathsOwnRegressionCommand",
                 "#App\\Cli\\Commands\\Regression\\CalculateDeathsRegressionCommand",
                 "#App\\Cli\\Commands\\Regression\\CalculateHitsOwnRegressionCommand",
@@ -5965,6 +6076,9 @@
                 "#console.lazy:laserliga:sync-players",
                 "#console.lazy:log:archive",
                 "#console.lazy:log:clear",
+                "#console.lazy:modes:cleaning",
+                "#console.lazy:modes:import",
+                "#console.lazy:modes:styles",
                 "#console.lazy:regression:deaths",
                 "#console.lazy:regression:deaths-own",
                 "#console.lazy:regression:hits",

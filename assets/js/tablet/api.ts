@@ -65,6 +65,8 @@ export interface TabletFound {
     nickname: string;
     /** An opaque reference to the account. */
     account: string;
+    /** A part of the e-mail, only when another offered account has the same name. */
+    email: string | null;
 }
 
 /** The shape the drawer's components work with; what a tablet is not given is empty. */
@@ -184,7 +186,7 @@ export class TabletApi extends GroupsApi {
     override async findPlayers(search: string): Promise<PlayerRecord[]> {
         const found = await this.send<TabletFound[]>(`/groups/0/players?search=${encodeURIComponent(search)}`);
         // The reference stands for the account where the drawer has its code.
-        return found.map(({ nickname, account }) => ({ nickname, code: account, rank: 0, noCode: true }));
+        return found.map(({ nickname, account, email }) => ({ nickname, code: account, rank: 0, noCode: true, hint: email ?? undefined }));
     }
 
     override rename(id: number, name: string, was = '', shown = this.own.latest?.revision ?? 0) {

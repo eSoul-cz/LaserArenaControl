@@ -17,7 +17,6 @@ use App\GameModels\Game\Team;
 use App\Helpers\Gender;
 use App\Services\GameHighlight\PlayerHighlightChecker;
 use App\Services\GenderService;
-use App\Services\NameInflectionService;
 use Throwable;
 
 class DeathsHighlightChecker implements PlayerHighlightChecker
@@ -50,7 +49,7 @@ class DeathsHighlightChecker implements PlayerHighlightChecker
                                 context: 'deaths',
                                 domain: 'highlights',
                             ),
-                            '@' . $name . '@<' . NameInflectionService::genitive($name) . '>',
+                            '@' . $name . '@',
                         ),
                         GameHighlight::VERY_HIGH_RARITY + 20,
                     ),

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Groups\Application;
 
 use App\Core\Telemetry\Telemetry;
-use App\Groups\Domain\Distinction;
 use App\Groups\Domain\NameKey;
 use App\Groups\Infrastructure\GroupRepository;
 use App\Groups\Infrastructure\JoinRepository;
@@ -18,10 +17,11 @@ use Throwable;
  * each of them afterwards.
  *
  * A phone adds and edits only what it added. The operator's version holds: a phone's change is applied only while the
- * person or team is as LaserLiga was last told, and only the fields the phone changed.
+ * person or team is as LaserLiga was last told, and only the fields the phone changed. A phone makes no second person of
+ * one name: LaserLiga refuses it while it is typed, and here for a name the staff gave somebody meanwhile.
  *
- * @phpstan-type Entry array{id:int,type:string,revision:int,removed:bool,name:string,code?:string|null,teamId?:int|null,teamEntry?:int|null,vest?:int|null,stars?:int|null}
- * @phpstan-type State array{entry:int,removed:bool,name?:string,team?:string|null,vest?:int|null,stars?:int|null}
+ * @phpstan-type Entry array{id:int,type:string,revision:int,removed:bool,name:string,code?:string|null,teamId?:int|null,teamEntry?:int|null,vest?:int|null,stars?:int|null,sameName?:bool}
+ * @phpstan-type State array{entry:int,removed:bool,name?:string,team?:string|null,vest?:int|null,stars?:int|null,sameName?:bool}
  */
 final readonly class PhoneEntries
 {
@@ -42,6 +42,10 @@ final readonly class PhoneEntries
             $state = $current($row);
             if ($row->report || $row->agreed !== json_encode($state, JSON_THROW_ON_ERROR)) {
                 $report[$id] = ['entry' => $id, ...$state];
+                // Why the arena has something else: the phone's last change asked for a name that is taken
+                if (isset(self::sent($row)['sameName'])) {
+                    $report[$id]['sameName'] = true;
+                }
             }
         }
 
@@ -51,7 +55,7 @@ final readonly class PhoneEntries
     /** @param array<int,State> $states What LaserLiga was told and did not answer with a newer change */
     public function told(int $groupId, array $states): void {
         foreach ($states as $id => $state) {
-            unset($state['entry']);
+            unset($state['entry'], $state['sameName']);
             $this->links->agreed($groupId, $id, json_encode($state, JSON_THROW_ON_ERROR));
         }
     }
@@ -69,12 +73,12 @@ final readonly class PhoneEntries
             $entries,
             static fn (array $entry): bool => (int) $entry['revision'] > (int) ($rows[(int) $entry['id']]->revision ?? 0),
         ));
-        // Teams first: a person may name the team that came with it. What is taken back goes last, people before teams:
-        // a team goes only empty
+        // People taken back first: the name is free for who comes next. Then teams: a person may name the team that came
+        // with it. Teams taken back go last: a team goes only empty. Else as the phones did it
         $turn = static fn (array $entry): int => $entry['removed']
-            ? ($entry['type'] === 'team' ? 3 : 2)
-            : ($entry['type'] === 'team' ? 0 : 1);
-        usort($new, static fn (array $a, array $b): int => [$turn($a), $a['id']] <=> [$turn($b), $b['id']]);
+            ? ($entry['type'] === 'team' ? 3 : 0)
+            : ($entry['type'] === 'team' ? 1 : 2);
+        usort($new, static fn (array $a, array $b): int => [$turn($a), $a['revision']] <=> [$turn($b), $b['revision']]);
 
         return $new;
     }
@@ -96,6 +100,9 @@ final readonly class PhoneEntries
                 Telemetry::logger(LOG_DIR, 'groups')->warning(
                     'Joining by phone: an entry was refused (' . $e->status . ' ' . $e->reason . ').',
                 );
+                if ($e->reason === 'same-name') {
+                    $entry['sameName'] = true;
+                }
                 $this->refused($groupId, $entry);
             }
         }
@@ -158,6 +165,7 @@ final readonly class PhoneEntries
             return;
         }
         $name = mb_substr(trim($entry['name']), 0, $code === null ? NameKey::MAX_LENGTH : 50);
+        // A name that is taken is refused: the phone is asked for another one
         $id = NameKey::of($name) === '' ? null : $this->people->add(
             $groupId,
             [[
@@ -169,8 +177,6 @@ final readonly class PhoneEntries
                 'teamId'        => $this->team($groupId, $entry),
                 'addedBy'       => 'phone',
             ]],
-            // Two children may well be called the same on two phones: a second person, marked by the list of people
-            'new',
         )[0];
         $this->taken($groupId, $entry, 'person', $id, true);
     }
@@ -243,7 +249,8 @@ final readonly class PhoneEntries
         if ($entry['name'] !== ($sent['name'] ?? null)) {
             $name = mb_substr(trim($entry['name']), 0, ($entry['code'] ?? null) === null ? NameKey::MAX_LENGTH : 50);
             if (NameKey::of($name) !== '') {
-                $changes += $this->renamed($groupId, $personId, $name);
+                // The label told it apart from its namesake under the old name
+                $changes += ['name' => $name, 'label' => null];
             }
         }
         if (($entry['vest'] ?? null) !== ($sent['vest'] ?? null)) {
@@ -261,23 +268,6 @@ final readonly class PhoneEntries
         if ($changes !== []) {
             $this->people->update($groupId, $personId, $changes);
         }
-    }
-
-    /** @return array{name:string,label:string|null} A name another one has gets the number a new person would */
-    private function renamed(int $groupId, int $personId, string $name): array {
-        $others = [];
-        foreach ($this->repository->members([$groupId]) as $member) {
-            if ($member->id !== $personId) {
-                $others[] = $member->displayName();
-            }
-        }
-        if ( ! in_array(NameKey::of($name), array_map(NameKey::of(...), $others), true)) {
-            return ['name' => $name, 'label' => null];
-        }
-        // The number goes into the label as for a new person: of the name without the number it may have typed
-        [$name, $label] = Distinction::split(Distinction::suggest($name, $others));
-
-        return ['name' => $name, 'label' => $label];
     }
 
     /**

@@ -66,6 +66,7 @@ class ConsoleProgramSettings extends Controller
                 $system->name,
                 is_string($url) ? $url : '',
                 $system->type->controllableByProgram(),
+                $system->type->sendsLiveHits(),
             );
         } catch (PairingException $e) {
             return $this->refuse($e->getMessage(), 400);

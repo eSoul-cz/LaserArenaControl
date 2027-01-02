@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
+use Tests\Support\Agent\FixedLiveRules;
 use Tests\Support\Agent\FixedLiveSystemDirectory;
 use Tests\Support\Agent\InMemoryLiveStateStore;
 use Tests\Support\InProcessLiveEventPublisher;
@@ -52,6 +53,40 @@ final class LiveGameViewTest extends TestCase
     private function views(int $systemId = 1, string $type = 'evo6'): ?LiveGameView {
         return new LiveGames($this->store, new FixedLiveSystemDirectory([$systemId => $type]), $this->clock)
             ->forSystem($systemId, $type);
+    }
+
+    #[Test]
+    public function an_evo5_console_is_shown_as_sending_no_hits_and_no_score(): void {
+        $this->feed(1, 1, 'phase', ['phase' => 'playing']);
+
+        $view = $this->views(type: 'evo5');
+
+        self::assertSame(LiveGameView::CONSOLE, $view?->unscored);
+        self::assertSame(LiveGameView::CONSOLE, $view->secret()->unscored, 'the hidden end keeps it');
+    }
+
+    #[Test]
+    public function an_evo5_console_gives_no_score_and_no_order_of_a_loaded_game(): void {
+        $this->intake = new LiveEventIntake(
+            $this->store,
+            new InProcessLiveEventPublisher(),
+            $this->clock,
+            new LockFactory(new InMemoryStore()),
+            new FixedLiveRules(FixedLiveRules::teams()),
+        );
+        $this->feed(1, 1, 'phase', ['phase' => 'playing']);
+
+        $view = $this->views(type: 'evo5');
+
+        self::assertSame(
+            ['Alfa' => [null, null], 'Bravo' => [null, null], 'Charlie' => [null, null], 'Delta' => [null, null]],
+            array_column(
+                array_map(static fn (array $player): array => [$player['name'], [$player['score'], $player['position']]], $view->players ?? []),
+                1,
+                0,
+            ),
+        );
+        self::assertSame(['Red' => null, 'Green' => null], array_column($view->teams ?? [], 'score', 'name'));
     }
 
     #[Test]

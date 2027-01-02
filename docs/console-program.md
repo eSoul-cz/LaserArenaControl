@@ -72,6 +72,15 @@ A development build of the program, or one too old to update itself, is said so;
 To hand out your own build, put it in `private/lac-agent/<version>/`, write the version and the checksums into a file like `config/console-program.json` and point `LAC_AGENT_PIN` at it.
 Build the program with that `VERSION`: a `dev` build never updates itself.
 
+## EVO-5 consoles
+
+The program drives an EVO-5 console too, in the one console build it knows; with any other build it presses and sends nothing.
+
+- The console sends no hits, points or powers during a game. The live screens show that a game runs and since when, and say that results come after it.
+- The download therefore asks the program for no lists of powers or vests.
+- The program loads, starts or stops only when the console's signals agree that it may. Otherwise it does nothing and the message says why.
+- After the console program starts, set up the first game on the console.
+
 ## What to watch
 
 The settings show whether the program is connected, how many results wait or were refused, the last result and a difference of more than 2 s between the clocks of the two computers.

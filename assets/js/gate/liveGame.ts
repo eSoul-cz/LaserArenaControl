@@ -165,7 +165,9 @@ export default class LiveGame extends DefaultScreen {
 		set('game-number', view?.gameNumber);
 		set('mode', view?.mode);
 		set('player-count', view?.hidden ? null : view?.players.length);
-		set('hit-count', view?.hidden ? null : view?.hits);
+		const silent = view?.unscored === 'console';
+		set('hit-count', view?.hidden || silent ? null : view?.hits);
+		set('approx', this.labels[silent ? 'noLiveHits' : 'approx']);
 		this.renderSurprise(root);
 		this.renderFreshness(root);
 		this.renderClock(root);

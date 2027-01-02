@@ -60,6 +60,22 @@ paused mark, no queue, tablet or code to join.
   history is uploaded at once; archiving by the daily clean-up alone does not count.
 - The printed sheet's QR code opens the group's page once LaserLiga named it, until then the latest game of the group.
 
+## Joining by phone
+
+"QR kód" in a group opens a page on LaserLiga (no account); LAC exchanges entries with it every few seconds (job
+`groupPhone`, protocol: `tests/Fixtures/GroupJoin/messages.json`).
+
+- A phone adds people and teams and changes only what it added. The operator's version holds.
+- It reads the whole group: names and teams, no money, stars, notes or accounts. With each exchange LAC sends those
+  names, the account code of who has one and which phone entry made whom; the codes and entries are only for checking a
+  typed name and are shown to no phone.
+- A phone makes no second person of one name (accents, case and punctuation don't count, as everywhere): the page says to
+  add a letter of the surname or a nickname. LaserLiga refuses it while it is typed, also when another phone was a moment
+  sooner; LAC refuses it again for a name the staff gave somebody in the last seconds. The staff still add a second one
+  ("Honza 2").
+- An older LaserLiga shows no group and refuses nothing itself: LAC's refusal reaches the phone as "removed by the
+  staff". **Update LaserLiga first.**
+
 ## Code
 
 `src/Groups`: `Domain` (rules without the framework), `Application`, `Infrastructure`, `Http`; routes

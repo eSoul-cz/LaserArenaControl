@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agent\Live;
 
+use App\Models\SystemType;
 use App\Services\NameInflectionService;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -36,11 +37,14 @@ final readonly class LiveGameView
     public const int STALE_AFTER_SECONDS = 600;
     /** The agent sends a heartbeat every 15 s: silent for longer than this, the screen does not follow the game. */
     public const int INTERRUPTED_AFTER_SECONDS = 20;
+    /** {@see $unscored} of a console that tells nothing of the hits during a game. */
+    public const string CONSOLE = 'console';
 
     /**
      * @param list<array{vest: int, name: string, team: int|null, position: int|null, code: string|null, hits: int, deaths: int, ownHits: int, score: int|null, streak: int, bestStreak: int, deadFor: float|null, hitAt: string|null, power: array{type: string, since: string, left: int|null}|null, genitive: string}> $players In the order to show them
      * @param list<array{team: int, name: string, players: int, hits: int, score: int|null}> $teams Best first; none in a solo game
-     * @param string|null $unscored Why there are no scores: `rules` (not known) or a {@see LiveRules} reason
+     * @param string|null $unscored Why there are no scores: `console` (it sends neither hits nor scores, so the counts
+     *                              are unknown, not zero), `rules` (not known) or a {@see LiveRules} reason
      * @param string|null $incompleteSince `H:i`: hits from then on may be missing from the counts
      * @param bool $awaitingResults The game is over and its result file is not imported yet, within the set time
      * @param bool $busLost Why the game is not followed: the agent answers and does not hear the console's bus
@@ -211,7 +215,7 @@ final readonly class LiveGameView
             $teams,
             0,
             $this->updatedAt,
-            null,
+            $this->unscored === self::CONSOLE ? self::CONSOLE : null,
             null,
             $this->interrupted,
             $this->gameNumber,
@@ -264,7 +268,9 @@ final readonly class LiveGameView
         }
         // A stray number of the radio is nobody: not in the counts, not among the players.
         $matrix = $rules === null ? $state->hitMatrix : LiveScores::ofTheGame($rules, $state->hitMatrix) ?? $state->hitMatrix;
-        $scores = $rules === null
+        // A console without hits gives no scores either: counted from the empty matrix, everybody would be first with 0.
+        $console = SystemType::tryFrom($systemType)?->sendsLiveHits() === false;
+        $scores = $console || $rules === null
             ? null
             : LiveScores::scores($rules, $matrix, array_map(static fn (array $power): int => $power['count'], $state->powers));
         // Nobody is out once the game is not being played, or its end is not known to be still ahead.
@@ -322,7 +328,9 @@ final readonly class LiveGameView
             $teams,
             $state->lostEvents,
             $state->updatedAt,
-            $scores !== null ? null : ($rules->unsupported ?? 'rules'),
+            $console
+                ? self::CONSOLE
+                : ($scores !== null ? null : ($rules->unsupported ?? 'rules')),
             $incompleteSince?->setTimezone($zone)->format('H:i'),
             $busLost || ( ! $awaitingResults && $silent),
             $rules?->gameNumber,

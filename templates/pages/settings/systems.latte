@@ -320,7 +320,13 @@
 					<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
 					{if $connection !== null}
 						<span class="text-muted">
-							<span class="console-program-agent">{$connection->agent}</span>{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {$connection->state['console']}{/if}{if isset($connection->state['phase'])} ({$connection->state['phase']}){/if}
+							<span class="console-program-agent">{$connection->agent}</span>{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {switch $connection->state['console']}
+								{case 'STANDBY'}{_'volná', context: 'consoleState'}
+								{case 'ARMED'}{_'nachystaná', context: 'consoleState'}
+								{case 'PLAYING'}{_'hraje', context: 'consoleState'}
+								{case 'DOWNLOAD'}{_'stahuje výsledky', context: 'consoleState'}
+								{default}{_'stav neznámý', context: 'consoleState'}
+							{/switch}{/if}
 						</span>
 					{/if}
 				{elseif $registered}
@@ -361,6 +367,10 @@
 					{/if}
 				</li>
 			</ul>
+
+			<p class="form-text" n:if="!$system->type->sendsLiveHits()">
+				{_'Konzole EVO-5 během hry neposílá zásahy ani body. Program ji ovládá jen tehdy, když se její signály shodují; jinak nic neudělá a napíše proč. Po spuštění konzole je potřeba první hru nachystat na konzoli.', context: 'settings'}
+			</p>
 
 			{if $registered}
 				<div class="console-program-control">

@@ -24,7 +24,15 @@ enum SystemType: string
      * Whether the program on the console PC (`lac-agent`) can drive a console of this type; it can listen to others.
      */
     public function controllableByProgram(): bool {
-        return $this === self::EVO6;
+        return $this === self::EVO5 || $this === self::EVO6;
+    }
+
+    /**
+     * Whether its console tells hits and powers while a game is played. An EVO-5 says only when a game is set up,
+     * starts and ends: there is no live score to show for it.
+     */
+    public function sendsLiveHits(): bool {
+        return $this !== self::EVO5;
     }
 
     public function isActive(): bool {

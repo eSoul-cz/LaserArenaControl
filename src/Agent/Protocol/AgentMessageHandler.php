@@ -11,6 +11,7 @@ use App\Agent\Live\LiveEvent;
 use App\Agent\Live\LiveEventIntake;
 use App\Agent\State\AgentConnection;
 use App\Agent\State\AgentStateStore;
+use App\Agent\Update\ProgramUpdates;
 use App\Core\Telemetry\Telemetry;
 use App\Devices\Device;
 use App\Groups\Application\GameLinks;
@@ -43,6 +44,9 @@ readonly class AgentMessageHandler
     /** The lock of a device's body is released by then even when the worker dies holding it. */
     public const float LOCK_TTL_SECONDS = 30.0;
 
+    /** The lock of a device's records is this prefix and its id. */
+    public const string LOCK_PREFIX = 'agent-messages-';
+
     private const int MAX_TEXT = 200;
     /** What an agent says of the console's bus; one that does not listen to it says nothing. */
     private const array BUS_STATES = ['up', 'down'];
@@ -61,6 +65,7 @@ readonly class AgentMessageHandler
         private ?PackIntake     $packs = null,
         private ?GameLinks      $groups = null,
         private ?LoggerInterface $logger = null,
+        private ?ProgramUpdates $programs = null,
     ) {
     }
 
@@ -89,7 +94,7 @@ readonly class AgentMessageHandler
      * @return list<array<string, mixed>>|null What to answer it, null when the request is not of another program
      */
     public function fromOtherProgram(Device $device, string $run, string $body): ?array {
-        $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
+        $lock = $this->locks->createLock(self::LOCK_PREFIX . $device->id, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
             return $this->otherProgram($device, $run, $body);
@@ -129,7 +134,7 @@ readonly class AgentMessageHandler
      * An empty request (the agent's long poll) is a sign of life.
      */
     public function touch(Device $device): void {
-        $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
+        $lock = $this->locks->createLock(self::LOCK_PREFIX . $device->id, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
             $connection = $this->store->connection($device->id);
@@ -191,7 +196,7 @@ readonly class AgentMessageHandler
     public function handleRequest(Device $device, string $body, string $run): AgentAnswer {
         // One body of a device at a time: every message reads the connection record and writes it back, so two
         // bodies running on two workers would let an older snapshot overwrite a newer one.
-        $lock = $this->locks->createLock('agent-messages-' . $device->id, self::LOCK_TTL_SECONDS);
+        $lock = $this->locks->createLock(self::LOCK_PREFIX . $device->id, self::LOCK_TTL_SECONDS);
         $lock->acquire(true);
         try {
             // Checked under the same lock: a `hello` of a newer run must not come between the check and the write.
@@ -276,10 +281,9 @@ readonly class AgentMessageHandler
                     $same = $wasArmed && ( ! isset($was['game'], $state['game']) || $was['game'] === $state['game']);
                     $state['armedSince'] = $same ? $was['armedSince'] ?? $now->getTimestamp() : $now->getTimestamp();
                 }
-                $this->store->saveConnection(
-                    $device->id,
-                    $connection->withState($state, $now, $this->updateFailure($message['updateFailed'] ?? null)),
-                );
+                $connection = $connection->withState($state, $now, $this->updateFailure($message['updateFailed'] ?? null));
+                $this->store->saveConnection($device->id, $connection);
+                $this->programUpdates($device, fn (ProgramUpdates $programs) => $programs->observe($device, $connection));
                 // Armed or counting down, and now standing by: the game was given up, and no file of the console says so.
                 // The agent also stands by between cancelling the armed game and loading the next one, which LAC has sent
                 // by then: only what was there when the console turned armed is given up.
@@ -300,6 +304,7 @@ readonly class AgentMessageHandler
                 $reply = AgentReply::fromMessage($message);
                 if ($reply !== null) {
                     $this->commands->saveReply($reply);
+                    $this->programUpdates($device, fn (ProgramUpdates $programs) => $programs->replied($device, $reply));
                 }
                 $this->store->saveConnection($device->id, $connection->withSeen($now));
                 return [];
@@ -322,6 +327,25 @@ readonly class AgentMessageHandler
             default:
                 // A message of an unknown type is skipped, so a newer agent does not break this LAC.
                 return [];
+        }
+    }
+
+    /**
+     * The program's own update is extra: its failure must not lose the rest of the agent's batch.
+     *
+     * @param callable(ProgramUpdates): void $step
+     */
+    private function programUpdates(Device $device, callable $step): void {
+        if ($this->programs === null) {
+            return;
+        }
+        try {
+            $step($this->programs);
+        } catch (Throwable $e) {
+            ($this->logger ?? Telemetry::logger(LOG_DIR, 'agent'))->error(
+                'Failed to follow the update of the console program.',
+                ['system' => $device->systemId, 'exception' => $e],
+            );
         }
     }
 

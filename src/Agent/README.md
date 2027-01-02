@@ -31,11 +31,11 @@ The token fixes the system: `hello.system` must be the id or the name of that sy
 
 ## Self-update of the program
 
-`GET /api/agent/v0/update` and `…/update/{version}/windows-{arch}` (`AgentUpdateEndpoint`; the contract is
-`docs/protocol.md` of lac-agent, "Self-update"). The releases are folders named by their version
-(`Update\AgentReleases`, `agent.releasesDir`, default `private/lac-agent`); a file is handed out only with the checksum
-of its `SHA256SUMS`. The version a system's program is offered is `devices.update_version`, chosen by a person in the
-settings; while it is null the program is offered nothing. Choosing sends the `update` command to a connected program.
+Every LAC has one version of the program (`config/console-program.json`, `Update\AgentReleases`); a system's program
+always moves to it. `Update\ProgramUpdates` decides when: it watches the `state` messages, sends the `update` command at
+a quiet moment and offers `GET /api/agent/v0/update` and `…/update/{version}/windows-{arch}` (`AgentUpdateEndpoint`; the
+contract is `docs/protocol.md` of lac-agent, "Self-update") only then. A failed update is kept in Redis and not tried
+again until LAC's version changes or a person asks. The rules for operators are in `docs/console-program.md`.
 
 ## Transport: HTTPS, not WebSocket
 

@@ -124,16 +124,4 @@ final class AgentCommandServiceTest extends TestCase
         self::assertNull($reply->status);
         self::assertNull(AgentReply::fromMessage(['id' => '', 'ok' => true]));
     }
-
-    #[Test]
-    public function only_an_installing_or_current_program_took_the_chosen_version(): void {
-        self::assertTrue(new AgentReply('1', true, message: 'installing 1.2.0, restarting')->tookUpdate());
-        self::assertTrue(new AgentReply('1', true, message: 'upToDate')->tookUpdate());
-
-        // The program answers a version it gave up on, and a build that is never updated, with `ok`.
-        self::assertFalse(new AgentReply('1', true, message: 'this version failed on this PC before')->tookUpdate());
-        self::assertFalse(new AgentReply('1', true, message: 'a development build is not updated')->tookUpdate());
-        self::assertFalse(new AgentReply('1', false, code: 'busy', message: 'a game is running')->tookUpdate());
-    }
-
 }

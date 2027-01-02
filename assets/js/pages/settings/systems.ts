@@ -1,7 +1,7 @@
 import DraggableGrid from '../../components/draggableGrid';
 import {fetchPost, ResponseError} from '../../includes/apiClient';
 import {startLoading, stopLoading} from '../../loaders';
-import {triggerNotification, triggerNotificationError} from '../../includes/notifications';
+import {triggerNotificationError} from '../../includes/notifications';
 import {addSystemVests, deleteVest} from '../../api/endpoints/settings/systems';
 
 export default function initSystemsSettings() {
@@ -72,18 +72,7 @@ function initConsolePrograms(): void {
 				if (form.hasAttribute('data-download')) {
 					await download(form.action, data);
 				} else {
-					const response = await fetchPost(form.action, data);
-					// Saved, but the program said it does not do it: the page stays, so that the reply can be read.
-					const warning = response?.values?.warning;
-					if (warning) {
-						stopLoading();
-						triggerNotification({type: 'warning', content: warning}, false);
-						const box = document.querySelector<HTMLElement>(`[data-console-version][data-system="${form.dataset.system}"]`);
-						if (box) {
-							await refreshConsoleVersion(box);
-						}
-						return;
-					}
+					await fetchPost(form.action, data);
 				}
 				const url = new URL(window.location.href);
 				url.searchParams.set('system', form.dataset.system);
@@ -96,7 +85,7 @@ function initConsolePrograms(): void {
 	});
 }
 
-/** While a chosen version is not running yet, the card asks what became of it, without reloading the page. */
+/** While the program is on its way to LAC's version, the card asks how far it is, without reloading the page. */
 function watchConsoleVersion(box: HTMLElement): void {
 	window.setInterval(async () => {
 		if (!document.hidden && box.querySelector('[data-pending]')) {

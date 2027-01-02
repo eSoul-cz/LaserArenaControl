@@ -24,34 +24,53 @@ The download registers the program for the system and holds its only token; the 
 A new download ends the previous token and puts the system back on the previous control; the program shows as not connected until it says hello with the new one.
 *Odpojit program* revokes the token.
 
-The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC holds a release of it: the version chosen for the system, else the newest (the `386` build, which runs on every supported Windows).
+The download is the pairing file `lac-agent-pairing.json`, or an archive of it with the program when LAC holds the program of its version (the `386` build, which runs on every supported Windows).
 
 | Variable in `.env` | |
 |---|---|
-| `LAC_AGENT_RELEASES` | the folder of the program's releases, `private/lac-agent` when not set; when set and not readable, the download is refused |
+| `LAC_AGENT_RELEASES` | the folder of the program's files, `private/lac-agent` when not set; when set and not readable, the download is refused |
+| `LAC_AGENT_PIN` | development only, see below |
 | `LAC_AGENT_CA_FILE` | PEM file of the authority of LAC's certificate (or the self-signed certificate), when Windows does not trust it by itself, for example `private/lac-ca.pem`; only its certificates go into the pairing file |
 
 Both paths are as the application sees them (inside its container), relative to the application or absolute.
 Restart the application after changing them (`docker compose restart php` on an arena).
 
-## Releases and updates of the program
+## The program's version and its updates
 
-A release is a folder named by its version that holds what `build-agent.sh` of lac-agent writes; copy that folder over as it is (on an arena `private/` is the directory mounted to the application):
+Every LAC has one version of the program that belongs to it, named with the SHA-256 of both builds in `config/console-program.json`.
+A console PC's program always moves to that version, to a newer one after LAC is updated and back after LAC goes back; nobody chooses.
+While the file names no version (`"version": null`), programs are left as they are.
+
+The files lie in a folder named by the version; copy what `build-agent.sh` of lac-agent wrote for it (on an arena `private/` is the directory mounted to the application):
 
 ```
 private/lac-agent/1.1.0/lac-agent-windows-386.exe
 private/lac-agent/1.1.0/lac-agent-windows-amd64.exe
-private/lac-agent/1.1.0/SHA256SUMS
 ```
 
-LAC never updates a console PC by itself.
-Choose **Verze programu na PC konzole** for a system (in the same place as the switch) and its program downloads that version, waits for a running game to end, restarts and reports to LAC.
-A version that does not reach LAC is replaced by the previous one again, and not tried again on that PC until another version is installed.
-The settings then say which version failed and which runs, when the program that was brought back is new enough to report it.
-While the chosen version is not running yet, the settings ask for its state every few seconds.
-With no version chosen nothing is offered.
-A file that does not match `SHA256SUMS` is never handed out (`logs/` says which).
-With no version chosen, the download carries the newest release without a suffix such as `-rc.1` or a date; a folder name longer than 40 characters is not offered.
+A file whose SHA-256 is not the one of `config/console-program.json` is never handed out.
+
+### When a console PC gets it
+
+The program restarts to change its version, so LAC asks it only while its console stands by, no result waits on the console PC and no game was loaded from LAC in the last 15 minutes.
+Never while a game is loaded, armed, running or its results download.
+So that it does not happen in the middle of an evening:
+
+- while no game was played since the program started (or since LAC first saw it behind, which is right after LAC's own update), 3 quiet minutes are enough;
+- after a game it takes 2 hours without one.
+
+### When it fails
+
+The settings (LG systems, the console program card) show the running version, the version of this LAC and what stands between them.
+A version that does not reach LAC is replaced by the previous one by the program itself.
+After any failure LAC does not try again by itself: **Zkusit znovu** asks for one more try, at the next quiet moment.
+A new version of LAC starts afresh.
+A development build of the program, or one too old to update itself, is said so; connect that console PC again with a new pairing file.
+
+### Development
+
+To hand out your own build, put it in `private/lac-agent/<version>/`, write the version and the checksums into a file like `config/console-program.json` and point `LAC_AGENT_PIN` at it.
+Build the program with that `VERSION`: a `dev` build never updates itself.
 
 ## What to watch
 

@@ -74,9 +74,12 @@ final readonly class AgentConnection
      * @param ConsoleState $state
      * @param UpdateFailure|null $updateFailed Null keeps what is known
      */
-    public function withState(array $state, DateTimeImmutable $at): self {
+    public function withState(array $state, DateTimeImmutable $at, ?array $updateFailed = null): self {
         $stamp = $at->format(DATE_ATOM);
-        return self::fromArray(['state' => $state, 'stateAt' => $stamp, 'lastSeenAt' => $stamp] + $this->toArray());
+        return self::fromArray(
+            ['state' => $state, 'stateAt' => $stamp, 'lastSeenAt' => $stamp, 'updateFailed' => $updateFailed ?? $this->updateFailed]
+            + $this->toArray(),
+        );
     }
 
     /**
@@ -94,6 +97,27 @@ final readonly class AgentConnection
             'otherSeenAt'  => $at->format(DATE_ATOM),
             'otherMachine' => $run === $this->replacedRun ? $this->replacedMachine : '',
         ] + $this->toArray());
+    }
+
+    /**
+     * The version the program last said it runs (`hello.agent`: `lac-agent <version> <os>/<arch> ...`), or null.
+     */
+    public function programVersion(): ?string {
+        return preg_match('~^lac-agent (\S+)~', $this->agent, $matches) === 1 ? $matches[1] : null;
+    }
+
+    /**
+     * The architecture of the program's Windows build, or null when it did not say one.
+     */
+    public function programArchitecture(): ?string {
+        return preg_match('~ windows/(386|amd64)\b~', $this->agent, $matches) === 1 ? $matches[1] : null;
+    }
+
+    /**
+     * Whether the program can replace itself: a released Windows build. A development build never does.
+     */
+    public function updatesItself(): bool {
+        return $this->programArchitecture() !== null && ! in_array($this->programVersion(), [null, 'dev'], true);
     }
 
     /**

@@ -965,6 +965,10 @@
             "type": "App\\Agent\\Protocol\\AgentMessageHandler",
             "tags": []
         },
+        "agent.programUpdates": {
+            "type": "App\\Agent\\Update\\ProgramUpdates",
+            "tags": []
+        },
         "agent.releases": {
             "type": "App\\Agent\\Update\\AgentReleases",
             "tags": []
@@ -2769,6 +2773,11 @@
         "App\\Agent\\Update\\AgentReleases": [
             [
                 "agent.releases"
+            ]
+        ],
+        "App\\Agent\\Update\\ProgramUpdates": [
+            [
+                "agent.programUpdates"
             ]
         ],
         "App\\Arena\\Tables\\Controllers\\SettingsController": [
@@ -6380,6 +6389,7 @@
         "agent": {
             "caFile": "",
             "heartbeatSeconds": 15,
+            "pinFile": "",
             "releasesDir": ""
         },
         "constants": {

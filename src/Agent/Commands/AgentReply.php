@@ -25,14 +25,6 @@ final readonly class AgentReply
     }
 
     /**
-     * Whether the reply to `update` says the program is installing the version or already runs it. It answers `ok` as
-     * well when it skips a version it gave up on, and for a build that is never updated.
-     */
-    public function tookUpdate(): bool {
-        return $this->ok && ($this->message === 'upToDate' || str_starts_with((string) $this->message, 'installing '));
-    }
-
-    /**
      * @param array<string, mixed> $message A `reply` message
      */
     public static function fromMessage(array $message): ?self {

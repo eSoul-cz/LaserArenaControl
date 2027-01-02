@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Agent\Update\AgentReleases;
+use App\Agent\Update\ProgramUpdates;
 use App\Core\App;
 use App\Devices\Device;
 use App\Devices\DeviceRegistry;
@@ -18,10 +19,10 @@ use Psr\Http\Message\ResponseInterface;
 
 /**
  * The self-update of the LaserMaxx PC program (`docs/protocol.md` of lac-agent, "Self-update"). A program is offered the
- * version a person chose for its system in the settings, and nothing while none is chosen. Authenticated by the
- * program's own token, like the other agent endpoints.
+ * version that belongs to this LAC, only while it is a good moment to restart it ({@see ProgramUpdates}). Authenticated
+ * by the program's own token, like the other agent endpoints.
  *
- * - `GET /api/agent/v0/update?os=windows&arch=386&version=…`: 204, or the manifest of the chosen version.
+ * - `GET /api/agent/v0/update?os=windows&arch=386&version=…`: 204, or the manifest of LAC's version.
  * - `GET /api/agent/v0/update/{version}/windows-{arch}`: the file of the manifest.
  */
 class AgentUpdateEndpoint extends ApiController
@@ -29,6 +30,7 @@ class AgentUpdateEndpoint extends ApiController
     public function __construct(
         private readonly DeviceRegistry $registry,
         private readonly AgentReleases  $releases,
+        private readonly ProgramUpdates $updates,
     ) {
     }
 
@@ -37,24 +39,24 @@ class AgentUpdateEndpoint extends ApiController
         if ($device === null) {
             return $this->unauthorized();
         }
-        $version = $device->updateVersion;
         $architecture = $request->getGet('arch');
         if (
-            $version === null
-            || $request->getGet('os') !== 'windows'
+            $request->getGet('os') !== 'windows'
             || ! in_array($architecture, AgentReleases::ARCHITECTURES, true)
+            || $request->getGet('version') === $this->releases->version()
+            || ($update = $this->updates->offer($device)) === null
         ) {
             return new Response(204);
         }
 
-        $file = $this->releases->file($version, $architecture);
+        $file = $this->releases->file($architecture);
         if ($file === null) {
-            // Not "nothing to do": a person chose this version, so the program's log should say why it does not come
+            // Not "nothing to do": the program's log should say why the version does not come
             App::getInstance()->getLogger()->error(
-                sprintf('Release %s (%s) of the console program is missing or does not match SHA256SUMS', $version, $architecture),
+                sprintf('Version %s (%s) of the console program is missing or damaged', $update->version, $architecture),
             );
             return $this->respond(
-                new ErrorResponse('The chosen version is missing or damaged on LAC.', ErrorType::VALIDATION),
+                new ErrorResponse('The version of this LAC is missing or damaged.', ErrorType::VALIDATION),
                 409,
             );
         }
@@ -65,7 +67,8 @@ class AgentUpdateEndpoint extends ApiController
             'url'     => 'update/' . rawurlencode($file->version) . '/windows-' . $file->architecture,
             'sha256'  => $file->sha256,
             'size'    => $file->size,
-        ]);
+            // A person asked again: the program installs it also when it rolled this version back before
+        ] + ($update->retry ? ['retry' => true] : []));
     }
 
     public function download(Request $request, string $version, string $platform): ResponseInterface {
@@ -73,14 +76,15 @@ class AgentUpdateEndpoint extends ApiController
         if ($device === null) {
             return $this->unauthorized();
         }
-        // Only what the manifest of this program names
-        $file = $version === $device->updateVersion && str_starts_with($platform, 'windows-')
-            ? $this->releases->file($version, substr($platform, strlen('windows-')))
+        // Only what a manifest can name
+        $file = $version === $this->releases->version() && str_starts_with($platform, 'windows-')
+            ? $this->releases->file(substr($platform, strlen('windows-')))
             : null;
         $content = $file === null ? false : fopen($file->path, 'rb');
         if ($file === null || $content === false) {
             return $this->respond(new ErrorResponse('No such release for this program.', ErrorType::NOT_FOUND), 404);
         }
+        $this->updates->downloading($device);
         return new Response(
             200,
             [

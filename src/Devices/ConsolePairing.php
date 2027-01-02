@@ -35,15 +35,6 @@ readonly class ConsolePairing
     }
 
     /**
-     * The version of the program a download for the system carries: the one chosen for it, else the newest. Null
-     * when LAC holds no release, the download is then the pairing file alone.
-     */
-    public function programVersion(?int $systemId = null): ?string {
-        $agent = $systemId === null ? null : $this->registry->agentForSystem($systemId);
-        return $agent->updateVersion ?? $this->releases->newest();
-    }
-
-    /**
      * The old token of an already connected program stops working, once the download with the new one is ready.
      *
      * @param string $lacUrl  The address of LAC as the console PC reaches it
@@ -61,11 +52,14 @@ readonly class ConsolePairing
                 lang('Složku s vydáními programu z nastavení LAC_AGENT_RELEASES se nepodařilo přečíst.', context: 'errors'),
             );
         }
-        $version = $this->programVersion($systemId);
-        $program = $version === null ? null : $this->releases->file($version);
-        if ($version !== null && $program === null) {
+        // The program of this LAC's version; without its file the download is the pairing file alone.
+        $program = $this->releases->file();
+        if ($program === null && $this->releases->isPresent()) {
             throw new PairingException(
-                sprintf(lang('Soubor programu verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem.', context: 'errors'), $version),
+                sprintf(
+                    lang('Soubor programu verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem.', context: 'errors'),
+                    (string) $this->releases->version(),
+                ),
             );
         }
         $file = fn (string $token): PairingDownload => $this->download($program, [

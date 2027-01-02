@@ -22,51 +22,69 @@ final class AgentReleasesTest extends TestCase
     }
 
     #[Test]
-    public function the_releases_are_listed_newest_first(): void {
-        foreach (['1.2.0', '1.10.0', '1.10.0-rc.1', '1.9.1'] as $version) {
-            $this->folder->add($version, 'MZ ' . $version);
-        }
+    public function only_the_files_of_the_version_of_lac_are_handed_out(): void {
+        $this->folder->add('1.0.0', 'MZ 1.0')->add('1.1.0', 'MZ 1.1')->add('1.1.0', 'MZ 1.1 64 bit', 'amd64')->add('2.0.0', 'MZ 2.0');
+        $releases = new AgentReleases($this->folder->dir, $this->folder->pin('1.1.0'));
 
-        self::assertSame(['1.10.0', '1.10.0-rc.1', '1.9.1', '1.2.0'], new AgentReleases($this->folder->dir)->versions());
+        $file = $releases->file();
+        self::assertSame('1.1.0', $file?->version);
+        self::assertSame(hash('sha256', 'MZ 1.1'), $file->sha256);
+        self::assertSame(strlen('MZ 1.1'), $file->size);
+        self::assertSame('MZ 1.1 64 bit', file_get_contents((string) $releases->file('amd64')?->path));
+        self::assertNull($releases->file('arm64'));
     }
 
     #[Test]
-    public function the_newest_release_is_a_full_one_before_any_dated_or_test_build(): void {
-        $releases = new AgentReleases($this->folder->dir);
-        foreach (['1.0.0-20261231', '1.0.0-20261230'] as $version) {
-            $this->folder->add($version, 'MZ ' . $version);
-        }
-        self::assertSame('1.0.0-20261231', $releases->newest(), 'nothing but test builds');
+    public function a_damaged_file_is_present_and_never_handed_out(): void {
+        $this->folder->add('1.1.0', 'MZ 1.1');
+        $releases = new AgentReleases($this->folder->dir, $this->folder->pin('1.1.0'));
+        $this->folder->damage('1.1.0');
 
-        foreach (['1.0.0', '1.0.0-pisek.1', '1.1.0-rc.1'] as $version) {
-            $this->folder->add($version, 'MZ ' . $version);
-        }
-        self::assertSame('1.0.0', $releases->newest());
-        self::assertSame(
-            ['1.1.0-rc.1', '1.0.0', '1.0.0-pisek.1', '1.0.0-20261231', '1.0.0-20261230'],
-            $releases->versions(),
-        );
+        self::assertTrue($releases->isPresent());
+        self::assertNull($releases->file());
     }
 
     #[Test]
-    public function a_version_name_too_long_to_be_chosen_is_not_offered(): void {
-        $this->folder->add('1.0.0-' . str_repeat('a', 35), 'MZ long')->add('1.0.0-' . str_repeat('b', 34), 'MZ fits');
+    public function without_a_version_or_its_files_there_is_nothing_to_hand_out(): void {
+        $this->folder->add('1.0.0', 'MZ 1.0');
 
-        self::assertSame(['1.0.0-' . str_repeat('b', 34)], new AgentReleases($this->folder->dir)->versions());
+        $none = new AgentReleases($this->folder->dir, $this->folder->pin(null));
+        self::assertNull($none->version());
+        self::assertFalse($none->isPresent());
+
+        $absent = new AgentReleases($this->folder->dir, $this->folder->pin('1.2.0'));
+        self::assertSame('1.2.0', $absent->version());
+        self::assertFalse($absent->isPresent());
+        self::assertNull($absent->file());
     }
 
     #[Test]
-    public function a_file_is_handed_out_only_with_the_checksum_of_its_build(): void {
-        $this->folder->add('1.0.0', 'MZ program')->add('1.0.0', 'MZ 64', 'amd64')->add('1.1.0', 'MZ damaged', listed: 'MZ built');
-        $releases = new AgentReleases($this->folder->dir);
+    public function a_version_that_could_leave_the_folder_is_not_one(): void {
+        $pin = $this->folder->pin(null);
+        foreach (['../1.0.0', '1.0.0/..', 'latest', '1.0', ''] as $version) {
+            file_put_contents($pin, json_encode(['version' => $version, 'sha256' => []]));
+            self::assertNull(new AgentReleases($this->folder->dir, $pin)->version(), $version);
+        }
+        file_put_contents($pin, '{"version":');
+        self::assertNull(new AgentReleases($this->folder->dir, $pin)->version());
+    }
 
-        $file = $releases->file('1.0.0');
-        self::assertNotNull($file);
-        self::assertSame([hash('sha256', 'MZ program'), 10, '386'], [$file->sha256, $file->size, $file->architecture]);
-        self::assertSame('MZ 64', file_get_contents((string) $releases->file('1.0.0', 'amd64')?->path));
-        self::assertNull($releases->file('1.1.0'), 'the file is not the one that was built');
-        self::assertNull($releases->file('1.1.0', 'amd64'), 'no such file');
-        self::assertNull($releases->file('1.0.0', 'arm64'));
-        self::assertNull($releases->file('../1.0.0'));
+    /**
+     * What CI checks when somebody names a new version: both checksums must be there and be checksums.
+     */
+    #[Test]
+    public function the_version_the_repository_names_comes_with_both_checksums(): void {
+        $pin = json_decode((string) file_get_contents(ROOT . 'config/console-program.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['version', 'sha256'], array_keys($pin));
+        self::assertSame(AgentReleases::ARCHITECTURES, array_map(strval(...), array_keys($pin['sha256'])));
+
+        if ($pin['version'] === null) {
+            self::assertSame([null, null], array_values($pin['sha256']), 'no checksum without a version');
+            return;
+        }
+        self::assertSame($pin['version'], new AgentReleases()->version());
+        foreach ($pin['sha256'] as $checksum) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $checksum);
+        }
     }
 }

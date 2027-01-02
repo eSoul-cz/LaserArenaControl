@@ -57,20 +57,6 @@ final readonly class AgentStatus
     }
 
     /**
-     * The version the program last said it runs (`hello.agent`: `lac-agent <version> <os>/<arch> ...`), or null.
-     */
-    public function programVersion(): ?string {
-        return preg_match('~^lac-agent (\S+)~', $this->connection->agent ?? '', $matches) === 1 ? $matches[1] : null;
-    }
-
-    /**
-     * The architecture of the program's build, or null when it did not say.
-     */
-    public function programArchitecture(): ?string {
-        return preg_match('~ windows/(386|amd64)\b~', $this->connection->agent ?? '', $matches) === 1 ? $matches[1] : null;
-    }
-
-    /**
      * When the last result file was reported, in LAC's time zone.
      */
     public function lastResultAt(): ?DateTimeImmutable {

@@ -39,7 +39,5 @@ interface DeviceStore
 
     public function setConsoleControl(int $id, bool $on): void;
 
-    public function setUpdateVersion(int $id, ?string $version): void;
-
     public function touchLastSeen(int $id, DateTimeImmutable $now): void;
 }

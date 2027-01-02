@@ -33,7 +33,8 @@ final class ConsolePairingTest extends TestCase
     }
 
     private function pairing(string $caFile = ''): ConsolePairing {
-        return new ConsolePairing($this->registry, new AgentReleases($this->releases->dir), $caFile);
+        $releases = new AgentReleases($this->releases->dir, $this->releases->pin('1.1.0'));
+        return new ConsolePairing($this->registry, $releases, $caFile);
     }
 
     protected function tearDown(): void {
@@ -115,14 +116,10 @@ final class ConsolePairingTest extends TestCase
     }
 
     #[Test]
-    public function the_program_comes_in_one_archive_with_its_pairing_file(): void {
-        $this->releases->add('1.0.0', 'MZ program 1.0')->add('1.2.0', 'MZ program 1.2');
-        $pairing = $this->pairing();
+    public function the_program_of_lacs_version_comes_in_one_archive_with_its_pairing_file(): void {
+        $this->releases->add('1.1.0', 'MZ program 1.1')->add('1.2.0', 'MZ program 1.2');
 
-        self::assertSame('MZ program 1.2', $this->program($pairing->pair(3, 'Sál', 'https://lac.arena', true)), 'the newest');
-        // The console PC of a system gets the version chosen for it
-        $this->registry->setUpdateVersion(3, '1.0.0');
-        self::assertSame('MZ program 1.0', $this->program($pairing->pair(3, 'Sál', 'https://lac.arena', true)));
+        self::assertSame('MZ program 1.1', $this->program($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true)));
     }
 
     private function program(PairingDownload $download): string {
@@ -137,7 +134,7 @@ final class ConsolePairingTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, string, bool}> address, CA file, a damaged release
+     * @return iterable<string, array{string, string, bool}> address, CA file, a damaged program
      */
     public static function refused(): iterable {
         yield 'no address' => ['', '', false];
@@ -147,7 +144,7 @@ final class ConsolePairingTest extends TestCase
         yield 'localhost' => ['http://localhost:8080', '', false];
         yield 'loopback' => ['https://127.0.0.1', '', false];
         yield 'a CA file that is not there' => ['https://lac.arena', '/no/such/ca.pem', false];
-        yield 'a release that does not match its checksum' => ['https://lac.arena', '', true];
+        yield 'a program that does not match its checksum' => ['https://lac.arena', '', true];
     }
 
     #[Test]
@@ -157,10 +154,13 @@ final class ConsolePairingTest extends TestCase
         self::assertIsString($token);
 
         try {
+            $pairing = $this->pairing($ca);
             if ($damaged) {
-                $this->releases->add('1.0.0', 'MZ damaged', listed: 'MZ built');
+                $this->releases->add('1.1.0', 'MZ built');
+                $pairing = $this->pairing($ca);
+                $this->releases->damage('1.1.0');
             }
-            $this->pairing($ca)->pair(3, 'Sál', $url, true);
+            $pairing->pair(3, 'Sál', $url, true);
             self::fail('refused');
         } catch (PairingException) {
             self::assertNotNull($this->registry->authenticate($token));

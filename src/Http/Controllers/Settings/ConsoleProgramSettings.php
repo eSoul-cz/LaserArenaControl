@@ -5,16 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
-use App\Agent\Commands\AgentCommandService;
-use App\Agent\Commands\AgentCommandType;
-use App\Agent\Commands\AgentUnavailableException;
-use App\Agent\Update\AgentReleases;
-use App\Core\Telemetry\Telemetry;
+use App\Agent\Update\ProgramUpdates;
 use App\Devices\ConsolePairing;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceRegistryException;
 use App\Devices\PairingException;
-use App\Exceptions\ConnectionTimeoutException;
 use App\Models\System;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Dto\ErrorResponse;
@@ -25,7 +20,7 @@ use Psr\Http\Message\ResponseInterface;
 
 /**
  * The program on a system's console PC (`lac-agent`) in the settings: which control drives the console, the version
- * it is to run, the pairing file for a console PC and disconnecting it.
+ * it runs, the pairing file for a console PC and disconnecting it.
  */
 class ConsoleProgramSettings extends Controller
 {
@@ -33,8 +28,7 @@ class ConsoleProgramSettings extends Controller
         private readonly DeviceRegistry    $registry,
         private readonly AgentStatusReader $status,
         private readonly ConsolePairing    $pairing,
-        private readonly AgentReleases     $releases,
-        private readonly AgentCommandService $commands,
+        private readonly ProgramUpdates    $updates,
     ) {
     }
 
@@ -91,56 +85,24 @@ class ConsoleProgramSettings extends Controller
     }
 
     /**
-     * `version`: the release the console PC is to run; empty offers it no update. The program is asked to look at once
-     * and otherwise finds the choice by itself within a few hours.
+     * Another try at LAC's version after a failed update. The console PC gets it at its next quiet moment.
      */
-    public function version(System $system, Request $request): ResponseInterface {
-        $version = $request->getPost('version');
-        if ( ! is_string($version) || ($version !== '' && ! in_array($version, $this->releases->versions(), true))) {
-            return $this->refuse(lang('Chyba při validaci dat'), 400);
+    public function retry(System $system): ResponseInterface {
+        $agent = $this->registry->agentForSystem((int) $system->id);
+        if ($agent === null) {
+            return $this->refuse(lang('Nejdřív program připojte.', context: 'errors'), 409);
         }
-        $systemId = (int) $system->id;
-        // A file LAC would not hand out is refused here, where a person sees it: the program's own request fails silently.
-        $architecture = $this->status->forSystem($systemId)->programArchitecture() ?? AgentReleases::DEFAULT_ARCHITECTURE;
-        if ($version !== '' && $this->releases->file($version, $architecture) === null) {
-            return $this->refuse(
-                sprintf(lang('Soubor programu verze %s na LAC chybí nebo nesouhlasí s kontrolním součtem.', context: 'errors'), $version),
-                409,
-            );
-        }
-        try {
-            $this->registry->setUpdateVersion($systemId, $version === '' ? null : $version);
-        } catch (DeviceRegistryException $e) {
-            return $this->refuse(lang('Nejdřív program připojte.', context: 'errors'), 409, $e->getMessage());
-        }
-        $warning = null;
-        if ($version !== '' && $this->status->forSystem($systemId)->isOnline()) {
-            try {
-                $reply = $this->commands->send($systemId, AgentCommandType::UPDATE, timeoutSeconds: 10);
-                if ( ! $reply->tookUpdate()) {
-                    Telemetry::logger(LOG_DIR, 'agent')->warning(
-                        'The program did not take the chosen version.',
-                        ['system' => $systemId, 'version' => $version, 'code' => $reply->code, 'message' => $reply->message],
-                    );
-                    $warning = sprintf(
-                        lang('Volba je uložená, ale program verzi teď neinstaluje. Jeho odpověď: %s', context: 'errors'),
-                        $reply->message ?? $reply->code ?? '–',
-                    );
-                }
-            } catch (AgentUnavailableException | ConnectionTimeoutException) {
-                // The choice is saved; the program asks for it again by itself.
-            }
-        }
-        return $this->respond(new SuccessResponse(values: $warning === null ? null : ['warning' => $warning]));
+        $this->updates->retry($agent);
+        return $this->respond(new SuccessResponse());
     }
 
     /**
-     * What runs and what became of the chosen version, as the card shows it: it asks while it waits for the program.
+     * The card's part about the program's version, which the page asks for while it may change by itself.
      */
-    public function versionState(System $system): ResponseInterface {
+    public function version(System $system): ResponseInterface {
         $status = $this->status->forSystem((int) $system->id);
         $this->params['agentStatus'] = $status;
-        $this->params['damagedChoice'] = $this->releases->cannotHandOutChoice($status);
+        $this->params['update'] = $this->updates->view($status);
         return $this->view('components/settings/consoleProgramVersion');
     }
 

@@ -51,27 +51,22 @@ final class InMemoryDeviceStore implements DeviceStore
     public function replaceTokenHash(int $id, string $tokenHash, DateTimeImmutable $now): void {
         $d = $this->devices[$id];
         $this->hashes[$id] = $tokenHash;
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $now, $d->revokedAt, $d->lastSeenAt, false, $d->updateVersion);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $now, $d->revokedAt, $d->lastSeenAt);
     }
 
     public function revoke(int $id, DateTimeImmutable $now): void {
         $d = $this->devices[$id];
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $now, $d->lastSeenAt, $d->consoleControl, $d->updateVersion);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $now, $d->lastSeenAt, $d->consoleControl);
     }
 
     public function setConsoleControl(int $id, bool $on): void {
         $d = $this->devices[$id];
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $d->lastSeenAt, $on, $d->updateVersion);
-    }
-
-    public function setUpdateVersion(int $id, ?string $version): void {
-        $d = $this->devices[$id];
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $d->lastSeenAt, $d->consoleControl, $version);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $d->lastSeenAt, $on);
     }
 
     public function touchLastSeen(int $id, DateTimeImmutable $now): void {
         $d = $this->devices[$id];
         $this->touches++;
-        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $now, $d->consoleControl, $d->updateVersion);
+        $this->devices[$id] = new Device($d->id, $d->type, $d->name, $d->systemId, $d->createdAt, $d->rotatedAt, $d->revokedAt, $now, $d->consoleControl);
     }
 }

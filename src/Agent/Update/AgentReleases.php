@@ -11,7 +11,7 @@ use JsonException;
  *
  * Which release it is, is part of LAC: `config/console-program.json` names the version and the SHA-256 of both builds.
  * The files lie in one folder per version, holding what `build-agent.sh` of lac-agent writes
- * (`lac-agent-windows-386.exe`, `lac-agent-windows-amd64.exe`). A file with another SHA-256 than the one of the pin is
+ * (`LMXControl-windows-386.exe`, `LMXControl-windows-amd64.exe`). A file with another SHA-256 than the one of the pin is
  * never handed out.
  */
 final class AgentReleases
@@ -21,7 +21,7 @@ final class AgentReleases
     public const array ARCHITECTURES = ['386', 'amd64'];
     public const string VERSION_PATTERN = '/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/D';
     /** The file of one build in its version's folder, by architecture; the one place that names it. */
-    public const string PROGRAM_FILE = 'lac-agent-windows-%s.exe';
+    public const string PROGRAM_FILE = 'LMXControl-windows-%s.exe';
 
     private readonly string $dir;
     private readonly bool $configured;

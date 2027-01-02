@@ -44,8 +44,8 @@ While the file names no version (`"version": null`), programs are left as they a
 The files lie in a folder named by the version; copy what `build-agent.sh` of lac-agent wrote for it (on an arena `private/` is the directory mounted to the application):
 
 ```
-private/lac-agent/1.1.0/lac-agent-windows-386.exe
-private/lac-agent/1.1.0/lac-agent-windows-amd64.exe
+private/lac-agent/1.1.0/LMXControl-windows-386.exe
+private/lac-agent/1.1.0/LMXControl-windows-amd64.exe
 ```
 
 A file whose SHA-256 is not the one of `config/console-program.json` is never handed out.

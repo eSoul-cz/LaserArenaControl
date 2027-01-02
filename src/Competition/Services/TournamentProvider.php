@@ -2293,7 +2293,7 @@ class TournamentProvider
                 }
 
                 $progressionKey = $progression::TABLE . '/' . $progression->id;
-                $pointsOnlyProgressedTeams[$progressionKey] ??= $this->getPointsOnlyProgressedTeamIds($progression);
+                $pointsOnlyProgressedTeams[$progressionKey] ??= $this->progressedTeamIds($progression);
                 if (in_array($team->id, $pointsOnlyProgressedTeams[$progressionKey], true)) {
                     $team->points += $progression->points;
                 }
@@ -2309,9 +2309,13 @@ class TournamentProvider
     }
 
     /**
+     * The teams a progression takes from its groups, by the stored results of their matches.
+     *
+     * @param array<int,array<int,int>> $correction Match points to add before ranking, by group id and team id
+     *
      * @return int[]
      */
-    private function getPointsOnlyProgressedTeamIds(Progression|MultiProgression $progression): array {
+    public function progressedTeamIds(Progression|MultiProgression $progression, array $correction = []): array {
         if ($progression instanceof Progression) {
             if ( ! isset($progression->from)) {
                 return [];
@@ -2322,7 +2326,7 @@ class TournamentProvider
                     array_map(
                         static fn (Team $team): ?int => $team->id,
                         array_slice(
-                            $progression->from->getTeamsSorted(),
+                            $progression->from->getTeamsSorted($correction[$progression->from->id ?? 0] ?? []),
                             $progression->start ?? 0,
                             $progression->length,
                         ),
@@ -2342,7 +2346,7 @@ class TournamentProvider
             $progressedTeams = [
                 ...$progressedTeams,
                 ...array_slice(
-                    $group->getTeamsSorted(),
+                    $group->getTeamsSorted($correction[$group->id ?? 0] ?? []),
                     $progression->start ?? 0,
                     $progression->length,
                 ),
@@ -2352,14 +2356,14 @@ class TournamentProvider
         if ($progression->totalLength !== null) {
             usort(
                 $progressedTeams,
-                static function (Team $a, Team $b) use ($fromGroups): int {
+                static function (Team $a, Team $b) use ($fromGroups, $correction): int {
                     $pointsA = 0;
                     $pointsB = 0;
                     $scoreA = 0;
                     $scoreB = 0;
                     foreach ($fromGroups as $group) {
-                        $pointsA += $a->getPointsForGroup($group);
-                        $pointsB += $b->getPointsForGroup($group);
+                        $pointsA += $a->getPointsForGroup($group) + ($correction[$group->id ?? 0][$a->id ?? 0] ?? 0);
+                        $pointsB += $b->getPointsForGroup($group) + ($correction[$group->id ?? 0][$b->id ?? 0] ?? 0);
                         $scoreA += $a->getScoreForGroup($group);
                         $scoreB += $b->getScoreForGroup($group);
                     }

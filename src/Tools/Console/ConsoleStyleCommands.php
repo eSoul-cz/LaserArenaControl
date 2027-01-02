@@ -13,6 +13,7 @@ use App\Agent\State\AgentConnection;
 use App\Exceptions\ConnectionTimeoutException;
 use App\Models\System;
 use App\Modes\ConsoleExport;
+use App\Modes\ConsoleStyleSet;
 use App\Tools\Console\Setup\ConsoleSetups;
 use App\Tools\Console\Setup\SetupRun;
 use UnexpectedValueException;
@@ -61,7 +62,7 @@ final readonly class ConsoleStyleCommands
 
     /**
      * Returns at once: the run says what became of it, {@see ConsoleSetups::last()}. Once the program answers `written`,
-     * what LAC wrote is recorded ({@see \App\Modes\ConsoleStyleSet::written()}).
+     * what LAC wrote is recorded ({@see ConsoleStyleSet::written()}).
      *
      * @param list<array{title: string, settings: array<string, string>}> $styles
      * @param list<string>                                               $remove

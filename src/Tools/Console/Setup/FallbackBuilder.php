@@ -10,8 +10,8 @@ use App\Modes\SettingLabels;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System as GameSystem;
 use Lsr\LgDomain\Mode\ModeResolver;
-use Lsr\LgDomain\Mode\SettingDifference;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
+use Lsr\LgDomain\Mode\SettingDifference;
 
 /**
  * The plain style offered instead of a game that could not be written into the console, with what differs from what

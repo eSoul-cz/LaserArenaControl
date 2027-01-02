@@ -185,7 +185,7 @@ final class ModeSnapshotTest extends TestCase
             'id_system' => $this->db->select('systems', 'MIN([id_system])')->fetchSingle(),
             'title'     => $title,
             'code'      => 'csgo',
-            'hash'      => str_repeat('0', 64),
+            'settings'  => '{}',
             'synced_at' => new DateTimeImmutable(),
         ]);
     }

@@ -149,17 +149,21 @@ New, in `config/migrations/modes.neon`:
 | Table | Columns | Holds |
 |---|---|---|
 | `game_mode_codes` | `id_mode` int unsigned PK, `code` varchar(64), `preset` varchar(64) NULL | which base and named mode a `game_modes` row is (from `legacy`) |
-| `console_release_styles` | `id_system` int unsigned, `title` varchar(40), `code` varchar(64), `preset` varchar(64) NULL, `hash` char(64), `synced_at` datetime, `removed_at` datetime NULL; PK (`id_system`,`title`) | the styles LAC wrote to the console; `hash` of the written settings; a removed one stays so that an older reading holding it is not taken for hand-made |
-| `console_style_backups` | `id` PK, `id_system` int unsigned, `taken_at` datetime, `export` longtext, `verified_at` datetime NULL | the console's styles as read before a change; `verified_at` once a second reading matched |
+| `console_release_styles` | `id_system` int unsigned, `title` varchar(40), `code` varchar(64), `preset` varchar(64) NULL, `settings` longtext NULL, `pending` longtext NULL, `synced_at` datetime; PK (`id_system`,`title`) | what LAC wrote to the console (`settings`, confirmed) and sent to be written (`pending`); a record alone proves nothing, see below |
+| `console_style_backups` | `id` PK, `id_system` int unsigned, `taken_at` datetime, `export` longtext, `replaced` longtext NULL | the console's styles as read before a write, the way back to what it deleted or wrote over (`replaced`: those titles) |
 
 The working style of a base mode is titled `LAC-` and its code in capitals. A console holds the plain styles (one per
 named mode), the working styles and the styles people make by hand (tournaments), at most 98 together. LAC's own set
 leaves at least 10 places free; a set that would not is refused.
 
-**A style LAC did not write is somebody's own**, whatever it is called: every title of the last reading that is not in
-`console_release_styles`. LAC never writes over one (`wanted()` is refused while a style of its own would take the title,
-also before the first write), a named mode never takes such a title or one that reads as a tournament style, and one is
-deleted only by the first cleaning a person approved. Without a reading of the console LAC writes nothing.
+**One rule decides what LAC may write over or delete:** it is decided from a reading of the console taken for that very
+write, never from an older one, and a style is **LAC's only while that reading still equals what LAC wrote** (every
+column of `settings`, or of `pending` when the write's answer never came). Everything else is **somebody's own**: a style
+made or changed by hand, a renamed one, and whatever the console holds after LAC's database was restored. LAC writes over
+it or deletes it only when a person decided so about the style as they saw it, and only when the reading can put it back
+(read with every column, no value shortened with `…`, not a tournament style). Otherwise LAC leaves it and does not write
+the mode whose title it has; the rest is written. A named mode never takes the title of somebody's own style of the last
+reading, nor one that reads as a tournament style. Without a reading of the console LAC writes nothing.
 
 `bin/console modes:import <export>` compares an export of a console's styles with the modes and proposes the pods; it
 saves only with `--approve`. A style is recognised only when a mode or named mode plays it as it is, with or without
@@ -167,7 +171,7 @@ changes for one game. Anything else, a style that does not say its kind of game,
 **not recognised**, with the reason (and the nearest mode to look at). The arena's differences of a mode are never taken
 from styles on their own: `--differences=mode=STYLE` names the style that is the arena's version of the mode, and its
 differences are listed before they are approved (pods are not among them). `modes:cleaning` lists the first cleaning,
-`modes:styles` what the console should hold and what waits. None of them touches the console.
+`modes:styles <export>` what a write would do to the console as that export shows it. None of them touches the console.
 
 ### Interfaces
 
@@ -212,21 +216,38 @@ interface ModeEditor {
 }
 
 interface ConsoleStyleSet {
-    /**
-     * @param list<string> $removing Titles the same write deletes
-     * @return list<array{title: string, code: string, preset: ?string, settings: array<string, string>}> Every style the console should hold, plain and working
-     */
-    public function wanted(System $system, array $removing = []): array;
-    /** @return list<string> The titles LAC would write, whatever the console holds */
+    /** @return list<string> The titles LAC's modes give the console, whatever it holds */
     public function planned(System $system): array;
-    /** @return array{add: list<string>, change: list<string>, remove: list<string>} Against what LAC last wrote; `remove` holds only titles LAC wrote */
-    public function changes(System $system): array;
-    /** @return list<array{title: string, remove: bool, kept: bool, restorable: bool}> The first cleaning, before the first write; `kept` (tournament styles) and styles read only in part cannot be removed */
+    /**
+     * The list of the first cleaning, from the last kept reading. `remove` is ticked where deciding is possible, not for
+     * tournament styles (`kept`) and styles that could not be put back (`restorable`); `needed`: LAC writes a style of
+     * this title; `seen` goes back to `plan()` with the title.
+     *
+     * @return list<array{title: string, remove: bool, kept: bool, restorable: bool, needed: bool, seen: string}>
+     */
     public function cleaning(System $system): array;
-    /** A second reading matched the kept one; without it nothing is deleted */
-    public function verifyBackup(System $system, ConsoleExport $readAgain): void;
-    /** @param list<string> $removed */
-    public function written(System $system, array $removed): void;
+    /**
+     * What a write would do to the console as `$now`, read for this write, shows it; `$now` is kept first.
+     *
+     * @param array<string, string> $approved What a person decided in the cleaning list: title => `seen`
+     */
+    public function plan(System $system, ConsoleExport $now, array $approved = []): StylePlan;
+    /** Before the write is sent, so that LAC knows its styles whatever becomes of it */
+    public function sending(System $system, StylePlan $plan): void;
+    /** The console confirmed the write last passed to `sending()` */
+    public function written(System $system): void;
+}
+
+final readonly class StylePlan {
+    /**
+     * `styles` (title, code, preset, settings) and `remove` are what `sync` gets, never one title in both; `add` and
+     * `change` name what differs from the reading; `untouched` (title, code, preset, reason) are styles left as they are
+     * although a mode or a decision names their title: `own`, `tournament`, `partial` (could not be put back), `changed`
+     * (since the decision).
+     */
+    public function changesNothing(): bool;
+    /** Styles are added or deleted: only with the console closed */
+    public function needsClosedConsole(): bool;
 }
 
 interface SystemModes {
@@ -243,22 +264,31 @@ characters, without `{ } # , " [ ]`, not beginning with `LAC-`, unique without r
 
 ## Setting a console up (screens and load parts)
 
-1. Read the styles (`styles` command) and keep them in `console_style_backups`; the program copies the database before
-   it changes anything.
-2. The first time only, the **cleaning list** (`cleaning()`): every style the console holds, each marked to be deleted,
-   except the tournament styles (titles with `TURNAJ`), listed as kept, and styles the reading holds only in part (they
-   could not be put back); neither can be ticked. A person approves the list; nothing not ticked is deleted.
+**Every write** is: read the styles (`styles` command); `plan()` with that reading (it keeps it first; the program copies
+the database before it changes anything); `sending()`; `sync` with the plan's `styles` and `remove`; `written()` once
+the console confirmed it. An unconfirmed or lost answer needs no step: the next reading shows what the console holds.
+LAC stops the console only when `needsClosedConsole()`; values alone are written while it stands ready.
+
+**The first time:**
+
+1. Read the styles and keep them (`console_style_backups`).
+2. The **cleaning list** (`cleaning()`): every style the console holds, each marked to be deleted, except the tournament
+   styles (titles with `TURNAJ`), listed as kept, and styles that could not be put back; neither can be ticked. A style
+   with a title LAC needs is replaced by LAC's when ticked; unticked it stays and LAC does not write that mode. A person
+   approves the list; nothing not ticked is deleted or written over.
 3. With no game loaded or running, a person confirms and LAC stops the console through the program.
-4. LAC reads the styles again and `verifyBackup()` compares them with the kept reading as read back from the database.
-5. `sync` with `styles` = `wanted($system, $approved)` and `remove` = the approved titles; the console is started again.
+4. Read again, then `plan($system, $now, $approved)`: the decision holds for the styles that are still as listed (high
+   scores aside); a style changed since is left and named, and the person looks at the list again.
+5. `sending()`, `sync`, the console is started again.
 6. `written()`; the system's `console_styles` becomes `release`.
 
-Later changes of definitions (an update, a named mode saved): when only values change, `sync` while the console is ready;
-when styles are added or removed, steps 3 and 5 with `remove` holding only titles LAC wrote before. A style somebody made
-by hand is never in it. The console page shows what waits (`changes()`); LAC never stops the console by itself.
+**Later** (an update, a named mode saved): the same write without decisions. It removes only LAC's own styles that no
+mode gives any more. A style somebody made by hand is never in it; the console page names the modes it stands in the way
+of. LAC never stops the console by itself.
 
 **The way back** is the database backup (console closed) with `console_styles` back to `arena`, or with the previous LAC.
-Style changes made after the backup are lost, as are the high scores the console shows per style.
+Style changes made after the backup are lost, as are the high scores the console shows per style. Styles whose values the
+export shortens cannot be restored from a reading, which is why LAC neither deletes nor replaces them.
 
 ## The load (load part)
 

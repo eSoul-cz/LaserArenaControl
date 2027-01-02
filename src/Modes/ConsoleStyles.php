@@ -14,74 +14,101 @@ final readonly class ConsoleStyles implements ConsoleStyleSet
     public function __construct(private ArenaModes $modes, private ConsoleStyleStore $store) {
     }
 
-    public function wanted(System $system, array $removing = []): array {
-        $styles = $this->styles($system);
-        $this->refuseForeign(self::systemId($system), $styles, $removing);
-
-        return $styles;
-    }
-
     public function planned(System $system): array {
         return array_column($this->styles($system), 'title');
     }
 
-    public function changes(System $system): array {
-        $written = $this->store->written(self::systemId($system));
-        $add = [];
-        $change = [];
-        foreach ($this->wanted($system) as $style) {
-            $key = mb_strtolower($style['title']);
-            if ( ! isset($written[$key])) {
-                $add[] = $style['title'];
-            } elseif ($written[$key]['hash'] !== self::hash($style['settings'])) {
-                $change[] = $style['title'];
-            }
-            unset($written[$key]);
-        }
-
-        return ['add' => $add, 'change' => $change, 'remove' => array_column($written, 'title')];
-    }
-
     public function cleaning(System $system): array {
         $systemId = self::systemId($system);
-        if ($this->store->written($systemId) !== []) {
+        $export = $this->store->latestBackup($systemId) ?? throw new RuntimeException('Read the console\'s styles first.');
+        if ($this->store->held($systemId, $export) !== []) {
             throw new RuntimeException('LAC already writes this console; its own styles are cleaned only once, before the first write.');
         }
-        $export = $this->store->latestBackup($systemId) ?? throw new RuntimeException('Read the console\'s styles first.');
+        $needed = [];
+        foreach ($this->planned($system) as $title) {
+            $needed[mb_strtolower($title)] = true;
+        }
         $list = [];
         foreach (array_keys($export->styles) as $title) {
             $title = (string) $title;
             $kept = ConsoleExport::isTournamentStyle($title);
             $restorable = $export->restorable($title);
-            $list[] = ['title' => $title, 'remove' => ! $kept && $restorable, 'kept' => $kept, 'restorable' => $restorable];
+            $list[] = [
+                'title'      => $title,
+                'remove'     => ! $kept && $restorable,
+                'kept'       => $kept,
+                'restorable' => $restorable,
+                'needed'     => isset($needed[mb_strtolower($title)]),
+                'seen'       => $export->fingerprint($title),
+            ];
         }
 
         return $list;
     }
 
-    public function verifyBackup(System $system, ConsoleExport $readAgain): void {
-        $backup = $this->store->latest(self::systemId($system)) ?? throw new RuntimeException('Read the console\'s styles first.');
-        $different = $backup['export']->differingStyles($readAgain);
-        if ($different !== []) {
-            throw new RuntimeException(
-                'The console is not as it was when its styles were kept (' . implode(', ', array_slice($different, 0, 5))
-                . (count($different) > 5 ? ', …' : '') . '). Keep them again.',
-            );
+    public function plan(System $system, ConsoleExport $now, array $approved = []): StylePlan {
+        $systemId = self::systemId($system);
+        $wanted = $this->styles($system);
+        $reading = $this->store->keepBackup($systemId, $now);
+        $held = $this->store->held($systemId, $now);
+
+        // The styles of somebody's own that the person's decision still applies to, by lower-case title
+        $decided = [];
+        $untouched = [];
+        foreach ($approved as $title => $seen) {
+            $there = $now->titleOf((string) $title);
+            if ($there === null || isset($held[mb_strtolower($there)])) {
+                continue;
+            }
+            $reason = self::untouchable($now, $there) ?? ($now->fingerprint($there) === $seen ? null : 'changed');
+            if ($reason === null) {
+                $decided[mb_strtolower($there)] = $there;
+            } else {
+                $untouched[mb_strtolower($there)] = ['title' => $there, 'code' => null, 'preset' => null, 'reason' => $reason];
+            }
         }
-        $this->store->markVerified($backup['id']);
+
+        $styles = [];
+        $add = [];
+        $change = [];
+        $needed = [];
+        foreach ($wanted as $style) {
+            $key = mb_strtolower($style['title']);
+            $needed[$key] = true;
+            $there = $now->titleOf($style['title']);
+            if ($there === null) {
+                $add[] = $style['title'];
+            } elseif (isset($held[$key]) || isset($decided[$key])) {
+                if ( ! $now->holds($there, $style['settings'])) {
+                    $change[] = $style['title'];
+                }
+            } else {
+                $reason = $untouched[$key]['reason'] ?? self::untouchable($now, $there) ?? 'own';
+                $untouched[$key] = ['title' => $there, 'code' => $style['code'], 'preset' => $style['preset'], 'reason' => $reason];
+                continue;
+            }
+            $styles[] = $style;
+        }
+
+        // Never a title that is also written
+        $remove = array_values(array_diff_key($decided, $needed));
+        foreach (array_diff_key($held, $needed) as $key => $own) {
+            if ($now->restorable($own['title'])) {
+                $remove[] = $own['title'];
+            } else {
+                $untouched[$key] = ['title' => $own['title'], 'code' => $own['code'], 'preset' => $own['preset'], 'reason' => 'partial'];
+            }
+        }
+
+        return new StylePlan($reading, $styles, $remove, $add, $change, array_values($untouched), $held);
     }
 
-    public function written(System $system, array $removed): void {
-        $styles = array_map(
-            static fn (array $style): array => [
-                'title'  => $style['title'],
-                'code'   => $style['code'],
-                'preset' => $style['preset'],
-                'hash'   => self::hash($style['settings']),
-            ],
-            $this->styles($system),
-        );
-        $this->store->record(self::systemId($system), $styles, $removed);
+    public function sending(System $system, StylePlan $plan): void {
+        $this->store->intend(self::systemId($system), $plan);
+    }
+
+    public function written(System $system): void {
+        $this->store->confirm(self::systemId($system));
     }
 
     /**
@@ -113,47 +140,14 @@ final readonly class ConsoleStyles implements ConsoleStyleSet
     }
 
     /**
-     * Nothing LAC did not write is written over, and nothing of it is deleted unless the kept reading can put it back.
-     *
-     * @param list<array{title: string, code: string, preset: ?string, settings: array<string, string>}> $styles
-     * @param list<string>                                                                               $removing
+     * @return 'tournament'|'partial'|null Why no decision lets LAC touch the style
      */
-    private function refuseForeign(int $systemId, array $styles, array $removing): void {
-        $backup = $this->store->latest($systemId)
-                  ?? throw new RuntimeException('Read the console\'s styles first; without that LAC cannot tell which are somebody\'s own.');
-        $foreign = $this->store->foreignTitles($systemId);
-        $written = $this->store->written($systemId);
-        foreach ($removing as $title) {
-            $key = mb_strtolower($title);
-            if (isset($written[$key])) {
-                continue;
-            }
-            $problem = match (true) {
-                ! isset($foreign[$key])                          => 'is not in the kept reading of the console',
-                ConsoleExport::isTournamentStyle($title)         => 'is a tournament style',
-                ! $backup['export']->restorable($foreign[$key]) => 'was read only in part, so it could not be put back',
-                ! $backup['verified']                            => 'may be deleted only after the console was read once more and matched the kept reading',
-                default                                          => null,
-            };
-            if ($problem !== null) {
-                throw new RuntimeException('The style ' . $title . ' is not deleted: it ' . $problem . '.');
-            }
-            unset($foreign[$key]);
-        }
-        foreach ($styles as $style) {
-            if (isset($foreign[mb_strtolower($style['title'])])) {
-                throw new RuntimeException('The console holds a style ' . $style['title'] . ' that LAC did not write; rename the named mode or that style.');
-            }
-        }
-    }
-
-    /**
-     * @param array<string, string> $settings
-     */
-    private static function hash(array $settings): string {
-        ksort($settings);
-
-        return hash('sha256', json_encode($settings, JSON_THROW_ON_ERROR));
+    private static function untouchable(ConsoleExport $export, string $title): ?string {
+        return match (true) {
+            ConsoleExport::isTournamentStyle($title) => 'tournament',
+            ! $export->restorable($title)            => 'partial',
+            default                                  => null,
+        };
     }
 
     private static function systemId(System $system): int {

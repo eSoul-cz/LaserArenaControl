@@ -69,12 +69,47 @@ final readonly class ConsoleExport
         return new self($data['system'], $styles, $json, $columns);
     }
 
-    /** Whether the style was read whole, so that it can be put back as it was */
+    /** The title as the console has it; a console tells titles apart without case */
+    public function titleOf(string $title): ?string {
+        $key = mb_strtolower($title);
+        $found = array_find_key($this->styles, static fn (array $style, int|string $name): bool => mb_strtolower((string) $name) === $key);
+
+        return $found === null ? null : (string) $found;
+    }
+
+    /**
+     * Whether the style can be put back as it was: it was read with every column, and no value of it was shortened (the
+     * program hides the user's folder and the players' music behind `…`, so such a value is not in the reading).
+     */
     public function restorable(string $title): bool {
         $style = $this->styles[$title] ?? null;
 
         return $style !== null && $this->columns !== []
-               && array_all($this->columns, static fn (string $column): bool => array_key_exists($column, $style));
+               && array_all($this->columns, static fn (string $column): bool => array_key_exists($column, $style))
+               && ! array_any($style, static fn (bool|int|string|null $value): bool => is_string($value) && str_contains($value, '…'));
+    }
+
+    /**
+     * Whether the style holds every one of these values, as a write would have left them.
+     *
+     * @param array<string, string> $settings By column, as a write sends them
+     */
+    public function holds(string $title, array $settings): bool {
+        $style = $this->styles[$title] ?? null;
+
+        return $style !== null && array_all(
+            $settings,
+            static fn (string $written, string $column): bool => array_key_exists($column, $style) && self::same($style[$column], $written),
+        );
+    }
+
+    /** What the style is, apart from its high score: a person's decision is about the style as they were shown it */
+    public function fingerprint(string $title): string {
+        $style = $this->styles[$title] ?? [];
+        unset($style['HighScore'], $style['HighScoreName']);
+        ksort($style);
+
+        return hash('sha256', json_encode($style, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -97,6 +132,17 @@ final readonly class ConsoleExport
         }
 
         return $differing;
+    }
+
+    /** A value as read and as written: Yes/No columns read as true and false, numbers by their value */
+    private static function same(bool|int|float|string|null $read, string $written): bool {
+        if (is_bool($read)) {
+            return in_array(strtolower(trim($written)), $read ? ['1', '-1', 'true'] : ['0', 'false'], true);
+        }
+        $read = str_replace("\r\n", "\n", (string) $read);
+        $written = str_replace("\r\n", "\n", $written);
+
+        return $read === $written || (is_numeric($read) && is_numeric($written) && (float) $read === (float) $written);
     }
 
     /** Tournament styles are made by hand before a tournament; LAC never changes or deletes them */

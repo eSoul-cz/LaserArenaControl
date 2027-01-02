@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modes\Import;
 
 use App\Modes\ConsoleExport;
+use App\Modes\ReleaseStyles;
 use Lsr\LgDomain\Mode\Pod\PodLayout;
 use Lsr\LgDomain\Mode\Pod\PodRole;
 use Lsr\LgDomain\Mode\Pod\PodSlot;
@@ -28,6 +29,7 @@ final readonly class PodProposal
         $off = [];
         $mine = [];
         $mineSlots = [];
+        $capture = false;
         /** @var array<int, array{name: string, team: int, title: string}> $bases */
         $bases = [];
         foreach ($export->styles as $title => $columns) {
@@ -46,6 +48,10 @@ final readonly class PodProposal
                 $slots[$slot] = [self::flag($columns['MineOn' . $n] ?? false), (int) $columns['MineType' . $n], $name];
                 if ($name !== '') {
                     $names[$slot][$name] = ($names[$slot][$name] ?? 0) + 1;
+                }
+                // The console's VIP format with a capture base is a game of Capture: it shows the preset's number
+                if ((int) ($columns['FormatNumber'] ?? -1) === 5 && (int) $columns['MineType' . $n] === ReleaseStyles::CAPTURE_POD) {
+                    $capture = true;
                 }
                 if (in_array((int) $columns['MineType' . $n], self::BASE_TYPES, true)) {
                     $hasBase = true;
@@ -73,6 +79,9 @@ final readonly class PodProposal
         $offNumber = self::mostOften($off) ?? 0;
         unset($mine[$offNumber]);
         $types = [0 => $offNumber, PodUse::MINE => self::mostOften($mine) ?? PodUse::MINE];
+        if ($capture) {
+            $types[ReleaseStyles::CAPTURE_POD] = ReleaseStyles::CAPTURE_POD;
+        }
         $baseRoles = self::baseRoles($bases);
 
         $layout = [];

@@ -9,6 +9,8 @@ use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\ModeResolver;
 use Lsr\LgDomain\Mode\Pod\PodLayout;
+use Lsr\LgDomain\Mode\Pod\PodSlot;
+use Lsr\LgDomain\Mode\Pod\PodUse;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use Nette\Utils\Strings;
 
@@ -18,6 +20,12 @@ use Nette\Utils\Strings;
  */
 final readonly class ReleaseStyles
 {
+    /**
+     * The catalogue's pod type of a capture base. Arenas number its console preset differently, and another arena's
+     * number is a preset that does nothing, so it is never assumed: the slot's `types` has to say it.
+     */
+    public const int CAPTURE_POD = 8;
+
     private const string WORKING_PREFIX = 'LAC-';
 
     public static function workingTitle(string $code): string {
@@ -60,6 +68,10 @@ final readonly class ReleaseStyles
             if ( ! $mode->supports(System::Evo6)) {
                 continue;
             }
+            if (self::lacksCapturePreset($mode, $layout)) {
+                $skipped[$mode->code] = 'The number of the arena\'s Capture pod preset is not set.';
+                continue;
+            }
             foreach ([null, ...array_keys($mode->presets)] as $preset) {
                 try {
                     $settings = $resolver->resolve($mode, System::Evo6, $preset, layout: $layout)->styleSettings();
@@ -77,6 +89,16 @@ final readonly class ReleaseStyles
         }
 
         return ['styles' => $styles, 'skipped' => $skipped];
+    }
+
+    private static function lacksCapturePreset(GameMode $mode, PodLayout $layout): bool {
+        return array_any(
+            $mode->pods,
+            static fn (PodUse $use): bool => $use->type === self::CAPTURE_POD && array_any(
+                $layout->slots,
+                static fn (PodSlot $slot): bool => $slot->role === $use->role && ! isset($slot->types[self::CAPTURE_POD]),
+            ),
+        );
     }
 
     /** A description as the console shows it: one line, without diacritics */

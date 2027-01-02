@@ -13,6 +13,7 @@ use App\Modes\ModeEditor;
 use Lsr\Core\App;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System as GameSystem;
+use Lsr\LgDomain\Mode\Audience;
 use Lsr\LgDomain\Mode\Fork\ModeFork;
 use Lsr\LgDomain\Mode\ModeResolver;
 use Lsr\LgDomain\Mode\Pod\PodSlot;
@@ -56,8 +57,8 @@ final class ModeCatalogueTest extends TestCase
                 [1, 7, 9, 10],
             ),
         );
-        // A mode whose rules are not known yet is not offered
-        self::assertArrayNotHasKey('capture', $modes->all());
+        // Capture has its own two pods and is for booked groups only
+        self::assertSame(Audience::Groups, $modes->all()['capture']->audience);
         // A named mode without a row of its own is stored under its base's
         self::assertSame([7, 1, 3, null], [$modes->rowOf('dm', 'tma'), $modes->rowOf('tdm', '13min'), $modes->rowOf('csgo', null), $modes->rowOf('knp', null)]);
     }
@@ -100,7 +101,7 @@ final class ModeCatalogueTest extends TestCase
         $tdm = $modes->all()['tdm'];
 
         $wanted = $styles->wanted($system);
-        self::assertCount(36, $wanted);
+        self::assertCount(38, $wanted);
         self::assertSame(
             ['add' => array_column($wanted, 'title'), 'change' => [], 'remove' => []],
             $styles->changes($system),

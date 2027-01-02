@@ -29,10 +29,11 @@ final class InventedConsole
     }
 
     /**
-     * A small hall pod, an extra one and the two base pods; the console numbers "off" 3 and the mine 5.
+     * A small hall pod, an extra one and the two base pods; the console numbers "off" 3, the mine 5 and the capture
+     * base 9.
      */
     public static function pods(): PodLayout {
-        $types = [0 => 3, 1 => 5];
+        $types = [0 => 3, 1 => 5, 8 => 9];
         $slots = [
             new PodSlot(0, 'Unnamed Unit', installed: false),
             new PodSlot(1, 'Sal', role: PodRole::Mine, types: $types),

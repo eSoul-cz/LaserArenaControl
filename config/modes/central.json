@@ -1,6 +1,6 @@
 {
 	"format": "lac-modes/1",
-	"notReady": ["capture"],
+	"notReady": [],
 	"legacy": {
 		"Team deathmatch": {"code":"tdm","preset":null},
 		"Deathmatch": {"code":"dm","preset":null},
@@ -995,7 +995,7 @@
 		{
 			"code": "capture",
 			"name": "Capture",
-			"description": "",
+			"description": "Červení proti modrým. Nosiči se snaží vzít soupeři jeho druhou zbraň, donést ji na svou základnu a zasáhnout s ní svou minu. Kdo je zasažen, stojí a čeká.",
 			"type": "TEAM",
 			"systems": ["evo6"],
 			"rankable": false,

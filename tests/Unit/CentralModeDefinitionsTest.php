@@ -10,6 +10,8 @@ use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Mode\Audience;
 use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\ModeResolver;
+use Lsr\LgDomain\Mode\Pod\PodLayout;
+use Lsr\LgDomain\Mode\Pod\PodSlot;
 use Lsr\LgDomain\Mode\Setting\ProfileColumns;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -91,6 +93,44 @@ final class CentralModeDefinitionsTest extends TestCase
             self::assertFalse($mode->public, $mode->code);
             self::assertNotSame('', $mode->audienceReason, $mode->code);
         }
+    }
+
+    #[Test]
+    public function capture_switches_on_its_two_pods_on_the_bases_with_the_arenas_own_preset(): void {
+        $columns = new ModeResolver(StandardSettings::schema())
+            ->resolve(InventedConsole::modes()['capture'], System::Evo6, layout: InventedConsole::pods())->columns;
+
+        // Upper base in the ocean colour, lower base in pink, both the arena's number of the capture preset
+        self::assertSame(
+            [[true, 9, 5], [true, 9, 3]],
+            array_map(static fn (string $pod): array => [$columns['MineOn0' . $pod], $columns['MineType0' . $pod], $columns['MineTeam0' . $pod]], ['3', '4']),
+        );
+        self::assertSame(99, $columns['Lives']);
+    }
+
+    #[Test]
+    public function capture_gets_no_style_until_the_arena_says_its_preset_number(): void {
+        $slots = array_map(
+            static fn (PodSlot $slot): PodSlot => new PodSlot($slot->index, $slot->name, installed: $slot->installed, role: $slot->role, types: array_diff_key($slot->types, [8 => null])),
+            InventedConsole::pods()->slots,
+        );
+
+        $styles = ReleaseStyles::of(InventedConsole::modes(), new PodLayout($slots));
+
+        self::assertSame(['capture'], array_keys($styles['skipped']));
+        self::assertNotContains('capture', array_column($styles['styles'], 'code'));
+    }
+
+    #[Test]
+    public function a_mode_that_is_not_ready_is_kept_but_not_offered(): void {
+        $data = json_decode((string) file_get_contents(ROOT . 'config/modes/central.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        $data['notReady'] = ['capture'];
+
+        $definitions = CentralDefinitions::fromArray($data);
+
+        self::assertArrayHasKey('capture', $definitions->modes);
+        self::assertNotContains('capture', $definitions->readyCodes());
     }
 
     #[Test]

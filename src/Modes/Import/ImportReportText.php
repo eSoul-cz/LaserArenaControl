@@ -90,10 +90,15 @@ final class ImportReportText
      * @return list<string>
      */
     public function forks(ImportReport $report): array {
-        if ($report->forks === []) {
-            return ['Differences of the arena to keep: none. A person says which style is the arena\'s version of a mode (--differences=mode=STYLE).'];
-        }
         $lines = [];
+        foreach ($report->notKept as $code => $columns) {
+            $lines[] = 'Not kept of ' . $this->game($code, null) . ', the mode cannot take the value the style has: ' . implode(', ', $columns) . '.';
+        }
+        if ($report->forks === []) {
+            $lines[] = 'Differences of the arena to keep: none. A person says which style is the arena\'s version of a mode (--differences=mode=STYLE).';
+
+            return $lines;
+        }
         foreach ($report->forks as $code => $fork) {
             $lines[] = 'The arena\'s differences of ' . $this->game($code, null) . ', from the style ' . $report->forkSources[$code] . ':';
             foreach ($fork->settings as $key => $override) {
@@ -135,7 +140,11 @@ final class ImportReportText
         $definition = $this->columns[$difference->column] ?? null;
         $label = $definition === null ? $difference->column : $definition->label;
         $console = self::value($definition, self::logical($definition, $difference->console));
-        $release = $difference->release === null ? 'leaves it as it is' : 'writes ' . self::value($definition, self::logical($definition, $difference->release));
+        $release = match (true) {
+            $difference->release === null => 'leaves it as it is',
+            $difference->release === '-1' && str_starts_with($difference->column, 'MineType') => 'writes a pod preset whose number is not entered',
+            default => 'writes ' . self::value($definition, self::logical($definition, $difference->release)),
+        };
 
         return $label . ': the console has ' . $console . ', LAC ' . $release;
     }

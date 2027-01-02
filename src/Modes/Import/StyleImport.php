@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modes\Import;
 
 use App\Modes\ConsoleExport;
+use App\Modes\ReleaseStyles;
 use InvalidArgumentException;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System;
@@ -74,6 +75,7 @@ final readonly class StyleImport
      *                                         of it; only from these come differences of the arena
      *
      * @throws InvalidArgumentException When a source cannot be the arena's version of its mode
+     * @throws InvalidModeSettings      When the arena lacks a pod the mode of a source needs
      */
     public function report(ConsoleExport $export, array $modes, PodLayout $layout, array $sources = []): ImportReport {
         $styles = [];
@@ -105,15 +107,19 @@ final readonly class StyleImport
 
         $forks = [];
         $forkSources = [];
+        $notKept = [];
         foreach ($sources as $code => $title) {
             $fork = $this->fork($export, $modes[$code] ?? throw new InvalidArgumentException('There is no mode ' . $code . '.'), $title, $layout);
-            if ($fork !== null) {
+            if ($fork['fork'] !== null) {
                 $forks[$code] = $fork['fork'];
                 $forkSources[$code] = $fork['source'];
             }
+            if ($fork['notKept'] !== []) {
+                $notKept[$code] = $fork['notKept'];
+            }
         }
 
-        return new ImportReport($styles, $notOnConsole, $forks, $forkSources);
+        return new ImportReport($styles, $notOnConsole, $forks, $forkSources, $notKept);
     }
 
     /**
@@ -138,12 +144,12 @@ final readonly class StyleImport
             }
             foreach ([null, ...array_keys($mode->presets)] as $preset) {
                 try {
-                    $plain = $this->resolver->resolve($mode, System::Evo6, $preset, layout: $layout);
+                    $plain = $this->resolver->resolve($mode, System::Evo6, $preset, layout: ReleaseStyles::numbered($layout));
                     if ( ! self::sameKind($plain, $reading)) {
                         continue 2;
                     }
                     $adjustments = $this->adjustments($mode, $plain, $reading, $mines);
-                    $game = $adjustments === [] ? $plain : $this->resolver->resolve($mode, System::Evo6, $preset, $adjustments, $layout);
+                    $game = $adjustments === [] ? $plain : $this->resolver->resolve($mode, System::Evo6, $preset, $adjustments, ReleaseStyles::numbered($layout));
                 } catch (InvalidModeSettings) {
                     continue; // A named mode whose pods the arena does not have
                 }
@@ -188,11 +194,12 @@ final readonly class StyleImport
     }
 
     /**
-     * The arena's own differences of a base mode as the chosen style has them; null when it has none.
+     * The arena's own differences of a base mode as the chosen style has them (`fork`, null when none can be kept), and the
+     * columns that differ but cannot be kept.
      *
-     * @return array{fork: ModeFork, source: string}|null
+     * @return array{fork: ?ModeFork, source: string, notKept: list<string>}
      */
-    private function fork(ConsoleExport $export, GameMode $mode, string $chosen, PodLayout $layout): ?array {
+    private function fork(ConsoleExport $export, GameMode $mode, string $chosen, PodLayout $layout): array {
         $title = array_find(array_keys($export->styles), static fn (int|string $title): bool => mb_strtolower((string) $title) === mb_strtolower($chosen));
         if ($title === null) {
             throw new InvalidArgumentException('The console has no style ' . $chosen . '.');
@@ -200,7 +207,7 @@ final readonly class StyleImport
         $columns = $export->styles[$title];
         $title = (string) $title;
         $reading = $this->reader->read(System::Evo6, $columns, $layout);
-        $game = $this->resolver->resolve($mode, System::Evo6, layout: $layout);
+        $game = $this->resolver->resolve($mode, System::Evo6, layout: ReleaseStyles::numbered($layout));
         if (
             ConsoleExport::isTournamentStyle($title) || ! isset($reading->values['gameStyle']) || ! self::sameKind($game, $reading)
             || self::text($columns['TeamOrSolo'] ?? null) !== ($mode->type->isSolo() ? '1' : '0')
@@ -213,6 +220,7 @@ final readonly class StyleImport
         }
         $settings = [];
         $advanced = [];
+        $notKept = [];
         foreach (self::compare($columns, $game->styleSettings(), $layout) as $difference) {
             if ($difference->harmless) {
                 continue;
@@ -222,15 +230,17 @@ final readonly class StyleImport
                 $settings[$keys[$column]] = new SettingOverride($reading->values[$keys[$column]]);
             } elseif (isset($reading->advanced[$column])) {
                 $advanced[$column] = $reading->advanced[$column];
+            } elseif ( ! str_starts_with($column, 'Mine')) {
+                // A value the setting refuses, or one the reading does not hold whole: a person is told, not left guessing
+                $notKept[] = $column;
             }
-        }
-        if ($settings === [] && $advanced === []) {
-            return null;
         }
 
         return [
-            'fork'   => new ModeFork($mode->code, settings: $settings, advanced: $advanced === [] ? [] : [System::Evo6->value => $advanced]),
-            'source' => $title,
+            'fork'    => $settings === [] && $advanced === [] ? null
+                : new ModeFork($mode->code, settings: $settings, advanced: $advanced === [] ? [] : [System::Evo6->value => $advanced]),
+            'source'  => $title,
+            'notKept' => $notKept,
         ];
     }
 

@@ -17,8 +17,9 @@ final readonly class ImportReport
      * @param array<string, ModeFork>                    $forks        The arena's own differences of the base modes a
      *                                                                 person chose a style for, by code
      * @param array<string, string>                      $forkSources  Title of the style each fork comes from, by code
+     * @param array<string, list<string>>                $notKept      Columns the chosen style differs in that cannot be kept, by code
      */
-    public function __construct(public array $styles, public array $notOnConsole, public array $forks, public array $forkSources = []) {
+    public function __construct(public array $styles, public array $notOnConsole, public array $forks, public array $forkSources = [], public array $notKept = []) {
     }
 
     /**

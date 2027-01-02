@@ -13,8 +13,10 @@ use App\Modes\Import\PodProposal;
 use App\Modes\Import\StyleImport;
 use InvalidArgumentException;
 use Lsr\LgDomain\Mode\GameMode;
+use Lsr\LgDomain\Mode\Pod\PodLayout;
 use Lsr\LgDomain\Mode\Pod\PodRole;
 use Lsr\LgDomain\Mode\Pod\PodSlot;
+use Lsr\LgDomain\Mode\Pod\PodUse;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\InventedConsole;
@@ -61,6 +63,35 @@ final class ConsoleStyleImportTest extends TestCase
             [2 => null, 3 => PodRole::BaseTop, 4 => PodRole::BaseBottom],
             [2 => $bases->slots[2]->role, 3 => $bases->slots[3]->role, 4 => $bases->slots[4]->role],
         );
+    }
+
+    #[Test]
+    public function a_pod_that_is_not_on_both_with_and_without_mines_is_no_evidence(): void {
+        // Without mines the mine pods are switched off, and another pod runs something of its own
+        $layout = PodProposal::from(InventedConsole::export([
+            InventedConsole::style('T-DM', 'tdm', 'mines'),
+            InventedConsole::style('T-DM-BM', 'tdm', columns: ['MineOn01' => false, 'MineOn03' => false, 'MineOn04' => false, 'MineOn02' => true, 'MineType02' => 7]),
+        ]));
+
+        foreach ($layout->slots as $slot) {
+            self::assertArrayNotHasKey(0, $slot->types, $slot->name);
+            self::assertArrayNotHasKey(PodUse::MINE, $slot->types, $slot->name);
+        }
+    }
+
+    #[Test]
+    public function a_preset_the_arena_has_not_numbered_is_never_taken_for_the_catalogues_number(): void {
+        $pods = InventedConsole::pods();
+        $layout = new PodLayout(array_map(
+            static fn (PodSlot $slot): PodSlot => new PodSlot($slot->index, $slot->name, $slot->location, $slot->installed, $slot->role, array_diff_key($slot->types, [PodUse::MINE => 0])),
+            $pods->slots,
+        ));
+        // The console's mine pods are set to preset 1, which is the catalogue's number of a mine
+        $export = InventedConsole::export([InventedConsole::style('T-DM', 'tdm', 'mines', columns: ['MineType01' => 1, 'MineType03' => 1, 'MineType04' => 1])]);
+
+        $style = $this->style(new StyleImport()->report($export, InventedConsole::modes(), $layout), 'T-DM');
+
+        self::assertSame(ImportStatus::None, $style->status);
     }
 
     #[Test]
@@ -130,6 +161,12 @@ final class ConsoleStyleImportTest extends TestCase
         self::assertSame(['csgo' => 'OUR CSGO'], $report->forkSources);
         self::assertSame(99, $report->forks['csgo']->settings['startTime']->value);
         self::assertSame(['evo6' => ['GunSensor' => false]], $report->forks['csgo']->advanced);
+        self::assertSame([], $report->notKept);
+
+        // A value the setting refuses is named, not silently left out
+        $odd = InventedConsole::export([InventedConsole::style('ODD CSGO', 'csgo', columns: ['StartTime' => 100000])]);
+        $refused = new StyleImport()->report($odd, InventedConsole::modes(), $layout, ['csgo' => 'ODD CSGO']);
+        self::assertSame([[], ['csgo' => ['StartTime']]], [$refused->forks, $refused->notKept]);
         $listed = new ImportReportText(InventedConsole::modes())->forks($report);
         self::assertContains('  Preparation time: 99', $listed);
         self::assertStringContainsString('OUR CSGO', $listed[0]);

@@ -100,43 +100,37 @@ final readonly class PodProposal
     }
 
     /**
-     * The numbers of "off" and of the mine, from the styles that exist twice, with and without mines (`-BM`): in the one
-     * without, the switched-on pods are set to "off", in the other to the mine. Each only when all such styles agree.
+     * The numbers of "off" and of the mine, from the styles that exist twice, with and without mines (`-BM`). Only a pod
+     * that is switched on in both and set to another preset is evidence: in the one without mines it is "off", in the other
+     * the mine. A pod switched off, or the same in both, says nothing. Each number only when all such pods agree.
      *
      * @param array<string, array<string, bool|int|string|null>> $styles By upper-case title
      *
      * @return array{0: ?int, 1: ?int, 2: array<int, true>} The two numbers and the slots of the mines
      */
     private static function mineNumbers(array $styles): array {
-        $off = [];
-        $with = [];
+        $pairs = [];
+        $slots = [];
         foreach ($styles as $title => $columns) {
             $twin = Strings::replace((string) $title, '~-BM(?=-|$)~', '');
             if ($twin === (string) $title || ! isset($styles[$twin]) || ! in_array((int) ($columns['FormatNumber'] ?? -1), [0, 1], true)) {
                 continue;
             }
-            foreach (self::slots($columns) as [$on, $type]) {
-                if ($on && $type !== self::BASE_TYPE) {
-                    $off[$type] = true;
-                }
-            }
-            foreach (self::slots($styles[$twin]) as $slot => [$on, $type]) {
-                if ($on && $type !== self::BASE_TYPE) {
-                    $with[$type][$slot] = true;
+            $with = self::slots($styles[$twin]);
+            foreach (self::slots($columns) as $slot => [$on, $type]) {
+                [$twinOn, $twinType] = $with[$slot] ?? [false, $type];
+                if ($on && $twinOn && $type !== $twinType && $type !== self::BASE_TYPE && $twinType !== self::BASE_TYPE) {
+                    $pairs[$type . ':' . $twinType] = [$type, $twinType];
+                    $slots[$slot] = true;
                 }
             }
         }
-        $offNumber = count($off) === 1 ? array_key_first($off) : null;
-        if ($offNumber === null) {
+        if (count($pairs) !== 1) {
             return [null, null, []];
         }
-        unset($with[$offNumber]);
-        if (count($with) !== 1) {
-            return [$offNumber, null, []];
-        }
-        $mineNumber = array_key_first($with);
+        [$off, $mine] = reset($pairs);
 
-        return [$offNumber, $mineNumber, array_fill_keys(array_keys($with[$mineNumber]), true)];
+        return [$off, $mine, $slots];
     }
 
     /**

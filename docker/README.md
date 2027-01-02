@@ -53,6 +53,10 @@ itself, also not after a restart of the computer. Run `docker compose up -d` onc
 console is often off mounts the share on its computer instead (for example with `autofs` or systemd's automount) and
 gives it to `php` as a directory, `/srv/lmx:/var/www/lmx:rslave`.
 
+## The program on the console PC
+
+Connecting a console PC, switching a console's control and the settings for it in `.env`: [docs/console-program.md](../docs/console-program.md).
+
 ## The running version and updates
 
 The version is shown at the foot of every page and lies in `build.json`: the Git tag on the commit the image was built

@@ -11,6 +11,7 @@ use App\Competition\Models\Tournament;
 use App\Core\App;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\GameModels\Vest;
 use App\Services\ResultPrintService;
 use App\Services\ResultsDirectoryScanner;
 use App\Services\ResultsPrecacheService;
@@ -79,6 +80,12 @@ final class TournamentFreshInstallTest extends TestCase
 
     #[Test]
     public function a_team_tournament_is_drawn_and_its_first_round_is_played(): void {
+        // The page of a match offers each player a pack of the Evo5 console; the installer adds none
+        DB::delete(Vest::TABLE, ['1 = 1']);
+        $console = DB::select('systems', '[id_system]')->where('[type] = %s', 'evo5')->fetchSingle(false);
+        foreach ([10, 18] as $number) {
+            DB::insert(Vest::TABLE, ['id_system' => $console, 'vest_num' => $number]);
+        }
         // The installer adds an Evo5 console only, and a match of a tournament is always loaded into an Evo6 one
         DB::insert('systems', ['name' => 'Evo6', 'type' => 'evo6', 'system_ip' => '', 'results_dir' => '', 'game_load_dir' => '', 'music_dir' => '']);
         $tournament = $this->createTournament('TEAM');

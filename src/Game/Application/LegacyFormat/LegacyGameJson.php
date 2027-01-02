@@ -16,6 +16,7 @@ use Lsr\Lg\Results\LaserMaxx\AccuracyBonus;
 use Lsr\Lg\Results\LaserMaxx\Evo6\EncouragementBonus;
 use Lsr\Lg\Results\LaserMaxx\Evo6\HitType;
 use Lsr\LgDomain\Game\Game;
+use Lsr\LgDomain\Game\GameLength;
 use Lsr\LgDomain\Game\GameType;
 use Lsr\LgDomain\Game\Settings\Evo5Settings;
 use Lsr\LgDomain\Game\Settings\Evo6Settings;
@@ -632,9 +633,7 @@ final class LegacyGameJson
         if ($game->end === null || $game->importTime === null || time() <= $game->end->getTimestamp() + ($game->timing->after ?? 0)) {
             return 0;
         }
-        $diff = $game->start->diff($game->end);
-
-        return (($diff->h * 3600) + ($diff->i * 60) + $diff->s) / 60;
+        return GameLength::minutes($game->start, $game->end);
     }
 
     /** @return array<string,int> */

@@ -736,91 +736,91 @@
             {
                 "position": 1,
                 "score": 625,
-                "skill": 415,
+                "skill": 786,
                 "skillParts": {
                     "accuracy": 500.0,
                     "bonuses": 0.0,
                     "hits": 54.6282,
                     "kd": 374.3408,
                     "position": 200.0,
-                    "teamHits": -642.4671
+                    "teamHits": -212.0141
                 },
                 "vest": 1
             },
             {
                 "position": 4,
                 "score": 375,
-                "skill": 142,
+                "skill": 543,
                 "skillParts": {
                     "accuracy": 365.0,
                     "bonuses": 0.0,
                     "hits": 48.5584,
                     "kd": 163.7741,
                     "position": 200.0,
-                    "teamHits": -642.4671
+                    "teamHits": -212.0141
                 },
                 "vest": 2
             },
             {
                 "position": 0,
                 "score": 0,
-                "skill": -89,
+                "skill": 109,
                 "skillParts": {
                     "accuracy": 0.0,
                     "bonuses": 0.0,
                     "hits": 0.0,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -304.5455
+                    "teamHits": -100.5
                 },
                 "vest": 3
             },
             {
                 "position": 5,
                 "score": 300,
-                "skill": 244,
+                "skill": 449,
                 "skillParts": {
                     "accuracy": 235.0,
                     "bonuses": 0.0,
                     "hits": 41.8535,
                     "kd": 73.3663,
                     "position": 200.0,
-                    "teamHits": -304.5455
+                    "teamHits": -100.5
                 },
                 "vest": 4
             },
             {
                 "position": 9,
                 "score": -50,
-                "skill": 70,
+                "skill": 283,
                 "skillParts": {
                     "accuracy": 125.0,
                     "bonuses": 0.0,
                     "hits": 17.9372,
                     "kd": 27.0667,
                     "position": 200.0,
-                    "teamHits": -304.5455
+                    "teamHits": -100.5
                 },
                 "vest": 5
             },
             {
                 "position": 0,
                 "score": 0,
-                "skill": -89,
+                "skill": 109,
                 "skillParts": {
                     "accuracy": 0.0,
                     "bonuses": 0.0,
                     "hits": 0.0,
                     "kd": 0.0,
                     "position": 200.0,
-                    "teamHits": -304.5455
+                    "teamHits": -100.5
                 },
                 "vest": 6
             },
             {
                 "position": 8,
                 "score": 0,
-                "skill": 261,
+                "skill": 280,
                 "skillParts": {
                     "accuracy": 10.0,
                     "bonuses": 10.0,
@@ -834,7 +834,7 @@
             {
                 "position": 7,
                 "score": 150,
-                "skill": 429,
+                "skill": 499,
                 "skillParts": {
                     "accuracy": 220.0,
                     "bonuses": 0.0,
@@ -848,21 +848,21 @@
             {
                 "position": 3,
                 "score": 375,
-                "skill": 86,
+                "skill": 499,
                 "skillParts": {
                     "accuracy": 310.0,
                     "bonuses": 0.0,
                     "hits": 48.5584,
                     "kd": 163.7741,
                     "position": 200.0,
-                    "teamHits": -642.4671
+                    "teamHits": -212.0141
                 },
                 "vest": 9
             },
             {
                 "position": 6,
                 "score": 150,
-                "skill": 445,
+                "skill": 523,
                 "skillParts": {
                     "accuracy": 250.0,
                     "bonuses": 0.0,
@@ -876,14 +876,14 @@
             {
                 "position": 2,
                 "score": 500,
-                "skill": 371,
+                "skill": 586,
                 "skillParts": {
                     "accuracy": 285.0,
                     "bonuses": 0.0,
                     "hits": 47.8326,
                     "kd": 187.1704,
                     "position": 200.0,
-                    "teamHits": -304.5455
+                    "teamHits": -100.5
                 },
                 "vest": 11
             }
@@ -1004,7 +1004,7 @@
                     "1": {
                         "accuracy": 100,
                         "ammoRest": 9990,
-                        "avgSkill": 415,
+                        "avgSkill": 786,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1122,7 +1122,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 9,
-                        "skill": 415,
+                        "skill": 786,
                         "team": {
                             "bonus": null,
                             "color": 0,
@@ -1142,7 +1142,7 @@
                     "2": {
                         "accuracy": 73,
                         "ammoRest": 9988,
-                        "avgSkill": 142,
+                        "avgSkill": 543,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1260,7 +1260,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 11,
-                        "skill": 142,
+                        "skill": 543,
                         "team": {
                             "bonus": null,
                             "color": 0,
@@ -1280,7 +1280,7 @@
                     "3": {
                         "accuracy": 0,
                         "ammoRest": 0,
-                        "avgSkill": -89,
+                        "avgSkill": 109,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1320,7 +1320,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 0,
-                        "skill": -89,
+                        "skill": 109,
                         "team": {
                             "bonus": null,
                             "color": 1,
@@ -1340,7 +1340,7 @@
                     "4": {
                         "accuracy": 47,
                         "ammoRest": 9984,
-                        "avgSkill": 244,
+                        "avgSkill": 449,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1458,7 +1458,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 15,
-                        "skill": 244,
+                        "skill": 449,
                         "team": {
                             "bonus": null,
                             "color": 1,
@@ -1478,7 +1478,7 @@
                     "5": {
                         "accuracy": 25,
                         "ammoRest": 9987,
-                        "avgSkill": 70,
+                        "avgSkill": 283,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1596,7 +1596,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 12,
-                        "skill": 70,
+                        "skill": 283,
                         "team": {
                             "bonus": null,
                             "color": 2,
@@ -1616,7 +1616,7 @@
                     "6": {
                         "accuracy": 0,
                         "ammoRest": 0,
-                        "avgSkill": -89,
+                        "avgSkill": 109,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1656,7 +1656,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 0,
-                        "skill": -89,
+                        "skill": 109,
                         "team": {
                             "bonus": null,
                             "color": 2,
@@ -1676,7 +1676,7 @@
                     "7": {
                         "accuracy": 2,
                         "ammoRest": 9907,
-                        "avgSkill": 261,
+                        "avgSkill": 280,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1794,7 +1794,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 92,
-                        "skill": 261,
+                        "skill": 280,
                         "team": {
                             "bonus": null,
                             "color": 3,
@@ -1814,7 +1814,7 @@
                     "8": {
                         "accuracy": 44,
                         "ammoRest": 9990,
-                        "avgSkill": 429,
+                        "avgSkill": 499,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -1932,7 +1932,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 9,
-                        "skill": 429,
+                        "skill": 499,
                         "team": {
                             "bonus": null,
                             "color": 3,
@@ -1952,7 +1952,7 @@
                     "9": {
                         "accuracy": 62,
                         "ammoRest": 9986,
-                        "avgSkill": 86,
+                        "avgSkill": 499,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -2070,7 +2070,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 13,
-                        "skill": 86,
+                        "skill": 499,
                         "team": {
                             "bonus": null,
                             "color": 4,
@@ -2090,7 +2090,7 @@
                     "10": {
                         "accuracy": 50,
                         "ammoRest": 9991,
-                        "avgSkill": 445,
+                        "avgSkill": 523,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -2208,7 +2208,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 8,
-                        "skill": 445,
+                        "skill": 523,
                         "team": {
                             "bonus": null,
                             "color": 4,
@@ -2228,7 +2228,7 @@
                     "11": {
                         "accuracy": 57,
                         "ammoRest": 9985,
-                        "avgSkill": 371,
+                        "avgSkill": 586,
                         "bonus": {
                             "agent": 0,
                             "array": {
@@ -2346,7 +2346,7 @@
                         "scoreVip": 0,
                         "shotPoints": 0,
                         "shots": 14,
-                        "skill": 371,
+                        "skill": 586,
                         "team": {
                             "bonus": null,
                             "color": 5,

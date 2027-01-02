@@ -13,6 +13,7 @@ use DateTimeInterface;
 use Lsr\Helpers\Tools\Strings;
 use Lsr\Lg\Results\Enums\GameModeType;
 use Lsr\LgDomain\Game\Game;
+use Lsr\LgDomain\Game\GameLength;
 use Lsr\LgDomain\Game\Player;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Game\Timing;
@@ -243,8 +244,7 @@ class GameView
         if ($this->start === null || $this->end === null || ! $this->isFinished()) {
             return 0;
         }
-        $diff = $this->start->diff($this->end);
-        return (($diff->h * 3600) + ($diff->i * 60) + $diff->s) / 60;
+        return GameLength::minutes($this->start, $this->end);
     }
 
     /** @return array<string,mixed> */

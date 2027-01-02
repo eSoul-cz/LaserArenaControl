@@ -66,6 +66,23 @@ final class ConsoleStyleImportTest extends TestCase
     }
 
     #[Test]
+    public function a_pod_that_was_off_somewhere_is_not_proposed_as_an_extra_one(): void {
+        $layout = PodProposal::from(InventedConsole::export([
+            InventedConsole::style('T-DM', 'tdm', 'mines'),
+            InventedConsole::style('T-DM-BM', 'tdm'),
+            // Set to "off" in one style and switched off in the other: it may be a mine, so a person says
+            InventedConsole::style('S-DM', 'dm', 'mines', ['mines' => true], ['MineOn02' => false]),
+            InventedConsole::style('S-DM-BM', 'dm', columns: ['MineOn02' => true, 'MineType02' => 3]),
+            // Never switched on: its name is no evidence that it is there
+            InventedConsole::style('T-DM-13', 'tdm', '13min', columns: ['MineName05' => 'Stara', 'MineOn05' => false, 'MineType05' => 1]),
+        ]));
+
+        self::assertNull($layout->slots[2]->role);
+        self::assertTrue($layout->slots[2]->installed);
+        self::assertFalse($layout->slots[5]->installed);
+    }
+
+    #[Test]
     public function a_pod_that_is_not_on_both_with_and_without_mines_is_no_evidence(): void {
         // Without mines the mine pods are switched off, and another pod runs something of its own
         $layout = PodProposal::from(InventedConsole::export([
@@ -214,7 +231,8 @@ final class ConsoleStyleImportTest extends TestCase
             InventedConsole::style('SURVIVAL', 'survival-team', columns: ['HitStreakOn' => false, 'HitstreakLength' => 5, 'HitstreakReward' => 15]),
             InventedConsole::style('T-DM-BM-OFF', 'tdm', columns: ['MineOn01' => false, 'MineType01' => 5]),
             InventedConsole::style('OUR CSGO', 'csgo', columns: ['StartTime' => 99, 'GunSensor' => false]),
-            InventedConsole::style('FREE PLAY', 'tdm', columns: ['FormatNumber' => 10]),
+            // The one style that switches the extra pod on
+            InventedConsole::style('FREE PLAY', 'tdm', columns: ['FormatNumber' => 10, 'MineOn02' => true, 'MineType02' => 1]),
             InventedConsole::style('00-T-TURNAJ', 'tdm', columns: ['PlayTime' => 7]),
         ];
     }

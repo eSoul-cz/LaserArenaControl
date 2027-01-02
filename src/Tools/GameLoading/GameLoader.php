@@ -74,6 +74,7 @@ class GameLoader
                 $loader->system->type,
                 $meta,
                 is_numeric($data['game-mode'] ?? null) ? (int) $data['game-mode'] : null,
+                (int) $loader->system->id,
             );
         }
         $this->hiding->gameLoaded($loader->system->type, $meta);

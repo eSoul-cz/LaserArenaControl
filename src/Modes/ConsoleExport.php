@@ -14,6 +14,9 @@ final readonly class ConsoleExport
 {
     public const string FORMAT = 'lac-profiles/1';
 
+    /** Music, light effects and DMX scenes: LAC never writes them, so a value there was set by somebody */
+    private const string MEDIA_COLUMNS = '~^(?:Mp3|DmxScene|Effect|MusicOn)~';
+
     /**
      * @param array<string, array<string, bool|int|string|null>> $styles  The columns of every style, by title
      * @param list<string>                                       $columns The columns every style of a whole reading
@@ -87,6 +90,14 @@ final readonly class ConsoleExport
         return $style !== null && $this->columns !== []
                && array_all($this->columns, static fn (string $column): bool => array_key_exists($column, $style))
                && ! array_any($style, static fn (bool|int|string|null $value): bool => is_string($value) && str_contains($value, '…'));
+    }
+
+    public function holdsMedia(string $title): bool {
+        return array_any(
+            $this->styles[$title] ?? [],
+            static fn (bool|int|string|null $value, string $column): bool => preg_match(self::MEDIA_COLUMNS, $column) === 1
+                && ! in_array(is_string($value) ? trim($value) : $value, [null, false, 0, '', '0', 'None'], true),
+        );
     }
 
     /**

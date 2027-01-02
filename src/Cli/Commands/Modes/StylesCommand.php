@@ -28,6 +28,7 @@ class StylesCommand extends Command
         'tournament' => 'a tournament style',
         'partial'    => 'it could not be put back, the reading holds only part of it',
         'changed'    => 'it changed since the decision about it',
+        'media'      => 'no mode gives it any more, but it has music or effects LAC did not set',
     ];
 
     public function __construct(private readonly ArenaModes $modes, private readonly ConsoleStyles $styles) {
@@ -43,7 +44,7 @@ class StylesCommand extends Command
     }
 
     protected function configure(): void {
-        $this->addArgument('export', InputArgument::REQUIRED, 'An export of the console\'s styles, read now; it is kept');
+        $this->addArgument('export', InputArgument::REQUIRED, 'An export of the console\'s styles; nothing of it is kept');
         $this->addOption('system', null, InputOption::VALUE_REQUIRED, 'The system of the console');
     }
 
@@ -52,7 +53,7 @@ class StylesCommand extends Command
         /** @var string $file */
         $file = $input->getArgument('export');
         try {
-            $plan = $this->styles->plan($system, ConsoleExport::fromFile($file));
+            $plan = $this->styles->preview($system, ConsoleExport::fromFile($file));
         } catch (RuntimeException | InvalidArgumentException $e) {
             $output->writeln('<error>' . $e->getMessage() . '</error>');
             return self::FAILURE;

@@ -37,6 +37,10 @@ final readonly class ReleaseStyles
         return self::WORKING_PREFIX . mb_strtoupper($code);
     }
 
+    public static function isWorkingTitle(string $title): bool {
+        return stripos($title, self::WORKING_PREFIX) === 0;
+    }
+
     public static function plainTitle(GameMode $mode, ?string $preset): string {
         return $preset === null ? $mode->title ?? $mode->code : $mode->preset($preset)->title ?? $mode->code . '-' . $preset;
     }

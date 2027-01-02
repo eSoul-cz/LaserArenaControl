@@ -51,8 +51,7 @@ final class ImportReportText
         $groups = [
             'Played as they are'                        => ImportStatus::Same,
             'Played with changes for one game'          => ImportStatus::Variation,
-            'Recognised, but the console differs'       => ImportStatus::Differs,
-            'No mode of the release'                    => ImportStatus::None,
+            'Not recognised, a person decides'          => ImportStatus::None,
             'Tournament styles, left alone'             => ImportStatus::Tournament,
         ];
         foreach ($groups as $heading => $status) {
@@ -61,6 +60,10 @@ final class ImportReportText
             $lines[] = $heading . ': ' . count($styles);
             foreach ($styles as $style) {
                 $lines[] = '  ' . $style->title . ($style->code === null ? '' : ' => ' . $this->game($style->code, $style->preset, $style->adjustments));
+                if ($style->reason !== null) {
+                    $lines[] = '      ' . $style->reason
+                               . ($style->nearestCode === null ? '' : ' Nearest: ' . $this->game($style->nearestCode, $style->nearestPreset, $style->adjustments) . '.');
+                }
                 foreach ($style->differences as $difference) {
                     if ( ! $difference->harmless) {
                         $lines[] = '      ' . $this->difference($difference);
@@ -77,6 +80,31 @@ final class ImportReportText
         foreach ($report->notOnConsole as $named) {
             $lines[] = '  ' . $this->game($named['code'], $named['preset']);
         }
+
+        return $lines;
+    }
+
+    /**
+     * The differences of the arena that approving keeps, with the style each comes from.
+     *
+     * @return list<string>
+     */
+    public function forks(ImportReport $report): array {
+        if ($report->forks === []) {
+            return ['Differences of the arena to keep: none. A person says which style is the arena\'s version of a mode (--differences=mode=STYLE).'];
+        }
+        $lines = [];
+        foreach ($report->forks as $code => $fork) {
+            $lines[] = 'The arena\'s differences of ' . $this->game($code, null) . ', from the style ' . $report->forkSources[$code] . ':';
+            foreach ($fork->settings as $key => $override) {
+                $definition = StandardSettings::schema()->get($key);
+                $lines[] = '  ' . $definition->label . ': ' . self::value($definition, $override->value);
+            }
+            foreach ($fork->advanced[System::Evo6->value] ?? [] as $column => $value) {
+                $lines[] = '  ' . $column . ': ' . (is_bool($value) ? ($value ? 'on' : 'off') : $value);
+            }
+        }
+        $lines[] = 'Differences of pods are not kept: pods are set on the pods page.';
 
         return $lines;
     }

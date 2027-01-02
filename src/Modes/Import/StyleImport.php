@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modes\Import;
 
 use App\Modes\ConsoleExport;
+use InvalidArgumentException;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Mode\Fork\ModeFork;
@@ -23,7 +24,9 @@ use Lsr\LgDomain\Mode\StyleReading;
 use Nette\Utils\Strings;
 
 /**
- * Finds for every style of a console which mode, named mode and changes for one game play it, column by column.
+ * Says for every style of a console which mode, named mode and changes for one game play it, column by column. Nothing is
+ * guessed: a style is recognised only when a mode plays it as it is, and one of several modes that do so equally is not
+ * chosen. Everything else is "not recognised", with the reason, for a person to decide.
  */
 final readonly class StyleImport
 {
@@ -43,14 +46,37 @@ final readonly class StyleImport
         $this->reader = new StyleReader($this->schema);
     }
 
+    /** The differences an import found, on top of what the arena's fork already changes */
+    public static function added(?ModeFork $fork, ModeFork $differences): ModeFork {
+        if ($fork === null) {
+            return $differences;
+        }
+
+        return new ModeFork(
+            $fork->modeCode,
+            $fork->name,
+            $fork->description,
+            $fork->public,
+            array_replace($fork->settings, $differences->settings),
+            $fork->removedSettings,
+            $fork->presets,
+            $fork->pods,
+            $fork->rules,
+            array_replace_recursive($fork->advanced, $differences->advanced),
+            $fork->approvedFingerprint,
+        );
+    }
+
     /**
-     * @param array<string, GameMode> $modes  The arena's modes, by code
-     * @param PodLayout               $layout The arena's pods
+     * @param array<string, GameMode> $modes   The arena's modes, by code
+     * @param PodLayout               $layout  The arena's pods
+     * @param array<string, string>   $sources For a base mode the title of the style a person says is the arena's version
+     *                                         of it; only from these come differences of the arena
+     *
+     * @throws InvalidArgumentException When a source cannot be the arena's version of its mode
      */
-    public function report(ConsoleExport $export, array $modes, PodLayout $layout): ImportReport {
+    public function report(ConsoleExport $export, array $modes, PodLayout $layout, array $sources = []): ImportReport {
         $styles = [];
-        /** @var array<string, array{style: ImportedStyle, reading: StyleReading}> $bases The style closest to each base mode */
-        $bases = [];
         $played = [];
         foreach ($export->styles as $title => $columns) {
             $title = (string) $title;
@@ -58,17 +84,10 @@ final readonly class StyleImport
                 $styles[] = new ImportedStyle($title, ImportStatus::Tournament);
                 continue;
             }
-            $reading = $this->reader->read(System::Evo6, $columns, $layout);
-            $style = $this->match($title, $columns, $reading, $modes, $layout);
+            $style = $this->match($title, $columns, $modes, $layout);
             $styles[] = $style;
-            if ($style->code === null || $style->adjustments !== []) {
-                continue;
-            }
-            if ($style->realDifferences() === 0) {
+            if ($style->status === ImportStatus::Same) {
                 $played[$style->code . '/' . $style->preset] = true;
-            }
-            if ($style->preset === null && ( ! isset($bases[$style->code]) || $style->realDifferences() < $bases[$style->code]['style']->realDifferences())) {
-                $bases[$style->code] = ['style' => $style, 'reading' => $reading];
             }
         }
 
@@ -85,28 +104,36 @@ final readonly class StyleImport
         }
 
         $forks = [];
-        foreach ($bases as $code => $base) {
-            $fork = $this->fork($modes[$code], $base['style'], $base['reading']);
+        $forkSources = [];
+        foreach ($sources as $code => $title) {
+            $fork = $this->fork($export, $modes[$code] ?? throw new InvalidArgumentException('There is no mode ' . $code . '.'), $title, $layout);
             if ($fork !== null) {
-                $forks[$code] = $fork;
+                $forks[$code] = $fork['fork'];
+                $forkSources[$code] = $fork['source'];
             }
         }
 
-        return new ImportReport($styles, $notOnConsole, $forks);
+        return new ImportReport($styles, $notOnConsole, $forks, $forkSources);
     }
 
     /**
      * @param array<string, bool|int|string|null> $columns
      * @param array<string, GameMode>             $modes
      */
-    private function match(string $title, array $columns, StyleReading $reading, array $modes, PodLayout $layout): ImportedStyle {
-        $best = null;
-        $bestScore = null;
-        $solo = (int) ($columns['TeamOrSolo'] ?? 0) === 1;
+    private function match(string $title, array $columns, array $modes, PodLayout $layout): ImportedStyle {
+        $reading = $this->reader->read(System::Evo6, $columns, $layout);
+        $solo = self::text($columns['TeamOrSolo'] ?? null);
+        if ( ! isset($reading->values['gameStyle']) || ($solo !== '0' && $solo !== '1')) {
+            return new ImportedStyle($title, ImportStatus::None, reason: 'The style does not say what kind of game it is (FormatNumber, TeamOrSolo).');
+        }
         $mines = self::minesOn($reading->pods);
         $name = self::letters($title);
+        /** @var list<ImportedStyle> $exact Every mode and named mode that plays the style as it is */
+        $exact = [];
+        $nearest = null;
+        $nearestScore = null;
         foreach ($modes as $mode) {
-            if ( ! $mode->supports(System::Evo6) || $mode->type->isSolo() !== $solo) {
+            if ( ! $mode->supports(System::Evo6) || $mode->type->isSolo() !== ($solo === '1')) {
                 continue;
             }
             foreach ([null, ...array_keys($mode->presets)] as $preset) {
@@ -120,35 +147,91 @@ final readonly class StyleImport
                 } catch (InvalidModeSettings) {
                     continue; // A named mode whose pods the arena does not have
                 }
-                $differences = self::compare($columns, $game->styleSettings());
-                $style = new ImportedStyle(
-                    $title,
-                    ImportStatus::Differs,
-                    $mode->code,
-                    $preset,
-                    $adjustments,
-                    $differences,
-                );
-                // The mode the title names first (a CSGO style somebody changed stays CSGO); then the nearest: differences
-                // and changes for one game count alike, then fewer differences, then the mode before its named modes
-                $named = self::namesMode($name, $mode) ? 0 : 1;
-                $score = [$named, $style->realDifferences() + count($adjustments), $style->realDifferences(), count($differences), $preset === null ? 0 : 1];
-                if ($bestScore === null || $score < $bestScore) {
-                    $bestScore = $score;
-                    $best = $style;
+                $differences = self::compare($columns, $game->styleSettings(), $layout);
+                $style = new ImportedStyle($title, $adjustments === [] ? ImportStatus::Same : ImportStatus::Variation, $mode->code, $preset, $adjustments, $differences);
+                if ($style->realDifferences() === 0) {
+                    $exact[] = $style;
+                    continue;
+                }
+                // Only to show the person where to look: the mode the title names first, then the fewest differences
+                $score = [self::namesMode($name, $mode) ? 0 : 1, $style->realDifferences() + count($adjustments), $preset === null ? 0 : 1];
+                if ($nearestScore === null || $score < $nearestScore) {
+                    $nearestScore = $score;
+                    $nearest = $style;
                 }
             }
         }
-        if ($best === null) {
-            return new ImportedStyle($title, ImportStatus::None);
-        }
-        $status = match (true) {
-            $best->realDifferences() > 0 => ImportStatus::Differs,
-            $best->adjustments !== []    => ImportStatus::Variation,
-            default                      => ImportStatus::Same,
-        };
+        if ($exact !== []) {
+            $fewest = min(array_map(static fn (ImportedStyle $style): int => count($style->adjustments), $exact));
+            $best = array_values(array_filter($exact, static fn (ImportedStyle $style): bool => count($style->adjustments) === $fewest));
+            $codes = array_values(array_unique(array_map(static fn (ImportedStyle $style): string => (string) $style->code, $best)));
+            if (count($codes) > 1) {
+                return new ImportedStyle($title, ImportStatus::None, reason: 'Several modes play it equally: ' . implode(', ', $codes) . '.');
+            }
 
-        return new ImportedStyle($title, $status, $best->code, $best->preset, $best->adjustments, $best->differences);
+            // Of one mode and its named modes: the mode before a named one
+            return array_find($best, static fn (ImportedStyle $style): bool => $style->preset === null) ?? $best[0];
+        }
+        if ($nearest === null) {
+            return new ImportedStyle($title, ImportStatus::None, reason: 'No mode of the release is this kind of game.');
+        }
+
+        return new ImportedStyle(
+            $title,
+            ImportStatus::None,
+            adjustments: $nearest->adjustments,
+            differences: $nearest->differences,
+            reason: 'No mode plays it as it is.',
+            nearestCode: $nearest->code,
+            nearestPreset: $nearest->preset,
+        );
+    }
+
+    /**
+     * The arena's own differences of a base mode as the chosen style has them; null when it has none.
+     *
+     * @return array{fork: ModeFork, source: string}|null
+     */
+    private function fork(ConsoleExport $export, GameMode $mode, string $chosen, PodLayout $layout): ?array {
+        $title = array_find(array_keys($export->styles), static fn (int|string $title): bool => mb_strtolower((string) $title) === mb_strtolower($chosen));
+        if ($title === null) {
+            throw new InvalidArgumentException('The console has no style ' . $chosen . '.');
+        }
+        $columns = $export->styles[$title];
+        $title = (string) $title;
+        $reading = $this->reader->read(System::Evo6, $columns, $layout);
+        $game = $this->resolver->resolve($mode, System::Evo6, layout: $layout);
+        if (
+            ConsoleExport::isTournamentStyle($title) || ! isset($reading->values['gameStyle']) || ! self::sameKind($game, $reading)
+            || self::text($columns['TeamOrSolo'] ?? null) !== ($mode->type->isSolo() ? '1' : '0')
+        ) {
+            throw new InvalidArgumentException('The style ' . $title . ' is not the kind of game ' . $mode->code . ' is.');
+        }
+        $keys = [];
+        foreach ($this->schema->forSystem(System::Evo6) as $definition) {
+            $keys[$definition->mapping(System::Evo6)->column ?? ''] = $definition->key;
+        }
+        $settings = [];
+        $advanced = [];
+        foreach (self::compare($columns, $game->styleSettings(), $layout) as $difference) {
+            if ($difference->harmless) {
+                continue;
+            }
+            $column = $difference->column;
+            if (isset($keys[$column], $reading->values[$keys[$column]])) {
+                $settings[$keys[$column]] = new SettingOverride($reading->values[$keys[$column]]);
+            } elseif (isset($reading->advanced[$column])) {
+                $advanced[$column] = $reading->advanced[$column];
+            }
+        }
+        if ($settings === [] && $advanced === []) {
+            return null;
+        }
+
+        return [
+            'fork'   => new ModeFork($mode->code, settings: $settings, advanced: $advanced === [] ? [] : [System::Evo6->value => $advanced]),
+            'source' => $title,
+        ];
     }
 
     private static function namesMode(string $title, GameMode $mode): bool {
@@ -207,7 +290,7 @@ final readonly class StyleImport
      *
      * @return list<ColumnDifference>
      */
-    private static function compare(array $console, array $release): array {
+    private static function compare(array $console, array $release, PodLayout $layout): array {
         $differences = [];
         foreach (array_keys($console + $release) as $column) {
             $column = (string) $column;
@@ -222,9 +305,9 @@ final readonly class StyleImport
             // Values of what is switched off in both do nothing
             $harmless = ($column === 'HitstreakLength' || $column === 'HitstreakReward')
                         && self::text($console['HitStreakOn'] ?? null) !== '1' && ($release['HitStreakOn'] ?? '0') !== '1';
-            if (preg_match('~^Mine(On|Type|Team|Name)(0[0-7])$~D', $column, $pod) === 1) {
-                $off = self::text($console['MineOn' . $pod[2]] ?? null) !== '1' && ($release['MineOn' . $pod[2]] ?? '0') !== '1';
-                $harmless = $off || $pod[1] === 'Name';
+            if (preg_match('~^Mine(On|Type|Team|Name)0([0-7])$~D', $column, $pod) === 1) {
+                $off = $layout->slots[(int) $pod[2]]->types[0] ?? null;
+                $harmless = $pod[1] === 'Name' || (self::podOff($console, $pod[2], $off) && self::podOff($release, $pod[2], $off));
             }
             $differences[] = new ColumnDifference($column, $has === '' ? null : $has, $writes, $harmless);
         }
@@ -232,30 +315,20 @@ final readonly class StyleImport
         return $differences;
     }
 
-    private static function text(bool|int|string|null $value): string {
-        return is_bool($value) ? ($value ? '1' : '0') : trim((string) $value);
+    /**
+     * Whether a pod does nothing: not switched on, or set to the arena's preset of an off pod.
+     *
+     * @param array<string, bool|int|string|null> $columns
+     */
+    private static function podOff(array $columns, string $slot, ?int $offNumber): bool {
+        if (self::text($columns['MineOn0' . $slot] ?? null) !== '1') {
+            return true;
+        }
+
+        return $offNumber !== null && self::text($columns['MineType0' . $slot] ?? null) === (string) $offNumber;
     }
 
-    /** The arena's own differences of a base mode; null when the style plays it as the release does */
-    private function fork(GameMode $mode, ImportedStyle $style, StyleReading $reading): ?ModeFork {
-        $keys = [];
-        foreach ($this->schema->forSystem(System::Evo6) as $definition) {
-            $keys[$definition->mapping(System::Evo6)->column ?? ''] = $definition->key;
-        }
-        $settings = [];
-        $advanced = [];
-        foreach ($style->differences as $difference) {
-            $column = $difference->column;
-            if (isset($keys[$column], $reading->values[$keys[$column]])) {
-                $settings[$keys[$column]] = new SettingOverride($reading->values[$keys[$column]]);
-            } elseif (isset($reading->advanced[$column])) {
-                $advanced[$column] = $reading->advanced[$column];
-            }
-        }
-        if ($settings === [] && $advanced === []) {
-            return null;
-        }
-
-        return new ModeFork($mode->code, settings: $settings, advanced: $advanced === [] ? [] : [System::Evo6->value => $advanced]);
+    private static function text(bool|int|string|null $value): string {
+        return is_bool($value) ? ($value ? '1' : '0') : trim((string) $value);
     }
 }

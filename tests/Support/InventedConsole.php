@@ -33,7 +33,7 @@ final class InventedConsole
      * base 9.
      */
     public static function pods(): PodLayout {
-        $types = [0 => 3, 1 => 5, 8 => 9];
+        $types = [0 => 3, 1 => 5, 4 => 4, 8 => 9];
         $slots = [
             new PodSlot(0, 'Unnamed Unit', installed: false),
             new PodSlot(1, 'Sal', role: PodRole::Mine, types: $types),
@@ -65,6 +65,9 @@ final class InventedConsole
      * @param list<array<string, bool|int|string>> $styles
      */
     public static function export(array $styles): ConsoleExport {
-        return ConsoleExport::fromArray(['format' => ConsoleExport::FORMAT, 'arena' => 'test', 'system' => 'evo6', 'styles' => $styles]);
+        // The columns of a whole reading: a style that lacks one of them was read only in part
+        $columns = array_values(array_unique(array_merge([], ...array_map('array_keys', $styles))));
+
+        return ConsoleExport::fromArray(['format' => ConsoleExport::FORMAT, 'arena' => 'test', 'system' => 'evo6', 'columns' => $columns, 'styles' => $styles]);
     }
 }

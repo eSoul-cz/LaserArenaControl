@@ -11,6 +11,8 @@ use App\Modes\Import\ImportReportText;
 use App\Modes\Import\ImportStatus;
 use App\Modes\Import\PodProposal;
 use App\Modes\Import\StyleImport;
+use InvalidArgumentException;
+use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\Pod\PodRole;
 use Lsr\LgDomain\Mode\Pod\PodSlot;
 use PHPUnit\Framework\Attributes\Test;
@@ -25,15 +27,39 @@ final class ConsoleStyleImportTest extends TestCase
 
         self::assertSame(
             [
-                1 => ['Sal', PodRole::Mine, [0 => 3, 1 => 5]],
-                2 => ['Extra', PodRole::Bonus, [0 => 3, 1 => 5]],
-                3 => ['Mina nahore', PodRole::BaseTop, [0 => 3, 1 => 5]],
-                4 => ['Mina dole', PodRole::BaseBottom, [0 => 3, 1 => 5]],
+                1 => ['Sal', PodRole::Mine, [0 => 3, 1 => 5, 4 => 4]],
+                2 => ['Extra', PodRole::Bonus, [0 => 3, 1 => 5, 4 => 4]],
+                3 => ['Mina nahore', PodRole::BaseTop, [0 => 3, 1 => 5, 4 => 4]],
+                4 => ['Mina dole', PodRole::BaseBottom, [0 => 3, 1 => 5, 4 => 4]],
             ],
             array_map(
                 static fn (PodSlot $slot): array => [$slot->name, $slot->role, $slot->types],
                 array_filter($layout->slots, static fn (PodSlot $slot): bool => $slot->installed),
             ),
+        );
+    }
+
+    #[Test]
+    public function no_pod_number_or_role_is_proposed_without_evidence(): void {
+        // Nothing says which of the two numbers is "off": no style exists both with and without mines
+        $layout = PodProposal::from(InventedConsole::export([
+            InventedConsole::style('T-DM BEZ MIN', 'tdm'),
+            InventedConsole::style('S-DM BEZ MIN', 'dm'),
+            InventedConsole::style('T-DM', 'tdm', 'mines'),
+        ]));
+
+        foreach ($layout->slots as $slot) {
+            self::assertSame([], $slot->types, $slot->name);
+            self::assertNull($slot->role, $slot->name);
+        }
+
+        // A switched-off pod says nothing: it is no base, whatever preset the style keeps for it
+        $bases = PodProposal::from(InventedConsole::export([
+            InventedConsole::style('ZAKLADNY-MZ', 'zakladny', columns: ['MineOn02' => false, 'MineType02' => 4, 'MineName02' => 'Extra horni']),
+        ]));
+        self::assertSame(
+            [2 => null, 3 => PodRole::BaseTop, 4 => PodRole::BaseBottom],
+            [2 => $bases->slots[2]->role, 3 => $bases->slots[3]->role, 4 => $bases->slots[4]->role],
         );
     }
 
@@ -55,20 +81,62 @@ final class ConsoleStyleImportTest extends TestCase
                 'ZAKLADNY-MZ'      => [ImportStatus::Same, 'zakladny', null, []],
                 // What the hit streak would give does nothing while it is off
                 'SURVIVAL'         => [ImportStatus::Variation, 'survival-team', null, ['hitstreakOn' => false]],
-                'OUR CSGO'         => [ImportStatus::Differs, 'csgo', null, []],
+                // A mine pod switched off does what the release's "off" preset does
+                'T-DM-BM-OFF'      => [ImportStatus::Same, 'tdm', null, []],
+                'OUR CSGO'         => [ImportStatus::None, null, null, []],
                 'FREE PLAY'        => [ImportStatus::None, null, null, []],
                 '00-T-TURNAJ'      => [ImportStatus::Tournament, null, null, []],
             ],
             $found,
         );
+        $csgo = $this->style($report, 'OUR CSGO');
+        self::assertSame(['No mode plays it as it is.', 'csgo'], [$csgo->reason, $csgo->nearestCode]);
         self::assertEquals(
             [new ColumnDifference('StartTime', '99', '40'), new ColumnDifference('GunSensor', '0', '1')],
-            $this->style($report, 'OUR CSGO')->differences,
+            $csgo->differences,
         );
-        // The arena's own values of the mode, which only --differences keeps
-        self::assertSame(['csgo'], array_keys($report->forks));
+        // Nothing of the arena is taken over on its own
+        self::assertSame([], $report->forks);
+    }
+
+    #[Test]
+    public function a_style_without_a_kind_of_game_or_played_equally_by_two_modes_is_not_recognised(): void {
+        $twin = InventedConsole::modes()['tdm']->toArray();
+        $twin['code'] = 'tdm-twin';
+        $modes = InventedConsole::modes() + ['tdm-twin' => GameMode::fromArray($twin)];
+        $export = InventedConsole::export([
+            InventedConsole::style('T-DM-BM', 'tdm'),
+            InventedConsole::style('T-DM', 'tdm', 'mines'),
+            ['Title' => 'ONLY A TITLE'],
+            InventedConsole::style('ODD', 'tdm', columns: ['FormatNumber' => 77]),
+        ]);
+
+        $report = new StyleImport()->report($export, $modes, PodProposal::from($export));
+
+        foreach (['T-DM-BM' => 'Several modes play it equally: tdm, tdm-twin.', 'ONLY A TITLE' => 'kind of game', 'ODD' => 'kind of game'] as $title => $reason) {
+            $style = $this->style($report, $title);
+            self::assertSame([ImportStatus::None, null], [$style->status, $style->code], $title);
+            self::assertStringContainsString($reason, (string) $style->reason, $title);
+        }
+    }
+
+    #[Test]
+    public function the_arenas_differences_come_only_from_the_style_a_person_names(): void {
+        $export = InventedConsole::export($this->styles());
+        $layout = PodProposal::from($export);
+
+        $report = new StyleImport()->report($export, InventedConsole::modes(), $layout, ['csgo' => 'our csgo']);
+
+        self::assertSame(['csgo' => 'OUR CSGO'], $report->forkSources);
         self::assertSame(99, $report->forks['csgo']->settings['startTime']->value);
         self::assertSame(['evo6' => ['GunSensor' => false]], $report->forks['csgo']->advanced);
+        $listed = new ImportReportText(InventedConsole::modes())->forks($report);
+        self::assertContains('  Preparation time: 99', $listed);
+        self::assertStringContainsString('OUR CSGO', $listed[0]);
+
+        // A team style cannot be the arena's solo deathmatch
+        $this->expectException(InvalidArgumentException::class);
+        new StyleImport()->report($export, InventedConsole::modes(), $layout, ['dm' => 'T-DM']);
     }
 
     #[Test]
@@ -79,6 +147,7 @@ final class ConsoleStyleImportTest extends TestCase
 
         self::assertContains('  T-DM-12 => Team deathmatch / S minami (game length 12)', $lines);
         self::assertContains('      Preparation time: the console has 99, LAC writes 40', $lines);
+        self::assertContains('      No mode plays it as it is. Nearest: CSGO.', $lines);
         self::assertContains('  FREE PLAY', $lines);
         self::assertContains('  Deathmatch', $lines);
     }
@@ -106,6 +175,7 @@ final class ConsoleStyleImportTest extends TestCase
             InventedConsole::style('T-TMA-BM', 'tdm', 'tma'),
             InventedConsole::style('ZAKLADNY-MZ', 'zakladny'),
             InventedConsole::style('SURVIVAL', 'survival-team', columns: ['HitStreakOn' => false, 'HitstreakLength' => 5, 'HitstreakReward' => 15]),
+            InventedConsole::style('T-DM-BM-OFF', 'tdm', columns: ['MineOn01' => false, 'MineType01' => 5]),
             InventedConsole::style('OUR CSGO', 'csgo', columns: ['StartTime' => 99, 'GunSensor' => false]),
             InventedConsole::style('FREE PLAY', 'tdm', columns: ['FormatNumber' => 10]),
             InventedConsole::style('00-T-TURNAJ', 'tdm', columns: ['PlayTime' => 7]),

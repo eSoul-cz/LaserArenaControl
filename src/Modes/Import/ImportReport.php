@@ -12,11 +12,13 @@ use Lsr\LgDomain\Mode\Fork\ModeFork;
 final readonly class ImportReport
 {
     /**
-     * @param list<ImportedStyle>      $styles     In the console's order
+     * @param list<ImportedStyle>                        $styles       In the console's order
      * @param list<array{code: string, preset: ?string}> $notOnConsole Modes and named modes no style plays as they are
-     * @param array<string, ModeFork>  $forks      The arena's own differences of the base modes, by code
+     * @param array<string, ModeFork>                    $forks        The arena's own differences of the base modes a
+     *                                                                 person chose a style for, by code
+     * @param array<string, string>                      $forkSources  Title of the style each fork comes from, by code
      */
-    public function __construct(public array $styles, public array $notOnConsole, public array $forks) {
+    public function __construct(public array $styles, public array $notOnConsole, public array $forks, public array $forkSources = []) {
     }
 
     /**

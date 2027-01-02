@@ -10,9 +10,7 @@ enum ImportStatus: string
     case Same = 'same';
     /** It plays it with changes for one game (length, mines, hit streak …) */
     case Variation = 'variation';
-    /** It is that kind of game, with settings the release does not have */
-    case Differs = 'differs';
-    /** No mode of the release is that kind of game */
+    /** Not recognised: no mode plays it as it is, or several do; a person decides */
     case None = 'none';
     /** A tournament style: LAC leaves it alone */
     case Tournament = 'tournament';

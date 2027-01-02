@@ -10,6 +10,9 @@ namespace App\Modes\Import;
 final readonly class ImportedStyle
 {
     /**
+     * `code` and `preset` are set only for a recognised style. One that is not says why, and may name the nearest mode for
+     * the person to look at, with its changes and differences.
+     *
      * @param array<string, bool|int|string> $adjustments Changes for one game on top of the mode or named mode
      * @param list<ColumnDifference>         $differences Against what LAC would write for that game
      */
@@ -20,6 +23,9 @@ final readonly class ImportedStyle
         public ?string      $preset = null,
         public array        $adjustments = [],
         public array        $differences = [],
+        public ?string      $reason = null,
+        public ?string      $nearestCode = null,
+        public ?string      $nearestPreset = null,
     ) {
     }
 

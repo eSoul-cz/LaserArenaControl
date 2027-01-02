@@ -11,8 +11,8 @@ use App\Modes\Import\ImportReportText;
 use App\Modes\Import\PodProposal;
 use App\Modes\Import\StyleImport;
 use App\Modes\ModeEditor;
+use InvalidArgumentException;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
-use Lsr\LgDomain\Mode\Fork\ModeFork;
 use Lsr\LgDomain\Mode\Pod\PodSlot;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -48,7 +48,7 @@ class ImportStylesCommand extends Command
         $this->addArgument('export', InputArgument::REQUIRED, 'The export of the console\'s styles (lac-profiles/1)');
         $this->addOption('system', null, InputOption::VALUE_REQUIRED, 'The system the export is from');
         $this->addOption('approve', null, InputOption::VALUE_NONE, 'The report was read: keep the export and, when no pods are set, the proposed ones');
-        $this->addOption('differences', null, InputOption::VALUE_NONE, 'With --approve: keep the arena\'s differences of the modes too');
+        $this->addOption('differences', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'mode=STYLE TITLE: the style is the arena\'s version of the mode; its differences are listed, and kept with --approve');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
@@ -65,14 +65,30 @@ class ImportStylesCommand extends Command
         if ($proposed) {
             $layout = PodProposal::from($export);
         }
-        $report = $this->import->report($export, $modes, $layout);
+        /** @var list<string> $chosen */
+        $chosen = $input->getOption('differences');
+        $sources = [];
+        foreach ($chosen as $source) {
+            [$code, $title] = array_pad(explode('=', $source, 2), 2, '');
+            if ($code === '' || $title === '') {
+                $output->writeln('<error>Give --differences as mode=STYLE TITLE.</error>');
+                return self::FAILURE;
+            }
+            $sources[$code] = $title;
+        }
+        try {
+            $report = $this->import->report($export, $modes, $layout, $sources);
+        } catch (InvalidArgumentException $e) {
+            $output->writeln('<error>' . $e->getMessage() . '</error>');
+            return self::FAILURE;
+        }
         $text = new ImportReportText($modes);
 
         $output->writeln($proposed ? 'Pods as the console\'s styles show them:' : 'The arena\'s pods:');
         $output->writeln($text->pods($layout), OutputInterface::OUTPUT_RAW);
         $output->writeln($text->styles($report), OutputInterface::OUTPUT_RAW);
         $output->writeln('');
-        $output->writeln('Differences of the arena that --differences would keep: ' . (count($report->forks) === 0 ? 'none' : implode(', ', array_keys($report->forks))));
+        $output->writeln($text->forks($report), OutputInterface::OUTPUT_RAW);
 
         if ( ! $input->getOption('approve')) {
             $output->writeln('Nothing is saved. Read the report and run again with --approve.');
@@ -86,13 +102,10 @@ class ImportStylesCommand extends Command
             $this->editor->saveLayout($layout);
             $output->writeln('The pods are saved.');
         }
-        if ( ! $input->getOption('differences')) {
-            return self::SUCCESS;
-        }
         $failed = false;
         foreach ($report->forks as $code => $fork) {
             try {
-                $this->editor->saveFork($this->added((string) $code, $fork));
+                $this->editor->saveFork(StyleImport::added($this->editor->fork((string) $code), $fork));
                 $output->writeln('Saved the differences of ' . $code . '.');
             } catch (InvalidModeSettings $e) {
                 $failed = true;
@@ -101,27 +114,5 @@ class ImportStylesCommand extends Command
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;
-    }
-
-    /** The differences on top of what the arena's fork already changes */
-    private function added(string $code, ModeFork $differences): ModeFork {
-        $fork = $this->editor->fork($code);
-        if ($fork === null) {
-            return $differences;
-        }
-
-        return new ModeFork(
-            $code,
-            $fork->name,
-            $fork->description,
-            $fork->public,
-            array_replace($fork->settings, $differences->settings),
-            $fork->removedSettings,
-            $fork->presets,
-            $fork->pods,
-            $fork->rules,
-            array_replace_recursive($fork->advanced, $differences->advanced),
-            $fork->approvedFingerprint,
-        );
     }
 }

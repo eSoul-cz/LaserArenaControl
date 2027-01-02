@@ -20,6 +20,7 @@ lsr:
 		domains:
 			- 'results'
 			- 'gate'
+			- 'gameLoad'
 			- 'highlights'
 			- 'gameModes'
 			- 'music'

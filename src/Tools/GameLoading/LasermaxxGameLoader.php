@@ -12,6 +12,7 @@ use App\Models\GameModeVariation;
 use App\Models\MusicMode;
 use App\Models\Playlist;
 use App\Models\System;
+use App\Tools\GameLoading\Setup\ConsoleSetup;
 use Lsr\Core\Templating\Latte;
 use Lsr\Helpers\Tools\Strings;
 use Lsr\Logging\Exceptions\DirectoryCreationException;
@@ -29,6 +30,9 @@ use Spiral\RoadRunner\Metrics\Metrics;
  *      tableSelect?:numeric,
  *      game-mode?:numeric,
  *      variation?:array<numeric,string>,
+ *      preset?:string|null,
+ *      adjust?:array<string,bool|int|string>,
+ *      plain?:bool|string,
  *      player?:array{name:string,team?:string,vip?:numeric-string,birthday?:numeric-string,code:string}[],
  *      team?:array{name:string}[],
  *      mode?:string,
@@ -41,6 +45,8 @@ abstract class LasermaxxGameLoader implements LoaderInterface
     use GroupLoading;
 
     public System $system;
+
+    public ?ConsoleSetup $setup = null;
 
     public function __construct(
         protected readonly Latte   $latte,
@@ -169,11 +175,16 @@ abstract class LasermaxxGameLoader implements LoaderInterface
             $loadData->meta['table'] = $data['tableSelect'];
         }
 
+        $setup = $this->setup;
         try {
-            $mode = GameModeFactory::getById((int) ($data['game-mode'] ?? 0), ['system' => $this->system->type->value]);
+            // A named mode is stored under its own row, and the row's rules shape the load
+            $mode = GameModeFactory::getById($setup->modeId ?? (int) ($data['game-mode'] ?? 0), ['system' => $this->system->type->value]);
         } catch (GameModeNotFoundException) {
         }
-        if (empty($loadData->meta['mode']) && isset($mode)) {
+        if ($setup !== null) {
+            $loadData->meta['mode'] = $setup->title;
+            $loadData->meta['setup'] = $setup->meta;
+        } elseif (empty($loadData->meta['mode']) && isset($mode)) {
             // The console selects a style only by its exact name: keep the configured spelling.
             $loadData->meta['mode'] = $mode->loadName ?? '';
             if ( ! empty($data['variation'])) {

@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Api;
 use App\Models\System;
 use App\Models\SystemType;
 use App\Tools\GameLoading\GameLoader;
+use App\Tools\GameLoading\Setup\SetupRefused;
+use Lsr\Core\Requests\Enums\ErrorType;
 use InvalidArgumentException;
 use Lsr\Core\Controllers\ApiController;
 use Lsr\Core\Requests\Dto\ErrorResponse;
@@ -51,22 +53,30 @@ class GameLoading extends ApiController
             // Save prepared
             /** @var array<string,mixed> $body */
             $body = $request->getParsedBody();
-            $meta = $this->loader->loadGame($system, $body);
+            $loaded = $this->loader->load($system, $body);
+            $meta = $loaded->meta;
+        } catch (SetupRefused $e) {
+            $this->metrics->set('load_time', (microtime(true) - $start) * 1000, [$system->type->value]);
+            return $this->respond(
+                new ErrorResponse($e->getMessage(), type: ErrorType::VALIDATION, values: ['fallback' => $e->fallback]),
+                409,
+            );
         } catch (InvalidArgumentException $e) {
             $this->metrics->set('load_time', (microtime(true) - $start) * 1000, [$system->type->value]);
             return $this->respond(['error' => $e->getMessage(), 'trace' => $e->getTrace()], 400);
         }
         $this->metrics->set('load_time', (microtime(true) - $start) * 1000, [$system->type->value]);
-        return $this->respond(
-            new SuccessResponse(
-                values: [
-                    'mode' => $meta['mode'],
-                    'music' => $meta['music'],
-                    'group' => $meta['group'] ?? null,
-                    'groupName' => $meta['groupName'] ?? null,
-                    'system' => $system,
-                ],
-            ),
-        );
+        $values = [
+            'mode' => $meta['mode'],
+            'music' => $meta['music'],
+            'group' => $meta['group'] ?? null,
+            'groupName' => $meta['groupName'] ?? null,
+            'system' => $system,
+        ];
+        if ($loaded->setup !== null) {
+            $values['setup'] = $loaded->setup->answer();
+        }
+
+        return $this->respond(new SuccessResponse(values: $values));
     }
 }

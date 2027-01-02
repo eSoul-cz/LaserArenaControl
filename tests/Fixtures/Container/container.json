@@ -1079,6 +1079,10 @@
                 "lsr": true
             }
         },
+        "console.fallbacks": {
+            "type": "App\\Tools\\Console\\Setup\\FallbackBuilder",
+            "tags": []
+        },
         "console.gameLoadFile": {
             "type": "App\\Tools\\Console\\GameLoadFileReader",
             "tags": []
@@ -1119,8 +1123,36 @@
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
+        "console.loadSetup": {
+            "type": "App\\Tools\\GameLoading\\Setup\\LoadSetup",
+            "tags": []
+        },
+        "console.logger": {
+            "type": "App\\Core\\Logging\\MaskedLogger",
+            "tags": []
+        },
         "console.pairing": {
             "type": "App\\Devices\\ConsolePairing",
+            "tags": []
+        },
+        "console.preparer": {
+            "type": "App\\Tools\\Console\\Setup\\ConsolePreparer",
+            "tags": []
+        },
+        "console.setupEvents": {
+            "type": "App\\Tools\\Console\\Setup\\PublishedSetupEvents",
+            "tags": []
+        },
+        "console.setupStore": {
+            "type": "App\\Tools\\Console\\Setup\\RedisSetupRunStore",
+            "tags": []
+        },
+        "console.setups": {
+            "type": "App\\Tools\\Console\\Setup\\ConsoleSetups",
+            "tags": []
+        },
+        "console.styleCommands": {
+            "type": "App\\Tools\\Console\\ConsoleStyleCommands",
             "tags": []
         },
         "container": {
@@ -1961,6 +1993,10 @@
             "type": "App\\Modes\\ConsoleStyles",
             "tags": []
         },
+        "modes.systems": {
+            "type": "App\\Modes\\DeviceSystemModes",
+            "tags": []
+        },
         "otel.globalSdkRegistration": {
             "type": "Lsr\\Otel\\GlobalSdkRegistration",
             "tags": []
@@ -2669,6 +2705,11 @@
                 "agent.commands"
             ]
         ],
+        "App\\Agent\\Commands\\AgentReplyListener": [
+            [
+                "console.setups"
+            ]
+        ],
         "App\\Agent\\Commands\\RedisAgentCommandQueue": [
             [
                 "agent.commands.queue"
@@ -3276,6 +3317,7 @@
                 "logging.loggers.app"
             ],
             "2": [
+                "console.logger",
                 "db.logger",
                 "domainImport.logger",
                 "lsr.logger",
@@ -4418,6 +4460,11 @@
                 "modes.styles"
             ]
         ],
+        "App\\Modes\\DeviceSystemModes": [
+            [
+                "modes.systems"
+            ]
+        ],
         "App\\Modes\\Import\\StyleImport": [
             [
                 "modes.import"
@@ -4431,6 +4478,11 @@
         "App\\Modes\\ModeEditor": [
             [
                 "modes.catalogue"
+            ]
+        ],
+        "App\\Modes\\SystemModes": [
+            [
+                "modes.systems"
             ]
         ],
         "App\\Packs\\PackBoard": [
@@ -4738,9 +4790,49 @@
                 "console.gateways"
             ]
         ],
+        "App\\Tools\\Console\\ConsoleStyleCommands": [
+            [
+                "console.styleCommands"
+            ]
+        ],
         "App\\Tools\\Console\\GameLoadFileReader": [
             [
                 "console.gameLoadFile"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\ConsolePreparer": [
+            [
+                "console.preparer"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\ConsoleSetups": [
+            [
+                "console.setups"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\FallbackBuilder": [
+            [
+                "console.fallbacks"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\PublishedSetupEvents": [
+            [
+                "console.setupEvents"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\RedisSetupRunStore": [
+            [
+                "console.setupStore"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\SetupEvents": [
+            [
+                "console.setupEvents"
+            ]
+        ],
+        "App\\Tools\\Console\\Setup\\SetupRunStore": [
+            [
+                "console.setupStore"
             ]
         ],
         "App\\Tools\\GameLoading\\Evo5GameLoader": [
@@ -4768,6 +4860,11 @@
             [
                 "evo5.gameLoader",
                 "evo6.gameLoader"
+            ]
+        ],
+        "App\\Tools\\GameLoading\\Setup\\LoadSetup": [
+            [
+                "console.loadSetup"
             ]
         ],
         "App\\Tools\\ResultParsing\\Evo5\\ResultsParser": [
@@ -5410,6 +5507,7 @@
                 "logging.loggers.app"
             ],
             "2": [
+                "console.logger",
                 "db.logger",
                 "domainImport.logger",
                 "lsr.logger",
@@ -5757,6 +5855,7 @@
                 "logging.loggers.app"
             ],
             "2": [
+                "console.logger",
                 "db.logger",
                 "domainImport.logger",
                 "lsr.logger",
@@ -5776,6 +5875,7 @@
                 "logging.loggers.app"
             ],
             "2": [
+                "console.logger",
                 "db.logger",
                 "domainImport.logger",
                 "lsr.logger",

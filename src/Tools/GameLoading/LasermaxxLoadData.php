@@ -16,6 +16,7 @@ namespace App\Tools\GameLoading;
  *     variations?: array<int, string>,
  *     resultsHidden?: bool,
  *     vests?: list<int>,
+ *     setup?: array<string, mixed>,
  * }
  */
 class LasermaxxLoadData

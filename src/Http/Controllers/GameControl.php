@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Agent\Commands\AgentCommandType;
 use App\Exceptions\ConnectionException;
 use App\Groups\Application\GameLinks;
 use App\Models\System;
 use App\Tools\Console\AgentConsoleGateway;
 use App\Tools\Console\ConsoleGateway;
 use App\Tools\Console\ConsoleGatewayFactory;
+use App\Tools\Console\Setup\ConsolePreparer;
+use App\Tools\Console\Setup\ConsoleSetups;
+use App\Tools\Console\Setup\SetupRun;
 use Exception;
+use InvalidArgumentException;
 use Lsr\Core\Controllers\Controller;
 use Lsr\Core\Requests\Dto\ErrorResponse;
 use Lsr\Core\Requests\Dto\SuccessResponse;
@@ -25,7 +30,58 @@ class GameControl extends Controller
         private readonly Metrics               $metrics,
         private readonly ConsoleGatewayFactory $gateways,
         private readonly GameLinks             $groupLinks,
+        private readonly ConsoleSetups         $setups,
+        private readonly ConsolePreparer       $preparer,
     ) {
+    }
+
+    /**
+     * The write into the console of the system that the page follows (`console-setup` events tell the same), or none.
+     */
+    public function setup(?System $system = null): ResponseInterface {
+        $system ??= System::getDefault();
+        if ($system === null) {
+            return $this->respond(new ErrorResponse('LaserMaxx IP is not defined'), 500);
+        }
+
+        return $this->respond(new SuccessResponse(values: ['console' => $this->setups->last($system)?->view()]));
+    }
+
+    /**
+     * Writes the style of the next game while the console stands by; the body is the one of its load.
+     */
+    public function prepare(Request $request, ?System $system = null): ResponseInterface {
+        $system ??= System::getDefault();
+        if ($system === null) {
+            return $this->respond(new ErrorResponse('LaserMaxx IP is not defined'), 500);
+        }
+        /** @var array<string, mixed> $body */
+        $body = (array) $request->getParsedBody();
+        try {
+            $result = $this->preparer->prepare($system, $body);
+        } catch (InvalidArgumentException $e) {
+            return $this->respond(new ErrorResponse($e->getMessage(), type: ErrorType::VALIDATION), 400);
+        }
+
+        return $this->respond(new SuccessResponse(values: $result));
+    }
+
+    /**
+     * A load that is not done in this request: 202 while the console is being written, 409 when it cannot be.
+     */
+    private function followed(SetupRun $run): ResponseInterface {
+        if ($run->state !== SetupRun::FAILED) {
+            return $this->respond(new SuccessResponse(values: ['console' => $run->view()]), 202);
+        }
+        $values = ['console' => $run->view()];
+        if ($run->fallback !== null) {
+            $values['fallback'] = $run->fallback;
+        }
+
+        return $this->respond(
+            new ErrorResponse((string) $run->message, type: ErrorType::INTERNAL, detail: $run->detail, values: $values),
+            409,
+        );
     }
 
     public function status(?System $system = null): ResponseInterface {
@@ -64,8 +120,9 @@ class GameControl extends Controller
     }
 
     public function loadSafe(Request $request, ?System $system = null): ResponseInterface {
+        $system ??= System::getDefault();
         $gateway = $this->getGateway($system);
-        if ($gateway === null) {
+        if ($system === null || $gateway === null) {
             return $this->respond(new ErrorResponse('LaserMaxx IP is not defined'), 500);
         }
         $this->metrics->add('control_load', 1);
@@ -82,6 +139,10 @@ class GameControl extends Controller
         }
         if (in_array($response, ['PLAYING', 'DOWNLOAD', 'DOWNLOADING'], true)) {
             return $this->respond(new SuccessResponse(values: ['status' => $response]));
+        }
+        $run = $this->setups->load($system, $gateway, AgentCommandType::LOAD, $modeName);
+        if ($run !== null) {
+            return $this->followed($run);
         }
         try {
             $response = $gateway->load($modeName);
@@ -131,8 +192,9 @@ class GameControl extends Controller
     }
 
     public function load(Request $request, ?System $system = null): ResponseInterface {
+        $system ??= System::getDefault();
         $gateway = $this->getGateway($system);
-        if ($gateway === null) {
+        if ($system === null || $gateway === null) {
             return $this->respond(new ErrorResponse('LaserMaxx IP is not defined'), 500);
         }
         $start = microtime(true);
@@ -141,6 +203,10 @@ class GameControl extends Controller
         $modeName = $request->getPost('mode', '');
         if (empty($modeName)) {
             return $this->respond(new ErrorResponse('Missing required parameter - mode'), 400);
+        }
+        $run = $this->setups->load($system, $gateway, AgentCommandType::LOAD, $modeName);
+        if ($run !== null) {
+            return $this->followed($run);
         }
         try {
             $response = $gateway->load($modeName);
@@ -155,8 +221,9 @@ class GameControl extends Controller
     }
 
     public function startSafe(Request $request, ?System $system = null): ResponseInterface {
+        $system ??= System::getDefault();
         $gateway = $this->getGateway($system);
-        if ($gateway === null) {
+        if ($system === null || $gateway === null) {
             return $this->respond(new ErrorResponse('LaserMaxx IP is not defined'), 500);
         }
         $start = microtime(true);
@@ -181,6 +248,10 @@ class GameControl extends Controller
                     ],
                     400,
                 );
+            }
+            $run = $this->setups->load($system, $gateway, AgentCommandType::LOAD_START, $modeName);
+            if ($run !== null) {
+                return $this->followed($run);
             }
             try {
                 $response = $gateway->loadStart($modeName);
@@ -234,11 +305,16 @@ class GameControl extends Controller
             return $this->connectionError($gateway, $e);
         }
         $this->metrics->set('control_time', (microtime(true) - $start) * 1000, ['end']);
+        $system ??= System::getDefault();
+        // A load still waiting for a write must not reach a console the staff just stopped
+        if ($system !== null) {
+            $this->setups->cancelWaiting($system);
+        }
         if ($response !== 'ok') {
             return $this->commandFailed($gateway, $response);
         }
         // Only now, with the command at the console: nothing of the groups keeps a stop from it
-        $systemId = ($system ?? System::getDefault())?->id;
+        $systemId = $system?->id;
         if ($systemId !== null) {
             $this->groupLinks->cancelled($systemId);
         }

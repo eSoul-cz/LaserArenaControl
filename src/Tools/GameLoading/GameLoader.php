@@ -11,6 +11,8 @@ use App\Gate\Hiding\ResultsHiding;
 use App\Groups\Application\GameLinks;
 use App\Models\System;
 use App\Models\SystemType;
+use App\Tools\GameLoading\Setup\LoadSetup;
+use App\Tools\GameLoading\Setup\SetupRefused;
 use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -31,6 +33,7 @@ class GameLoader
         private readonly AgentStateStore      $agentState,
         private readonly ClockInterface       $clock,
         private readonly LoggerInterface      $logger,
+        private readonly LoadSetup            $setups,
     ) {
     }
 
@@ -38,12 +41,24 @@ class GameLoader
      * @param  array<string,mixed>  $data
      *
      * @return array<string, string|numeric> Metadata
+     * @throws SetupRefused The console cannot be given the game's variations now: nothing was loaded
      */
     public function loadGame(string|int|System $system, array $data): array {
+        return $this->load($system, $data)->meta;
+    }
+
+    /**
+     * @param  array<string,mixed>  $data
+     *
+     * @throws SetupRefused
+     */
+    public function load(string|int|System $system, array $data): LoadedGame {
         $loader = $this->findGameLoader($system);
         if ( ! isset($loader)) {
             throw new InvalidArgumentException('Cannot find loader for system - ' . $system);
         }
+        // Before anything is written: a load that cannot be what was asked for writes nothing
+        $loader->setup = $setup = $this->setups->forLoad($loader->system, $data);
 
         try {
             $meta = $loader->loadGame($data);
@@ -52,15 +67,19 @@ class GameLoader
             $this->rememberLoad((int) $loader->system->id);
         }
         // After the load file is written: what is kept about the load never delays or stops it
-        $this->snapshots->record(
-            $loader->system->type,
-            $meta,
-            is_numeric($data['game-mode'] ?? null) ? (int) $data['game-mode'] : null,
-        );
+        if ($setup !== null) {
+            $this->snapshots->recordResolved($meta, $setup->resolved);
+        } else {
+            $this->snapshots->record(
+                $loader->system->type,
+                $meta,
+                is_numeric($data['game-mode'] ?? null) ? (int) $data['game-mode'] : null,
+            );
+        }
         $this->hiding->gameLoaded($loader->system->type, $meta);
         $this->groupLinks->loaded($loader->system, $meta, $data);
 
-        return $meta;
+        return new LoadedGame($meta, $setup);
     }
 
     /**

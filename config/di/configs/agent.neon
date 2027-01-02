@@ -32,6 +32,17 @@ services:
 	console.pairing: App\Devices\ConsolePairing(programFile: %agent.programFile%, caFile: %agent.caFile%)
 	console.gameLoadFile: App\Tools\Console\GameLoadFileReader
 	console.gateways: App\Tools\Console\ConsoleGatewayFactory
+	# Loads and writes of a console set up by LAC (docs/automatic-modes.md)
+	console.logger:
+		create: Lsr\Logging\Logger(%logger.dir%, 'console')
+		autowired: false
+	console.loadSetup: App\Tools\GameLoading\Setup\LoadSetup
+	console.fallbacks: App\Tools\Console\Setup\FallbackBuilder
+	console.setupStore: App\Tools\Console\Setup\RedisSetupRunStore
+	console.setupEvents: App\Tools\Console\Setup\PublishedSetupEvents
+	console.setups: App\Tools\Console\Setup\ConsoleSetups(logger: @console.logger)
+	console.preparer: App\Tools\Console\Setup\ConsolePreparer
+	console.styleCommands: App\Tools\Console\ConsoleStyleCommands
 	packs.repository: App\Packs\PackRepository
 	packs.settings: App\Packs\PackSettings
 	packs.intake: App\Packs\PackIntake

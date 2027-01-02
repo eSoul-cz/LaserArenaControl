@@ -35,6 +35,8 @@ final readonly class PodProposal
         }
 
         $names = [];
+        /** @var array<int, array<int, true>> $onWith The presets each slot was switched on with */
+        $onWith = [];
         /** @var array<int, array<string, true>> $baseRoles What each base slot was shown to be */
         $baseRoles = [];
         $base = false;
@@ -48,6 +50,7 @@ final readonly class PodProposal
                 if ( ! $on) {
                     continue;
                 }
+                $onWith[$slot][$type] = true;
                 // The console's VIP format with a capture base is a game of Capture: it shows the preset's number
                 if ($format === 5 && $type === ReleaseStyles::CAPTURE_POD) {
                     $capture = true;
@@ -88,9 +91,11 @@ final readonly class PodProposal
             $name = $name === null ? self::NO_POD : (string) $name;
             $role = isset($roles[$slot]) && $taken[$roles[$slot]] === 1 ? PodRole::from($roles[$slot]) : null;
             $role ??= isset($mineSlots[$slot]) ? PodRole::Mine : null;
-            $installed = $name !== self::NO_POD || $role !== null || isset($baseRoles[$slot]);
-            // With the mines known, a named pod none of them uses is an extra one
-            if ($role === null && $installed && $mineNumber !== null && ! isset($baseRoles[$slot])) {
+            // A name alone is no evidence: the pod has to be switched on in some style
+            $installed = ($name !== self::NO_POD && isset($onWith[$slot])) || $role !== null || isset($baseRoles[$slot]);
+            // With the mines known, a named pod that is never set to a mine or to "off" is an extra one. One that was "off"
+            // may be a mine switched off: a person says
+            if ($role === null && $installed && $offNumber !== null && ! isset($onWith[$slot][$offNumber]) && ! isset($baseRoles[$slot])) {
                 $role = PodRole::Bonus;
             }
             $layout[] = new PodSlot($slot, $name, installed: $installed, role: $role, types: $installed ? $types : []);

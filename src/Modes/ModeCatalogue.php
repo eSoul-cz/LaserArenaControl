@@ -19,6 +19,8 @@ use Lsr\LgDomain\Mode\Preset;
 use Lsr\LgDomain\Mode\ResolvedMode;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use Lsr\LgDomain\Mode\SettingDifference;
+use Lsr\LgDomain\Mode\StyleReader;
+use Lsr\LgDomain\Mode\StyleReading;
 use Nette\Utils\Strings;
 
 final class ModeCatalogue implements ArenaModes, ModeEditor
@@ -111,7 +113,9 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
         if ($title === null) {
             return null;
         }
-        $plays = $this->resolver->resolve($mode, GameSystem::Evo6, $offered, layout: $this->layout());
+        // What the console holds is what was written to it, not what the mode says today
+        $plays = new StyleReader(StandardSettings::schema())
+            ->read(GameSystem::Evo6, $this->store->written((int) $system->id)[mb_strtolower($title)]['settings'], $this->layout());
 
         return new Fallback($title, $offered, self::differences($wanted, $plays));
     }
@@ -128,6 +132,13 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
         $central = $this->central($fork->modeCode)
                    ?? throw new InvalidModeSettings('There is no mode ' . $fork->modeCode . ' to change.');
         $modes = $this->all();
+        // A title the mode already has stays, whatever happened to that style on a console
+        $had = [];
+        foreach (isset($modes[$central->code]) ? $modes[$central->code]->presets : [] as $preset) {
+            if ($preset->title !== null) {
+                $had[mb_strtolower($preset->title)] = true;
+            }
+        }
         unset($modes[$central->code]);
         // Titles of styles somebody made by hand on a console: a named mode never takes one
         $foreign = $this->store->foreignTitlesAnywhere();
@@ -147,7 +158,7 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
         }
         foreach ($effective->presets as $code => $preset) {
             $title = $preset->title;
-            if ($title === null || $title === ($central->presets[$code]->title ?? null)) {
+            if ($title === null || isset($had[mb_strtolower($title)]) || $title === ($central->presets[$code]->title ?? null)) {
                 continue;
             }
             if (ConsoleExport::isTournamentStyle($title)) {
@@ -175,7 +186,7 @@ final class ModeCatalogue implements ArenaModes, ModeEditor
      *
      * @return list<SettingDifference>
      */
-    private static function differences(ResolvedMode $wanted, ResolvedMode $plays): array {
+    private static function differences(ResolvedMode $wanted, StyleReading $plays): array {
         $differences = [];
         foreach ($wanted->values as $key => $value) {
             if ($key !== 'highScore' && array_key_exists($key, $plays->values) && $plays->values[$key] !== $value) {

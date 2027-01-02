@@ -18,28 +18,46 @@ final readonly class ConsoleStyles implements ConsoleStyleSet
         return array_column($this->styles($system), 'title');
     }
 
-    public function cleaning(System $system): array {
+    public function cleaning(System $system, ConsoleExport $now): array {
+        $this->keep(self::systemId($system), $now);
+
+        return $this->previewCleaning($system, $now);
+    }
+
+    /**
+     * {@see self::cleaning()} for a look at any export, however old: nothing is kept.
+     *
+     * @return list<array{title: string, remove: bool, kept: bool, restorable: bool, needed: bool, seen: string}>
+     *
+     * @throws RuntimeException When the modes cannot be built for the arena
+     */
+    public function previewCleaning(System $system, ConsoleExport $now): array {
         $systemId = self::systemId($system);
-        $export = $this->store->latestBackup($systemId) ?? throw new RuntimeException('Read the console\'s styles first.');
-        if ($this->store->held($systemId, $export) !== []) {
-            throw new RuntimeException('LAC already writes this console; its own styles are cleaned only once, before the first write.');
-        }
+        $held = $this->store->held($systemId, $now);
+        // Before the first write every style is for a person to decide; after it, only the ones that need a person
+        $first = $this->neverWritten($systemId, $held);
         $needed = [];
         foreach ($this->planned($system) as $title) {
             $needed[mb_strtolower($title)] = true;
         }
         $list = [];
-        foreach (array_keys($export->styles) as $title) {
+        foreach (array_keys($now->styles) as $title) {
             $title = (string) $title;
+            $key = mb_strtolower($title);
+            $isNeeded = isset($needed[$key]);
+            if ( ! $first && (isset($held[$key]) ? $isNeeded || ! $now->holdsMedia($title) : ! $isNeeded)) {
+                continue;
+            }
             $kept = ConsoleExport::isTournamentStyle($title);
-            $restorable = $export->restorable($title);
+            $restorable = $now->restorable($title);
             $list[] = [
                 'title'      => $title,
-                'remove'     => ! $kept && $restorable,
+                // Music or effects somebody added are never ticked for them
+                'remove'     => $first && ! $kept && $restorable && ! $now->holdsMedia($title),
                 'kept'       => $kept,
                 'restorable' => $restorable,
-                'needed'     => isset($needed[mb_strtolower($title)]),
-                'seen'       => $export->fingerprint($title),
+                'needed'     => $isNeeded,
+                'seen'       => $now->fingerprint($title),
             ];
         }
 
@@ -49,37 +67,86 @@ final readonly class ConsoleStyles implements ConsoleStyleSet
     public function plan(System $system, ConsoleExport $now, array $approved = []): StylePlan {
         $systemId = self::systemId($system);
         $wanted = $this->styles($system);
-        $reading = $this->store->keepBackup($systemId, $now);
-        $held = $this->store->held($systemId, $now);
 
-        // The styles of somebody's own that the person's decision still applies to, by lower-case title
+        return $this->decide($systemId, $this->keep($systemId, $now), $wanted, $now, $approved);
+    }
+
+    /**
+     * What a write would do to the console as `$export` shows it, for a look at any export, however old: nothing is kept
+     * or recorded, and the plan cannot be sent.
+     *
+     * @param array<string, string> $approved
+     *
+     * @throws RuntimeException When the modes cannot be built for the arena or the console would not hold the styles
+     */
+    public function preview(System $system, ConsoleExport $export, array $approved = []): StylePlan {
+        return $this->decide(self::systemId($system), null, $this->styles($system), $export, $approved);
+    }
+
+    /**
+     * @param array<string, mixed> $held What the reading shows as LAC's
+     */
+    private function neverWritten(int $systemId, array $held): bool {
+        return $held === [] && $this->store->written($systemId) === [];
+    }
+
+    /** Keeps a reading taken now, and takes from it what it shows of a write that was never confirmed */
+    private function keep(int $systemId, ConsoleExport $now): int {
+        $reading = $this->store->keepBackup($systemId, $now);
+        $this->store->settle($systemId, $now);
+
+        return $reading;
+    }
+
+    /**
+     * @param list<array{title: string, code: string, preset: ?string, settings: array<string, string>}> $wanted
+     * @param array<string, string>                                                                     $approved
+     */
+    private function decide(int $systemId, ?int $reading, array $wanted, ConsoleExport $now, array $approved): StylePlan {
+        $held = $this->store->held($systemId, $now);
+        $first = $this->neverWritten($systemId, $held);
+        $needed = [];
+        foreach ($wanted as $style) {
+            $needed[mb_strtolower($style['title'])] = true;
+        }
+
+        // The styles a person's decision still applies to, by lower-case title: somebody's own, and LAC's with media
         $decided = [];
         $untouched = [];
         foreach ($approved as $title => $seen) {
             $there = $now->titleOf((string) $title);
-            if ($there === null || isset($held[mb_strtolower($there)])) {
+            if ($there === null) {
                 continue;
             }
-            $reason = self::untouchable($now, $there) ?? ($now->fingerprint($there) === $seen ? null : 'changed');
+            $key = mb_strtolower($there);
+            if (isset($held[$key]) && ! $now->holdsMedia($there)) {
+                continue;
+            }
+            // Styles that stand in nobody's way are deleted only by the first cleaning
+            $reason = self::untouchable($now, $there) ?? match (true) {
+                ! $first && ! isset($held[$key]) && ! isset($needed[$key]) => 'own',
+                $now->fingerprint($there) !== $seen                        => 'changed',
+                default                                                    => null,
+            };
             if ($reason === null) {
-                $decided[mb_strtolower($there)] = $there;
+                $decided[$key] = $there;
             } else {
-                $untouched[mb_strtolower($there)] = ['title' => $there, 'code' => null, 'preset' => null, 'reason' => $reason];
+                $untouched[$key] = ['title' => $there, 'code' => null, 'preset' => null, 'reason' => $reason];
             }
         }
 
         $styles = [];
         $add = [];
         $change = [];
-        $needed = [];
         foreach ($wanted as $style) {
             $key = mb_strtolower($style['title']);
-            $needed[$key] = true;
             $there = $now->titleOf($style['title']);
             if ($there === null) {
                 $add[] = $style['title'];
             } elseif (isset($held[$key]) || isset($decided[$key])) {
-                if ( ! $now->holds($there, $style['settings'])) {
+                // A working style holds what the last load left: it changes only when what LAC writes into it does
+                $loaded = ReleaseStyles::isWorkingTitle($there) && ($held[$key]['settings'] ?? null) == $style['settings'];
+                if ( ! $loaded && ! $now->holds($there, $style['settings'])) {
                     $change[] = $style['title'];
                 }
             } else {
@@ -92,12 +159,25 @@ final readonly class ConsoleStyles implements ConsoleStyleSet
 
         // Never a title that is also written
         $remove = array_values(array_diff_key($decided, $needed));
-        foreach (array_diff_key($held, $needed) as $key => $own) {
-            if ($now->restorable($own['title'])) {
+        foreach (array_diff_key($held, $needed, $decided) as $key => $own) {
+            $reason = match (true) {
+                ! $now->restorable($own['title']) => 'partial',
+                $now->holdsMedia($own['title'])   => 'media',
+                default                           => null,
+            };
+            if ($reason === null) {
                 $remove[] = $own['title'];
             } else {
-                $untouched[$key] = ['title' => $own['title'], 'code' => $own['code'], 'preset' => $own['preset'], 'reason' => 'partial'];
+                $untouched[$key] ??= ['title' => $own['title'], 'code' => $own['code'], 'preset' => $own['preset'], 'reason' => $reason];
             }
+        }
+
+        // The console takes no more than this, its hand-made styles included
+        $after = count($now->styles) + count($add) - count($remove);
+        if ($after > self::MAX_STYLES && ($add !== [] || $change !== [] || $remove !== [])) {
+            throw new RuntimeException(
+                'The console would hold ' . $after . ' styles and takes ' . self::MAX_STYLES . '. Delete some that were made by hand.',
+            );
         }
 
         return new StylePlan($reading, $styles, $remove, $add, $change, array_values($untouched), $held);

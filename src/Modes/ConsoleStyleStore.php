@@ -6,14 +6,18 @@ namespace App\Modes;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use LogicException;
 use Lsr\Db\Connection;
 use Lsr\LgDomain\Db\QueryRows;
 use RuntimeException;
 
 /**
  * What LAC knows about a console's styles: what it wrote or sent to be written (`console_release_styles`) and the
- * console's styles as read before a write (`console_style_backups`). A record alone proves nothing: a style is LAC's only
- * while a reading of the console holds the values of its record ({@see self::held()}).
+ * console's styles as read before a write (`console_style_backups`). A record alone proves nothing, except for a working
+ * style: any other style is LAC's only while a reading of the console holds the values of its record ({@see self::held()}).
+ *
+ * A record is `settings`, the values the console confirmed or a reading showed, and `pending`, what was last sent and not
+ * confirmed: the values, or an empty list for a deletion.
  */
 final readonly class ConsoleStyleStore
 {
@@ -65,7 +69,7 @@ final readonly class ConsoleStyleStore
     public function latest(int $systemId): ?array {
         $rows = QueryRows::fetch(
             $this->db,
-            'SELECT [id], [export], DATE_FORMAT([taken_at], %s) AS [taken], [replaced] FROM [console_style_backups] WHERE [id_system] = %i ORDER BY [taken_at] DESC, [id] DESC LIMIT 1',
+            'SELECT [id], [export], DATE_FORMAT([taken_at], %s) AS [taken], [replaced] FROM [console_style_backups] WHERE [id_system] = %i ORDER BY [id] DESC LIMIT 1',
             '%Y-%m-%d %H:%i:%s',
             $systemId,
         );
@@ -84,8 +88,9 @@ final readonly class ConsoleStyleStore
     }
 
     /**
-     * The styles of a reading that are LAC's: the reading holds the values LAC last wrote, or the ones it last sent (a
-     * write whose answer never came). By lower-case title, titled as the console has them.
+     * The styles of a reading that are LAC's, by lower-case title, titled as the console has them. A working style
+     * (`LAC-…`) LAC has a record of is LAC's whatever it holds: every load writes into it. Any other style is LAC's while
+     * the reading holds the values LAC last wrote, or the ones it last sent.
      *
      * @return array<string, array{title: string, code: string, preset: ?string, settings: array<string, string>}>
      */
@@ -96,11 +101,14 @@ final readonly class ConsoleStyleStore
             if ($title === null) {
                 continue;
             }
-            foreach ([$record['pending'], $record['settings']] as $settings) {
-                if ($settings !== null && $reading->holds($title, $settings)) {
-                    $held[$key] = ['title' => $title, 'code' => $record['code'], 'preset' => $record['preset'], 'settings' => $settings];
-                    break;
-                }
+            $known = ReleaseStyles::isWorkingTitle($title)
+                ? $record['settings'] ?? $record['pending']
+                : array_find(
+                    [$record['pending'], $record['settings']],
+                    static fn (?array $settings): bool => $settings !== null && $settings !== [] && $reading->holds($title, $settings),
+                );
+            if ($known !== null) {
+                $held[$key] = ['title' => $title, 'code' => $record['code'], 'preset' => $record['preset'], 'settings' => $known];
             }
         }
 
@@ -108,21 +116,48 @@ final readonly class ConsoleStyleStore
     }
 
     /**
+     * What a reading shows of a write that was never confirmed (the answer was lost): values that arrived are confirmed,
+     * and a deletion that arrived drops the record. A working style LAC added counts as arrived once it is there, whatever
+     * a load has written into it since.
+     */
+    public function settle(int $systemId, ConsoleExport $reading): void {
+        foreach ($this->records($systemId) as $record) {
+            if ($record['pending'] === null) {
+                continue;
+            }
+            $title = $reading->titleOf($record['title']);
+            $where = ['[id_system] = %i AND [title] = %s', $systemId, $record['title']];
+            if ($record['pending'] === []) {
+                if ($title === null) {
+                    $this->db->query('DELETE FROM [console_release_styles] WHERE ' . $where[0], $where[1], $where[2]);
+                }
+            } elseif ($title !== null
+                      && (($record['settings'] === null && ReleaseStyles::isWorkingTitle($title)) || $reading->holds($title, $record['pending']))) {
+                $this->db->query('UPDATE [console_release_styles] SET [settings] = [pending], [pending] = NULL WHERE ' . $where[0], $where[1], $where[2]);
+            }
+        }
+    }
+
+    /**
      * The styles LAC wrote to the console, as far as the console confirmed it, by lower-case title. What the console holds
      * now may differ: only {@see self::held()} of a fresh reading says what LAC may touch.
      *
-     * @return array<string, array{title: string, code: string, preset: ?string}>
+     * @return array<string, array{title: string, code: string, preset: ?string, settings: array<string, string>}>
      */
     public function written(int $systemId): array {
-        return array_map(
-            static fn (array $record): array => ['title' => $record['title'], 'code' => $record['code'], 'preset' => $record['preset']],
-            array_filter($this->records($systemId), static fn (array $record): bool => $record['settings'] !== null),
-        );
+        $written = [];
+        foreach ($this->records($systemId) as $key => ['title' => $title, 'code' => $code, 'preset' => $preset, 'settings' => $settings]) {
+            if ($settings !== null) {
+                $written[$key] = ['title' => $title, 'code' => $code, 'preset' => $preset, 'settings' => $settings];
+            }
+        }
+
+        return $written;
     }
 
-    /** Whether LAC wrote a style of this title to one of its consoles */
-    public function wrote(string $title): bool {
-        return QueryRows::fetch($this->db, 'SELECT 1 AS [found] FROM [console_release_styles] WHERE [title] = %s AND [settings] IS NOT NULL LIMIT 1', $title) !== [];
+    /** Whether LAC wrote a style of this title to this console */
+    public function wrote(int $systemId, string $title): bool {
+        return isset($this->written($systemId)[mb_strtolower($title)]);
     }
 
     /**
@@ -170,6 +205,7 @@ final readonly class ConsoleStyleStore
      * styles whether the write arrives or not. Records of anything else are dropped: those styles are not LAC's.
      */
     public function intend(int $systemId, StylePlan $plan): void {
+        $reading = $plan->reading ?? throw new LogicException('A preview is not written.');
         $now = new DateTimeImmutable();
         $rows = [];
         $row = static function (string $title, string $code, ?string $preset, ?array $settings, ?array $pending) use ($systemId, $now, &$rows): void {
@@ -183,10 +219,10 @@ final readonly class ConsoleStyleStore
                 'synced_at' => $now,
             ];
         };
-        // A style the write leaves as it is stays LAC's; one it deletes has nothing pending
+        // A style the write leaves as it is stays LAC's
         $removed = array_fill_keys(array_map(mb_strtolower(...), $plan->remove), true);
         foreach ($plan->held as $key => $own) {
-            $row($own['title'], $own['code'], $own['preset'], $own['settings'], isset($removed[$key]) ? null : $own['settings']);
+            $row($own['title'], $own['code'], $own['preset'], $own['settings'], isset($removed[$key]) ? [] : null);
         }
         $replaced = $plan->remove;
         foreach ($plan->styles as $style) {
@@ -194,12 +230,12 @@ final readonly class ConsoleStyleStore
             $row($style['title'], $style['code'], $style['preset'], $held['settings'] ?? null, $style['settings']);
             $replaced[] = $style['title'];
         }
-        $this->db->transaction(function () use ($systemId, $plan, $rows, $replaced): bool {
+        $this->db->transaction(function () use ($systemId, $reading, $rows, $replaced): bool {
             $this->forget($systemId);
             foreach ($rows as $values) {
                 $this->db->insert('console_release_styles', $values);
             }
-            $this->db->query('UPDATE [console_style_backups] SET [replaced] = %s WHERE [id] = %i', json_encode($replaced, JSON_THROW_ON_ERROR), $plan->reading);
+            $this->db->query('UPDATE [console_style_backups] SET [replaced] = %s WHERE [id] = %i', json_encode($replaced, JSON_THROW_ON_ERROR), $reading);
 
             return true;
         });
@@ -207,12 +243,9 @@ final readonly class ConsoleStyleStore
 
     /** The console confirmed the write last passed to {@see self::intend()}; without one nothing happens */
     public function confirm(int $systemId): void {
-        if (QueryRows::fetch($this->db, 'SELECT 1 AS [found] FROM [console_release_styles] WHERE [id_system] = %i AND [pending] IS NOT NULL LIMIT 1', $systemId) === []) {
-            return;
-        }
         $this->db->transaction(function () use ($systemId): bool {
-            $this->db->query('DELETE FROM [console_release_styles] WHERE [id_system] = %i AND [pending] IS NULL', $systemId);
-            $this->db->query('UPDATE [console_release_styles] SET [settings] = [pending], [pending] = NULL, [synced_at] = %dt WHERE [id_system] = %i', new DateTimeImmutable(), $systemId);
+            $this->db->query('DELETE FROM [console_release_styles] WHERE [id_system] = %i AND [pending] = %s', $systemId, '[]');
+            $this->db->query('UPDATE [console_release_styles] SET [settings] = [pending], [pending] = NULL, [synced_at] = %dt WHERE [id_system] = %i AND [pending] IS NOT NULL', new DateTimeImmutable(), $systemId);
 
             return true;
         });

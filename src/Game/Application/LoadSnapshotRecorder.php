@@ -22,7 +22,7 @@ use Throwable;
  *
  * On a console LAC set up, the settings of every game are kept ({@see self::recordResolved()}). The legacy load names a
  * legacy mode: there it is kept only when switched on (`LAC_MODE_SNAPSHOT`, off by default), only for a style LAC wrote
- * to a console (what a style somebody made by hand plays is not what the catalogue says), and only a mode the approved
+ * to the console that is loaded (what a style somebody made by hand plays is not what the catalogue says), and only a mode the approved
  * mapping file names, and the catalogue holds, gets a snapshot: the settings of that catalogue mode and preset. Nothing
  * here ever stops or changes a load: a failure is logged.
  */
@@ -59,14 +59,14 @@ final class LoadSnapshotRecorder
     /**
      * @param array<string, mixed> $meta The meta data of the load file
      */
-    public function record(SystemType $systemType, array $meta, ?int $legacyModeId): void {
+    public function record(SystemType $systemType, array $meta, ?int $legacyModeId, int $systemId): void {
         if ( ! $this->enabled || $this->mappingFile === '') {
             return;
         }
         try {
             $loadId = DibiLoadSnapshots::loadId($meta);
             $title = $meta['mode'] ?? null;
-            if ($loadId === null || ! is_string($title) || ! $this->styles->wrote($title)) {
+            if ($loadId === null || ! is_string($title) || ! $this->styles->wrote($systemId, $title)) {
                 return;
             }
             $system = System::from($systemType->value);

@@ -6,20 +6,21 @@
 			"from": "lac",
 			"method": "PUT",
 			"path": "group-join/{group}",
-			"body": {"name": "Narozeniny", "teams": [{"id": "{team:Draci}", "name": "Draci"}], "vests": "{vests}"},
+			"body": {"name": "Narozeniny", "teams": [{"id": "{team:Draci}", "name": "Draci"}], "people": [{"name": "Honza", "team": null, "code": null, "entry": null}], "vests": "{vests}"},
 			"status": 200,
 			"response": {"url": "{url}", "expiresAt": "{date}"}
 		},
 		{"step": "phone A adds a team", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "11111111111111111111111111111111", "type": "team", "name": "Tygři"}},
 		{"step": "phone A adds Terka", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "22222222222222222222222222222222", "type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
 		{"step": "phone A sends Terka again, the answer got lost", "from": "phone", "device": "a", "method": "POST", "path": "entries", "body": {"clientId": "22222222222222222222222222222222", "type": "person", "name": "Terka", "teamEntry": 1, "vest": 2, "stars": 3}},
-		{"step": "phone B adds Honza", "from": "phone", "device": "b", "method": "POST", "path": "entries", "body": {"clientId": "33333333333333333333333333333333", "type": "person", "name": "Honza", "teamId": "{team:Draci}"}},
+		{"step": "phone B adds a second Honza", "from": "phone", "device": "b", "method": "POST", "path": "entries", "status": 409, "body": {"clientId": "44444444444444444444444444444444", "type": "person", "name": "honzá", "teamId": "{team:Draci}"}},
+		{"step": "phone B adds Honza N.", "from": "phone", "device": "b", "method": "POST", "path": "entries", "body": {"clientId": "33333333333333333333333333333333", "type": "person", "name": "Honza N.", "teamId": "{team:Draci}"}},
 		{
 			"step": "take",
 			"from": "lac",
 			"method": "POST",
 			"path": "group-join/{group}/sync",
-			"body": {"name": "Narozeniny", "teams": [{"id": "{team:Draci}", "name": "Draci"}], "vests": "{vests}", "cursor": 0, "states": []},
+			"body": {"name": "Narozeniny", "teams": [{"id": "{team:Draci}", "name": "Draci"}], "people": [{"name": "Honza", "team": null, "code": null, "entry": null}], "vests": "{vests}", "cursor": 0, "states": []},
 			"status": 200,
 			"response": {
 				"cursor": 3,
@@ -27,7 +28,7 @@
 				"entries": [
 					{"id": 1, "type": "team", "revision": 1, "removed": false, "name": "Tygři"},
 					{"id": 2, "type": "person", "revision": 2, "removed": false, "name": "Terka", "code": null, "teamId": null, "teamEntry": 1, "vest": 2, "stars": 3},
-					{"id": 3, "type": "person", "revision": 3, "removed": false, "name": "Honza", "code": null, "teamId": "{team:Draci}", "teamEntry": null, "vest": null, "stars": null}
+					{"id": 3, "type": "person", "revision": 3, "removed": false, "name": "Honza N.", "code": null, "teamId": "{team:Draci}", "teamEntry": null, "vest": null, "stars": null}
 				]
 			}
 		},
@@ -39,12 +40,17 @@
 			"body": {
 				"name": "Narozeniny",
 				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"people": [
+					{"name": "Honza", "team": null, "code": null, "entry": null},
+					{"name": "Terka", "team": "{team:Tygři}", "code": null, "entry": 2},
+					{"name": "Honza N.", "team": "{team:Draci}", "code": null, "entry": 3}
+				],
 				"vests": "{vests}",
 				"cursor": 3,
 				"states": [
 					{"entry": 1, "removed": false, "name": "Tygři"},
 					{"entry": 2, "removed": false, "name": "Terka", "team": "Tygři", "vest": 2, "stars": 3},
-					{"entry": 3, "removed": false, "name": "Honza 2", "team": "Draci", "vest": null, "stars": null}
+					{"entry": 3, "removed": false, "name": "Honza N.", "team": "Draci", "vest": null, "stars": null}
 				]
 			},
 			"status": 200,
@@ -58,6 +64,11 @@
 			"body": {
 				"name": "Narozeniny",
 				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"people": [
+					{"name": "Honza", "team": null, "code": null, "entry": null},
+					{"name": "Tereza", "team": "{team:Tygři}", "code": null, "entry": 2},
+					{"name": "Honza N.", "team": "{team:Draci}", "code": null, "entry": 3}
+				],
 				"vests": "{vests}",
 				"cursor": 3,
 				"states": [{"entry": 2, "removed": false, "name": "Tereza", "team": "Tygři", "vest": 2, "stars": 3}]
@@ -75,6 +86,11 @@
 			"body": {
 				"name": "Narozeniny",
 				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"people": [
+					{"name": "Honza", "team": null, "code": null, "entry": null},
+					{"name": "Tereza", "team": "{team:Tygři}", "code": null, "entry": 2},
+					{"name": "Honza N.", "team": "{team:Draci}", "code": null, "entry": 3}
+				],
 				"vests": "{vests}",
 				"cursor": 3,
 				"states": []
@@ -85,7 +101,7 @@
 				"expiresAt": "{date}",
 				"entries": [
 					{"id": 2, "type": "person", "revision": 4, "removed": false, "name": "Terka", "code": null, "teamId": null, "teamEntry": 1, "vest": 4, "stars": 3},
-					{"id": 3, "type": "person", "revision": 5, "removed": true, "name": "Honza", "code": null, "teamId": "{team:Draci}", "teamEntry": null, "vest": null, "stars": null}
+					{"id": 3, "type": "person", "revision": 5, "removed": true, "name": "Honza N.", "code": null, "teamId": "{team:Draci}", "teamEntry": null, "vest": null, "stars": null}
 				]
 			}
 		},
@@ -97,6 +113,10 @@
 			"body": {
 				"name": "Narozeniny",
 				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"people": [
+					{"name": "Honza", "team": null, "code": null, "entry": null},
+					{"name": "Tereza", "team": "{team:Tygři}", "code": null, "entry": 2}
+				],
 				"vests": "{vests}",
 				"cursor": 5,
 				"states": [
@@ -115,6 +135,9 @@
 			"body": {
 				"name": "Narozeniny",
 				"teams": [{"id": "{team:Draci}", "name": "Draci"}, {"id": "{team:Tygři}", "name": "Tygři"}],
+				"people": [
+					{"name": "Honza", "team": null, "code": null, "entry": null}
+				],
 				"vests": "{vests}",
 				"cursor": 5,
 				"states": [{"entry": 2, "removed": true}]
@@ -128,7 +151,7 @@
 			"from": "lac",
 			"method": "POST",
 			"path": "group-join/{group}/sync",
-			"body": {"name": "Narozeniny", "teams": [], "vests": "{vests}", "cursor": 5, "states": []},
+			"body": {"name": "Narozeniny", "teams": [], "people": [], "vests": "{vests}", "cursor": 5, "states": []},
 			"status": 410,
 			"response": null
 		}

@@ -267,6 +267,8 @@ characters, without `{ } # , " [ ]`, not beginning with `LAC-`, unique without r
 **Every write** is: read the styles (`styles` command); `plan()` with that reading (it keeps it first; the program copies
 the database before it changes anything); `sending()`; `sync` with the plan's `styles` and `remove`; `written()` once
 the console confirmed it. An unconfirmed or lost answer needs no step: the next reading shows what the console holds.
+`ConsoleStyleCommands::sync($system, $plan)` does `sending()` as it queues the command, and the request that brings a
+`written` reply does `written()`, so neither waits for a page.
 LAC stops the console only when `needsClosedConsole()`; values alone are written while it stands ready.
 
 **The first time:**

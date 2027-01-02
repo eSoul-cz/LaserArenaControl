@@ -15,6 +15,7 @@ use App\Exceptions\ConnectionTimeoutException;
 use App\Models\System;
 use App\Modes\ConsoleExport;
 use App\Modes\ConsoleStyleSet;
+use App\Modes\StylePlan;
 use App\Tools\Console\Setup\ConsoleSetups;
 use App\Tools\Console\Setup\SetupRun;
 use UnexpectedValueException;
@@ -32,6 +33,7 @@ final readonly class ConsoleStyleCommands
         private AgentCommandService $commands,
         private AgentStatusReader   $status,
         private ConsoleSetups       $setups,
+        private ConsoleStyleSet     $styles,
     ) {
     }
 
@@ -62,25 +64,23 @@ final readonly class ConsoleStyleCommands
     }
 
     /**
-     * Returns at once: the run says what became of it, {@see ConsoleSetups::last()}. Once the program answers `written`,
-     * what LAC wrote is recorded ({@see ConsoleStyleSet::written()}).
-     *
-     * @param list<array{title: string, settings: array<string, string>}> $styles
-     * @param list<string>                                               $remove
+     * Send one write, as {@see ConsoleStyleSet::plan()} decided it from a reading taken for it. What it sends is recorded
+     * first ({@see ConsoleStyleSet::sending()}). Returns at once: the run says what became of it,
+     * {@see ConsoleSetups::last()}; once the program answers `written`, the write is confirmed
+     * ({@see ConsoleStyleSet::written()}).
      *
      * @throws ConsoleUnsupportedException
      * @throws ConsoleBusyException
      * @throws AgentUnavailableException
      */
-    public function sync(System $system, array $styles, array $remove): SetupRun {
+    public function sync(System $system, StylePlan $plan): SetupRun {
         $this->program($system, 'profileWriter');
         $this->idle($system);
-        $run = $this->setups->start($system, $this->setups->newRun(
-            SetupRun::SYNC,
-            '',
-            params: ['styles' => $styles, 'remove' => $remove],
-            remove: $remove,
-        ));
+        $this->styles->sending($system, $plan);
+        $run = $this->setups->start($system, $this->setups->newRun(SetupRun::SYNC, '', params: [
+            'styles' => array_map(static fn (array $style): array => ['title' => $style['title'], 'settings' => $style['settings']], $plan->styles),
+            'remove' => $plan->remove,
+        ]));
 
         return $run ?? throw new ConsoleBusyException('A write into the console is under way.');
     }

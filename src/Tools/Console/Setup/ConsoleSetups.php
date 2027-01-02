@@ -159,7 +159,6 @@ final class ConsoleSetups implements AgentReplyListener
     /**
      * @param array<string, mixed> $params
      * @param array<string, mixed> $setup
-     * @param list<string>         $remove
      */
     public function newRun(
         string $kind,
@@ -167,7 +166,6 @@ final class ConsoleSetups implements AgentReplyListener
         bool   $writes = true,
         array  $params = [],
         array  $setup = [],
-        array  $remove = [],
     ): SetupRun {
         return new SetupRun(
             'r-' . bin2hex(random_bytes(8)),
@@ -177,7 +175,6 @@ final class ConsoleSetups implements AgentReplyListener
             $writes,
             $params,
             $setup,
-            $remove,
         );
     }
 
@@ -316,11 +313,11 @@ final class ConsoleSetups implements AgentReplyListener
         }
     }
 
-    /** What a `sync` wrote is recorded, and the setting up goes on, whether a page still watches or not */
+    /** A confirmed `sync` is recorded, and the setting up goes on, whether a page still watches or not */
     private function synced(System $system, SetupRun $run): void {
         try {
             if ($run->state === SetupRun::DONE) {
-                $this->styles->written($system, $run->remove);
+                $this->styles->written($system);
             }
             $this->finisher?->finished($system, $run->state === SetupRun::DONE);
         } catch (Throwable $e) {

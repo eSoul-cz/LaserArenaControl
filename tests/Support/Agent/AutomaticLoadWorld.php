@@ -18,6 +18,10 @@ use App\Http\Controllers\Api\GameLoading;
 use App\Http\Controllers\GameControl;
 use App\Models\System;
 use App\Modes\ConsoleStyleSet;
+use App\Modes\ConsoleStyleStore;
+use App\Modes\StylePlan;
+use App\Tools\Console\ConsoleStyleCommands;
+use App\Tools\Console\Setup\SetupRun;
 use App\Modes\DeviceSystemModes;
 use App\Modes\ModeEditor;
 use Lsr\Caching\Cache;
@@ -92,7 +96,9 @@ final class AutomaticLoadWorld
         if ($releaseStyles) {
             $systems->setReleaseStyles($this->system(), true);
             $systems->setAutomatic($this->system(), $automatic);
-            $this->service(ConsoleStyleSet::class)->written($this->system(), []);
+            $styles = $this->service(ConsoleStyleSet::class);
+            $styles->sending($this->system(), $this->plan());
+            $styles->written($this->system());
         }
     }
 
@@ -107,6 +113,7 @@ final class AutomaticLoadWorld
         $redis->del(array_merge($redis->keys('lac:agent:' . $id . ':*'), ['lac:console:setup:' . $this->systemId]));
         DB::delete('devices', ['id_device = %i', $id]);
         DB::delete('console_release_styles', ['id_system = %i', $this->systemId]);
+        DB::delete('console_style_backups', ['id_system = %i', $this->systemId]);
         DB::delete('arena_pods', ['1 = 1']);
         DB::delete('systems', ['id_system = %i', $this->systemId]);
         DB::delete('mode_load_snapshots', $this->snapshots === [] ? ['1 = 1'] : ['load_id NOT IN %in', $this->snapshots]);
@@ -117,6 +124,24 @@ final class AutomaticLoadWorld
 
     public function system(): System {
         return System::get($this->systemId);
+    }
+
+    /** One write of everything LAC has for a console that holds none of it yet */
+    public function plan(): StylePlan {
+        $console = InventedConsole::export([InventedConsole::style('00-T-TURNAJ', 'tdm')]);
+
+        return $this->service(ConsoleStyleSet::class)->plan($this->system(), $console);
+    }
+
+    public function sync(StylePlan $plan): SetupRun {
+        return $this->service(ConsoleStyleCommands::class)->sync($this->system(), $plan);
+    }
+
+    /**
+     * @return list<string> The titles LAC records as written to this console
+     */
+    public function writtenTitles(): array {
+        return array_values(array_column($this->service(ConsoleStyleStore::class)->written($this->systemId), 'title'));
     }
 
     /**

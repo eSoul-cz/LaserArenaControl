@@ -459,6 +459,29 @@ final class AutomaticLoadTest extends TestCase
         self::assertSame(['type' => 'prepare', 'id' => 'c-1'] + $params, $queue->drain(1, 's')[0]->toMessage());
     }
 
+    #[Test]
+    public function a_sync_is_recorded_as_lacs_only_once_the_console_confirmed_it(): void {
+        $world = $this->world(releaseStyles: false);
+        $world->hello();
+        $plan = $world->plan();
+        $titles = array_column($plan->styles, 'title');
+        sort($titles);
+
+        $world->sync($plan);
+        $command = $world->command();
+        self::assertSame(['sync', $plan->remove], [$command['type'], $command['remove']]);
+        self::assertSame(['title', 'settings'], array_keys($command['styles'][0]));
+        self::assertSame([], $world->writtenTitles(), 'sent is not written');
+        $world->reply($command, ['ok' => false, 'code' => 'busy', 'settings' => 'notWritten']);
+        self::assertSame([], $world->writtenTitles());
+
+        $world->sync($world->plan());
+        $world->reply($world->command());
+        $written = $world->writtenTitles();
+        sort($written);
+        self::assertSame($titles, $written);
+    }
+
     private function world(bool $releaseStyles = true, bool $automatic = true): AutomaticLoadWorld {
         $this->world = new AutomaticLoadWorld($releaseStyles, $automatic);
         $this->world->hello();

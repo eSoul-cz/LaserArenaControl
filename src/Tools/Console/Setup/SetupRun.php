@@ -40,7 +40,6 @@ final class SetupRun
      * @param bool                 $writes The command writes a style: its reply says what became of it
      * @param array<string, mixed> $params Fields of the command; dropped once it is sent
      * @param array<string, mixed> $setup  `meta.setup` of the game, for the fallback of a load
-     * @param list<string>         $remove Titles a `sync` deletes
      */
     public function __construct(
         public string $id,
@@ -50,7 +49,6 @@ final class SetupRun
         public bool   $writes = true,
         public array  $params = [],
         public array  $setup = [],
-        public array  $remove = [],
     ) {
     }
 
@@ -89,8 +87,8 @@ final class SetupRun
      * @param array<string, mixed> $data Of {@see self::toArray()}
      */
     public static function fromArray(array $data): self {
-        /** @var array{id: string, kind: string, title: string, requestedAt: int, writes: bool, params: array<string, mixed>, setup: array<string, mixed>, remove: list<string>, state: string, commandId: ?string, deadline: int, settings: ?string, message: ?string, detail: ?string, fallback: ?array<string, mixed>} $data */
-        $run = new self($data['id'], $data['kind'], $data['title'], $data['requestedAt'], $data['writes'], $data['params'], $data['setup'], $data['remove']);
+        /** @var array{id: string, kind: string, title: string, requestedAt: int, writes: bool, params: array<string, mixed>, setup: array<string, mixed>, state: string, commandId: ?string, deadline: int, settings: ?string, message: ?string, detail: ?string, fallback: ?array<string, mixed>} $data */
+        $run = new self($data['id'], $data['kind'], $data['title'], $data['requestedAt'], $data['writes'], $data['params'], $data['setup']);
         $run->state = $data['state'];
         $run->commandId = $data['commandId'];
         $run->deadline = $data['deadline'];

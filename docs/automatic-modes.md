@@ -92,6 +92,8 @@ style can be built from the definition alone.
   name stands for no mode, and the install says so. The rows stay: pages, filters,
   history, the mode's own rules and screens (100 nábojů) and LaserLiga keep naming them. A named mode without a row of
   its own is stored under its base's row.
+- **`noPlayerColors`** (beside the mode's own keys): console team colours (0 red to 5 ocean) that are no players, such
+  as Capture's pink and ocean extra guns. Results drop their packs.
 - **`notReady`**: codes of modes whose rules are not known yet (none now). The definition is kept; the mode is not offered
   and gets no console style.
 - **Pod types** are the catalogue's numbers: 0 off, 1 mine, 4 base (8 capture base). Each arena's `podpresets.lmx`

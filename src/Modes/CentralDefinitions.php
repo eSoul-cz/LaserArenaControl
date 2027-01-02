@@ -21,10 +21,13 @@ final readonly class CentralDefinitions
     /**
      * @param array<string, GameMode>                                      $modes    By code
      * @param array<string, list<array{code: string, preset: ?string}>>    $legacy   By lower-case name of the row
+     * @param array<string, list<int>>                                     $noPlayerColors By code of a mode: team colours of
+     *                                                                     the console (0 red to 5 ocean) that are no
+     *                                                                     players, such as guns handed to a player
      * @param list<string>                                                 $notReady Codes of modes whose rules are not
      *                                                                               known yet: kept, not offered
      */
-    private function __construct(public array $modes, private array $legacy, public array $notReady) {
+    private function __construct(public array $modes, private array $legacy, public array $notReady, public array $noPlayerColors) {
     }
 
     public static function fromFile(string $file): self {
@@ -60,6 +63,7 @@ final readonly class CentralDefinitions
         $resolver = new ModeResolver(StandardSettings::schema());
         $modes = [];
         $titles = [];
+        $noPlayerColors = [];
         foreach ($data['modes'] as $definition) {
             if ( ! is_array($definition)) {
                 throw new UnexpectedValueException('A mode definition is not an object.');
@@ -84,6 +88,13 @@ final readonly class CentralDefinitions
                 throw new UnexpectedValueException('The mode ' . $mode->code . ' is invalid: ' . implode(' ', $problems));
             }
             $modes[$mode->code] = $mode;
+            $colors = (array) ($definition['noPlayerColors'] ?? []);
+            foreach ($colors as $color) {
+                if ( ! is_int($color) || $color < 0 || $color > 5) {
+                    throw new UnexpectedValueException('The mode ' . $mode->code . ' names a team colour the console does not have.');
+                }
+                $noPlayerColors[$mode->code][] = $color;
+            }
         }
 
         $legacy = [];
@@ -110,7 +121,7 @@ final readonly class CentralDefinitions
             $notReady[] = $code;
         }
 
-        return new self($modes, $legacy, $notReady);
+        return new self($modes, $legacy, $notReady, $noPlayerColors);
     }
 
     /**

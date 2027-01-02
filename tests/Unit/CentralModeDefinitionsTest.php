@@ -122,6 +122,11 @@ final class CentralModeDefinitionsTest extends TestCase
     }
 
     #[Test]
+    public function only_captures_extra_guns_are_no_players(): void {
+        self::assertSame(['capture' => [3, 5]], CentralDefinitions::fromFile(ROOT . 'config/modes/central.json')->noPlayerColors);
+    }
+
+    #[Test]
     public function a_row_named_as_older_arenas_name_it_stands_for_its_mode(): void {
         $codes = CentralDefinitions::fromFile(ROOT . 'config/modes/central.json')->codesOfRows([
             ['id' => 1, 'name' => 'Team Survival', 'type' => 'TEAM'],

@@ -48,10 +48,10 @@
 				  action="{link ['settings', 'systems', $system->id, 'program', 'control']}"></form>
 			<form id="program-pairing-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'pairing']}" data-download
-				  n:attr="data-confirm: $registered ? lang('Připojený LMXControl přestane fungovat, dokud na počítači konzole nebude nový soubor. Ovládání se vrátí na dosavadní. Pokračovat?', context: 'settings') : null"></form>
+				  n:attr="data-confirm: $registered ? lang('Připojený LMXControl přestane fungovat, dokud na počítači konzole nebude nový soubor. Ovládání se vrátí na dosavadní. Když program není připojený, spusťte na počítači konzole LMXControl.exe restore-old. Pokračovat?', context: 'settings') : null"></form>
 			<form id="program-revoke-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'revoke']}"
-				  data-confirm="{_'Opravdu odpojit LMXControl? Pro nové připojení bude potřeba nový párovací soubor.', context: 'settings'}"></form>
+				  data-confirm="{_'Opravdu odpojit LMXControl? Konzoli nejdřív vrátí starému ovládání. Když není připojený, spusťte na počítači konzole LMXControl.exe restore-old. Pro nové připojení bude potřeba nový párovací soubor.', context: 'settings'}"></form>
 			<form id="program-console-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'console']}"></form>
 			<form id="program-retry-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"

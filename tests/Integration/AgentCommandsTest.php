@@ -406,7 +406,6 @@ final class AgentCommandsTest extends TestCase
             }
         };
         $factory = new ConsoleGatewayFactory(
-            $registry,
             new AgentCommandService($registry, $reader, $queue),
             $reader,
             $loadFile,

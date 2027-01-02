@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Agent\Protocol;
 
 use App\Agent\AgentSystems;
+use App\Agent\Commands\AgentCommand;
 use App\Agent\Commands\AgentCommandQueue;
+use App\Agent\Commands\AgentCommandType;
 use App\Agent\Commands\AgentReply;
 use App\Agent\Live\LiveEvent;
 use App\Agent\Live\LiveEventIntake;
@@ -289,6 +291,7 @@ readonly class AgentMessageHandler
                 }
                 $connection = $connection->withState($state, $now, $this->updateFailure($message['updateFailed'] ?? null));
                 $this->store->saveConnection($device->id, $connection);
+                $this->askToRelease($device, $connection);
                 $this->programUpdates($device, fn (ProgramUpdates $programs) => $programs->observe($device, $connection));
                 // Armed or counting down, and now standing by: the game was given up, and no file of the console says so.
                 // The agent also stands by between cancelling the armed game and loading the next one, which LAC has sent
@@ -439,6 +442,25 @@ readonly class AgentMessageHandler
             // Who drives: the program replaces the old LMXControl, or puts it back, to match the switch.
             'drive'            => $device->consoleControl,
         ];
+    }
+
+    /**
+     * The switch says the old LMXControl and the program still drives: it refused to give the console back while it
+     * was busy, its answer was lost, or it took over after LAC stopped waiting. It is asked again with every `state`
+     * (at least each heartbeat) until it does; nobody waits for the answer.
+     */
+    private function askToRelease(Device $device, AgentConnection $connection): void {
+        $program = $connection->state['program'] ?? null;
+        if (
+            $device->consoleControl
+            || ($program['control'] ?? null) !== 'driving'
+            || ($program['task']['running'] ?? false)
+            || ! $connection->controlsConsoleProgram()
+        ) {
+            return;
+        }
+        $type = AgentCommandType::RELEASE_CONTROL;
+        $this->commands->push($device->id, $connection->session, new AgentCommand('c-' . bin2hex(random_bytes(8)), $type), $type->timeoutSeconds());
     }
 
     /**

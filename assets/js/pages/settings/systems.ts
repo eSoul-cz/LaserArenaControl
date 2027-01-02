@@ -82,6 +82,11 @@ function initConsolePrograms(): void {
 			} catch (error) {
 				stopLoading(false);
 				await triggerNotificationError(error);
+				// A refusal may have moved the switch all the same: the card says who drives now.
+				const card = document.querySelector<HTMLElement>(`[data-console-program$="/systems/${form.dataset.system}/program/state"]`);
+				if (card) {
+					await refreshConsoleProgram(card);
+				}
 			}
 		});
 	});
@@ -93,15 +98,19 @@ function watchConsoleProgram(box: HTMLElement): void {
 		if (document.hidden || !box.querySelector('[data-pending]')) {
 			return;
 		}
-		try {
-			const response = await fetch(box.dataset.consoleProgram, {headers: {Accept: 'text/html'}});
-			if (response.ok) {
-				box.innerHTML = await response.text();
-			}
-		} catch {
-			// LAC is away for a moment, the next round asks again
-		}
+		await refreshConsoleProgram(box);
 	}, 3000);
+}
+
+async function refreshConsoleProgram(box: HTMLElement): Promise<void> {
+	try {
+		const response = await fetch(box.dataset.consoleProgram, {headers: {Accept: 'text/html'}});
+		if (response.ok) {
+			box.innerHTML = await response.text();
+		}
+	} catch {
+		// LAC is away for a moment, the next round asks again
+	}
 }
 
 /** While the program is on its way to LAC's version, the card asks how far it is, without reloading the page. */

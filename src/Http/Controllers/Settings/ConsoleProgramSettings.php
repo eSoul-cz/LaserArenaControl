@@ -62,21 +62,28 @@ class ConsoleProgramSettings extends Controller
             if ( ! $status->isOnline()) {
                 return $this->refuse(lang('Na LMXControl lze přepnout, až bude připojený.', context: 'errors'), 409);
             }
-            // The switch moves only once the old LMXControl is out of the way: two must never drive the console.
+            // The switch is moved first, so that what the program says while it takes over is not answered with
+            // releaseControl. Refused or unanswered, it goes back: a program that took over all the same is then asked
+            // to give the console back.
+            $was = $status->switchedToProgram();
+            $this->registry->setConsoleControl($systemId, true);
             if ($status->connection?->controlsConsoleProgram() === true) {
                 $reply = $this->command($systemId, AgentCommandType::TAKE_CONTROL);
                 if ($reply instanceof ResponseInterface) {
+                    $this->registry->setConsoleControl($systemId, $was);
                     return $reply;
                 }
             }
-            $this->registry->setConsoleControl($systemId, true);
             return $this->respond(new SuccessResponse());
         }
-        // The way back is always open: the switch moves whether the program answers or not. One that is away puts the
-        // old LMXControl back when it connects again (`welcome.drive`); the card says when it has not.
+        // The way back is always open: the switch moves whether the program answers or not. Until it has given the console
+        // back, LAC keeps driving through it and asks it again; the card says so.
         $this->registry->setConsoleControl($systemId, false);
         if ($status->isOnline() && $status->connection?->controlsConsoleProgram() === true) {
-            $this->command($systemId, AgentCommandType::RELEASE_CONTROL);
+            $reply = $this->command($systemId, AgentCommandType::RELEASE_CONTROL);
+            if ($reply instanceof ResponseInterface) {
+                return $reply;
+            }
         }
         return $this->respond(new SuccessResponse());
     }
@@ -101,6 +108,9 @@ class ConsoleProgramSettings extends Controller
         if ( ! $status->isOnline() || $status->connection?->controlsConsoleProgram() !== true) {
             return $this->refuse(lang('LMXControl není připojený.', context: 'errors'), 409);
         }
+        if (! $status->switchedToProgram() || ! $status->drivesConsole()) {
+            return $this->refuse(lang('LMXControl teď konzoli neovládá, proto ji odsud ukončit ani spustit nejde.', context: 'errors'), 409);
+        }
         if ($command === AgentCommandType::PREPARE_MODES && $system->type !== SystemType::EVO6) {
             return $this->refuse(lang('Automatické nastavování módů zatím funguje jen na EVO-6.', context: 'errors'), 409);
         }
@@ -122,6 +132,10 @@ class ConsoleProgramSettings extends Controller
      */
     public function pairing(System $system, Request $request): ResponseInterface {
         $url = $request->getPost('lac', '');
+        $refusal = $this->giveBack((int) $system->id);
+        if ($refusal !== null) {
+            return $refusal;
+        }
         try {
             $download = $this->pairing->pair(
                 (int) $system->id,
@@ -174,9 +188,41 @@ class ConsoleProgramSettings extends Controller
     public function revoke(System $system): ResponseInterface {
         $agent = $this->registry->agentForSystem((int) $system->id);
         if ($agent !== null) {
+            $refusal = $this->giveBack((int) $system->id);
+            if ($refusal !== null) {
+                return $refusal;
+            }
             $this->registry->revoke($agent->id);
         }
         return $this->respond(new SuccessResponse());
+    }
+
+    /**
+     * Before the program is disconnected: one that drives gives the console back, as afterwards it cannot be told to.
+     * One that is away cannot be asked; the confirmation says how to get the old LMXControl back on the console PC.
+     *
+     * @return ResponseInterface|null Null when the program may be disconnected
+     */
+    private function giveBack(int $systemId): ?ResponseInterface {
+        $status = $this->status->forSystem($systemId);
+        if (
+            ! $status->isOnline()
+            || $status->connection?->controlsConsoleProgram() !== true
+            || ! ($status->switchedToProgram() || ($status->program()['control'] ?? null) === 'driving')
+        ) {
+            return null;
+        }
+        $was = $status->switchedToProgram();
+        $this->registry->setConsoleControl($systemId, false);
+        $reply = $this->command($systemId, AgentCommandType::RELEASE_CONTROL);
+        if ($reply instanceof ResponseInterface) {
+            $this->registry->setConsoleControl($systemId, $was);
+            return $this->refuse(
+                lang('LMXControl konzoli nevrátil starému ovládání, proto zůstává připojený. Zkuste to znovu, až nebude nic dělat. Když to nejde, ukončete LMXControl na počítači konzole, spusťte tam LMXControl.exe restore-old a odpojte ho potom.', context: 'errors'),
+                409,
+            );
+        }
+        return null;
     }
 
     /**

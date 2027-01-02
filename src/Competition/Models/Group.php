@@ -115,16 +115,18 @@ class Group extends BaseModel
     }
 
     /**
+     * @param array<int,int> $correction Match points to add before ranking, by team id
+     *
      * @return Team[]
      * @throws ValidationException
      */
-    public function getTeamsSorted(): array {
+    public function getTeamsSorted(array $correction = []): array {
         $teams = $this->teams;
         usort(
             $teams,
-            function (Team $a, Team $b) {
-                $pointsA = $a->getPointsForGroup($this);
-                $pointsB = $b->getPointsForGroup($this);
+            function (Team $a, Team $b) use ($correction) {
+                $pointsA = $a->getPointsForGroup($this) + ($correction[$a->id ?? 0] ?? 0);
+                $pointsB = $b->getPointsForGroup($this) + ($correction[$b->id ?? 0] ?? 0);
                 if ($pointsA === $pointsB) {
                     return $b->getScoreForGroup($this) - $a->getScoreForGroup($this);
                 }

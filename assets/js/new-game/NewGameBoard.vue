@@ -208,7 +208,7 @@ const system = useSystemChoice(props.page.system);
                 :packs-url="`/settings/packs?system=${page.system}`"
                 :drop-target="vestExtras?.dropTarget"
                 :notes="vestExtras?.notes"
-                :keep-typed="!!vestExtras"
+                :keep-typed="vestExtras?.people !== undefined"
                 :maxlength="vestExtras ? NAME_MAX : undefined"
                 :soft-limit="vestExtras !== undefined"
                 :people="vestExtras?.people"

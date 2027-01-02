@@ -262,6 +262,7 @@ function onBlur() {
                 @click="pick(offered.length + index)"
             >
                 {{ suggestion.noCode ? suggestion.nickname : `${suggestion.code}: ${suggestion.nickname}` }}
+                <span v-if="suggestion.hint" class="app-player-name__note">{{ suggestion.hint }}</span>
             </li>
         </ul>
     </div>

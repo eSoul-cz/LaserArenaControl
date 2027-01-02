@@ -38,6 +38,11 @@ export function teamNumbersHidden(view: LiveView | null): boolean {
 	return Boolean(view?.hidden && !view.frozen);
 }
 
+/** The console tells nothing of the hits during a game: the counts are unknown, not zero. */
+export function noLiveHits(view: LiveView | null): boolean {
+	return view?.unscored === 'console';
+}
+
 export type LiveWarning =
 	/** `bus`: the agent answers and does not hear the console. */
 	| { kind: 'interrupted', bus: boolean }
@@ -57,7 +62,8 @@ export function liveWarnings(view: LiveView | null, interrupted: boolean): LiveW
 	if (view?.incompleteSince) {
 		warnings.push({kind: 'incomplete', since: view.incompleteSince});
 	}
-	if (view && view.unscored !== null && view.players.length > 0) {
+	// A console without hits is said where the numbers would stand, not as a warning about one game.
+	if (view && view.unscored !== null && !noLiveHits(view) && view.players.length > 0) {
 		warnings.push({kind: 'unscored'});
 	}
 	return warnings;

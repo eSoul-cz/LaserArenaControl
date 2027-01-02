@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Telemetry\Telemetry;
+use App\Services\Http\CallLog;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\MessageFormatter;
-use GuzzleHttp\Middleware;
 use Lsr\Logging\Logger;
 use SensitiveParameter;
 
@@ -23,14 +22,12 @@ class GuzzleFactory
     }
 
 
-    /** @param bool $log False for calls whose requests and answers must not be written to the log */
+    /** @param bool $log False for calls that repeat so often that the log is not to list them */
     public function makeClient(string $url, #[SensitiveParameter] string $apiKey, bool $log = true): Client {
-        // Add logging to handler and set handler to cUrl
+        // Set handler to cUrl; {@see CallLog} is what is logged of a call
         $stack = new HandlerStack();
         $stack->setHandler(new CurlHandler(['handle_factory' => new CurlFactory(99)]));
-        if ($log) {
-            $stack->push(Middleware::log($this->logger, new MessageFormatter(MessageFormatter::DEBUG)));
-        }
+        $stack->push(CallLog::middleware($log ? $this->logger : null));
 
         // Initialize client
         return new Client(

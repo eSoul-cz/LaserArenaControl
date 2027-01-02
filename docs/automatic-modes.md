@@ -1,0 +1,307 @@
+# Game modes set up by LAC
+
+LAC becomes the source of game modes. A console is set up with LAC's styles only, and a load can put every setting of a
+game into the console by itself. This document is the contract between the parts that build it. **Not built yet.**
+
+The messages to the program on the console PC (`lac-agent`) are in its `docs/protocol.md` ("Automatic game modes"); the
+catalogue model is `lsr/lg-domain` (`docs/modes.md`), version 0.1.0-alpha.8.
+
+## Three levels, one model
+
+| What staff see | In the model | Example |
+|---|---|---|
+| **base mode** (Deathmatch, Team deathmatch, Barvičky, other special ones) | a `GameMode`; linked to its `game_modes` row | Team deathmatch |
+| **named mode**: the base mode with some settings changed | a `Preset` of that `GameMode`; the base mode's own values are its first named mode | "13 minutes, with mines" |
+| **variations**: changes for one game | adjustments of the settings the mode marks adjustable, and `mines` where the mode has `podSwitch` | 8 minutes, hit streak after 4, with mines |
+
+There is no other model. A named mode saved by an arena is a preset (`saved-<number>`) in the arena's fork; its other
+differences from the release are the same fork's overrides. A named mode that needs other special rules or other raw
+console columns than its base mode is a base mode of its own.
+
+Editing happens in LAC only. The central definitions come with each release. Arenas are free to change settings; the
+arenas we maintain keep the release's values (no fork).
+
+**Tournament modes are not in the catalogue.** They are made by hand on the console before each tournament, loaded by
+name by the tournament module, have no variations and are not synced; their integration comes after 1.0. LAC never
+changes or deletes them, the first cleaning included.
+
+## How a system loads
+
+Two settings per system:
+
+| `devices.console_styles` | `devices.automatic_modes` | The new game page offers | A load |
+|---|---|---|---|
+| `arena` (default): the arena's own styles | off | today's modes and variations | as today |
+| `release`: the console was set up by LAC | off | named modes | the named mode's **plain style**, unchanged |
+| `release` | on | named modes and their variations | the base mode's **working style** `LAC-<CODE>` with every setting of the game |
+
+- `automatic_modes` needs `release`, an EVO-6 console, control by `lac-agent`, the `profileWriter` capability and the
+  unified game tables. When one of the last three is missing at a load, the load goes by the plain style and the page
+  says why.
+- EVO-5 stays on `arena`; the server refuses the rest, not only the page.
+- A `LAC-` style is never loaded without settings; every load sends the whole definition.
+- With `arena`, loads are unchanged byte for byte.
+
+## Parts and what each owns
+
+Nobody edits another part's classes or tables; they use the interfaces below.
+
+| Part | Owns |
+|---|---|
+| catalogue | `App\Modes\*` except `SystemModes` (new), `App\Game\Infrastructure\DibiModeCatalogue`, `config/modes/central.json`, `config/migrations/modes.neon`, `App\Cli\Commands\Modes\*` |
+| screens | settings pages of modes, named modes, pods and the console; `App\Modes\SystemModes` and the two `devices` columns; `ConsoleProgramSettings`, `systems.latte` |
+| load | `App\Tools\GameLoading\*`, `App\Tools\Console\*`, `App\Agent\Commands\*`, `App\Game\Application\LoadSnapshotRecorder`, the control endpoints |
+| page | `assets/js/game-form/`, `assets/js/new-game/`, the new game components, `NewGame::modes()` |
+| results | the imports, `App\Game\Application\UnifiedImport`, `LegacyFormat\*`, every reader of the ranking rule, result pages, prints, gate, live screen |
+| LaserLiga | its import and ranks (last section) |
+
+## Data (catalogue part)
+
+### Central definitions: `config/modes/central.json`
+
+Written from the mode cards, shipped with the release, read into `mode_catalogue` (`origin` `central`, `arena_id` NULL)
+at installation and update.
+
+```json
+{"format": "lac-modes/1",
+ "legacy": {"Team deathmatch": {"code": "tdm", "preset": null}, "T.M.A": {"code": "tdm", "preset": "tma"},
+            "T.M.A - solo": {"code": "dm", "preset": "tma"}},
+ "modes": [
+  {"code": "tdm", "name": "Team deathmatch", "description": "Text for players.", "type": "TEAM", "systems": ["evo6"],
+   "rankable": true, "public": true, "title": "TDM", "podSwitch": true, "audience": "public", "audienceReason": "",
+   "settings": {
+     "playTime": {"value": 15, "mark": "adjustable", "min": 1, "max": 60, "rankNeutral": true, "rankMin": 5, "rankMax": 20, "rankMinPerMinute": null},
+     "hitTime":  {"value": 5, "mark": "adjustable", "min": 1, "max": 60, "rankNeutral": true, "rankMin": 3, "rankMax": 10, "rankMinPerMinute": null},
+     "ammo":     {"value": 9999, "mark": "adjustable", "min": 0, "max": 9999, "rankNeutral": true, "rankMin": null, "rankMax": null, "rankMinPerMinute": 70},
+     "lives":    {"value": 999, "mark": "adjustable", "min": 1, "max": 999, "rankNeutral": false, "rankMin": null, "rankMax": null, "rankMinPerMinute": null}},
+   "presets": {"13min-mines": {"code": "13min-mines", "name": "13 minutes, with mines", "description": "", "title": "TDM 13 MINY",
+                            "settings": {"playTime": 13}, "podOverrides": {"mine": {"type": 1, "team": null}},
+                            "public": true, "rankable": true, "audience": null, "audienceReason": ""}},
+   "pods": [{"role": "mine", "type": 0, "team": 6}],
+   "rules": [], "advanced": {"evo6": {"ConsoleColumnWithoutAName": 1}}}
+]}
+```
+
+Exactly `GameMode::toArray()`. The file must pass `ModeResolver::problems()` (a test reads it), every mode and named mode
+has a `title`, titles are unique across the file, and `advanced` holds every console column no setting names, so that a
+style can be built from the definition alone.
+
+- **`legacy`**: which `game_modes` row (by its name) stands for which base and named mode. The rows stay: pages, filters,
+  history, the mode's own rules and screens (100 nábojů) and LaserLiga keep naming them. A named mode without a row of
+  its own is stored under its base's row.
+- **Pod types** are the catalogue's numbers: 0 off, 1 mine, 4 base (8 capture base). Each arena's `podpresets.lmx`
+  numbers them its own way (`PodSlot::$types`; for example `{0: 1, 1: 2}` or `{0: 0, 1: 1}`), set per arena, never in
+  this file. "BM" in the old titles means without mines.
+- **Defaults:** the deathmatch family is 15 minutes without mines (mine pods at type 0, `podSwitch` true); an arena may
+  change its own default.
+- **`audience`**: `public`, or `groups` (booked clubs and camps only, with `audienceReason` for the staff). A named mode
+  without one follows its mode. `public` (self-service) may be true only for a `public` audience. CSGO, Barvičky and
+  Apokalypsa are for `groups`.
+- **Barvičky** hides the starting teams by default.
+- **Assisted** on the console (`assistOn`, `assistDoubleHits`) means the players whom staff or LAC mark special take two
+  lives, for the whole game; **showdown** (`showdownOn`, `showdownMinutes`) is the last minutes with their own rules.
+  Both are settings of the mode. Gladiator uses the assist: LAC marks every player special.
+
+### What counts for the rankings
+
+`ModeResolver` decides it: the mode and the named mode are rankable, every variation changes only rank-neutral
+settings, and every setting with a ranked range (`rankMin`, `rankMax`, `rankMinPerMinute`) is inside it. In the central
+definitions: play time 5 to 20 minutes, mines on or off (both), hit streak and friendly fire count; ammunition of at
+least 70 shots per minute of play time (`ammo.rankMinPerMinute` 70: 1,050 in 15 minutes; reload settings are neutral,
+so T.M.A.'s reloading, five pulls of the trigger, is a variation, on by default); back in the game after 3 to 10 seconds;
+lives do not. **Points never decide**: ranks are computed from skills, so no points setting takes a game out, whatever its
+value and whoever set it, and points need no range.
+Revolver, gladiator, rock-paper-scissors, survival and limited ammunition are not rankable modes. Games stored before
+keep what they have. `ammoClips` (how one reloads) is rank-neutral; `ammoAsClips` and `virtualAmmoClips` (magazines and
+their rounds) are not, since they can leave a player fewer shots than `ammo` says.
+
+**An arena's own values** follow the same rule per setting, so the central definition says what an arena may set and
+still count: a rank-neutral setting, inside its ranked range if it has one, also when it is fixed per game, and any
+points. Mines as the default count. A setting that is not rank-neutral, changed in an arena's fork, takes that arena's mode out of the
+rankings (a named mode the arena adds or changes: only that one), unless the owner approves it. This concerns consoles
+set up by LAC; an arena on its own styles counts as today.
+
+### Tables
+
+`mode_catalogue`, `mode_forks`, `arena_pods`, `mode_load_snapshots`, `game_snapshots` exist. One LAC is one arena:
+`arena_id` is NULL everywhere.
+
+- `mode_forks.definition` = `ModeFork::toArray()`; the effective mode is `$fork->apply($central)`.
+- `arena_pods`: slot 0–7, name, location, installed, role (`mine`, `base-top`, `base-bottom`, `bonus`), `types` (JSON,
+  the arena's preset numbers). The pods page pre-fills names from the `MineName` columns of a reading of the console's
+  styles and asks for the numbers.
+
+New, in `config/migrations/modes.neon`:
+
+| Table | Columns | Holds |
+|---|---|---|
+| `game_mode_codes` | `id_mode` int unsigned PK, `code` varchar(64), `preset` varchar(64) NULL | which base and named mode a `game_modes` row is (from `legacy`) |
+| `console_release_styles` | `id_system` int unsigned, `title` varchar(40), `code` varchar(64), `preset` varchar(64) NULL, `hash` char(64), `synced_at` datetime; PK (`id_system`,`title`) | the styles last written to the console; `hash` of the written settings |
+| `console_style_backups` | `id` PK, `id_system` int unsigned, `taken_at` datetime, `export` longtext | the console's styles as read before a change |
+
+The working style of a base mode is titled `LAC-` and its code in capitals. A console holds the plain styles (one per
+named mode), the working styles and the styles people make by hand (tournaments), at most 98 together. LAC's own set
+leaves at least 10 places free; a set that would not is refused. No title of LAC's may equal a hand-made one.
+
+### Interfaces
+
+```php
+namespace App\Modes;
+
+use App\Models\System;
+use Lsr\LgDomain\Mode\{GameMode, ResolvedMode, SettingDifference};
+use Lsr\LgDomain\Mode\Fork\ModeFork;
+use Lsr\LgDomain\Mode\Pod\PodLayout;
+
+interface ArenaModes {
+    /** @return array{mode: GameMode, preset: ?string}|null What a `game_modes` row stands for; null = none */
+    public function forRow(int $modeId): ?array;
+    /** The row a game of the named mode is stored under: its own, else the base mode's */
+    public function rowOf(string $code, ?string $preset): ?int;
+    /** @return array<string, GameMode> All effective definitions, by code */
+    public function all(): array;
+    public function layout(): PodLayout;
+    public function workingStyle(GameMode $mode): string;
+    /** The plain style on the console that holds the named mode; null when it is not written there */
+    public function plainStyle(System $system, GameMode $mode, ?string $preset): ?string;
+    /** @return array{modeId: int, code: string, preset: ?string}|null What a style of the console stands for */
+    public function ofStyle(System $system, string $title): ?array;
+    /** What to offer when the game cannot be written: the plain style and how it differs from what was wanted */
+    public function fallback(System $system, GameMode $mode, ?string $preset, ResolvedMode $wanted): ?Fallback;
+}
+
+final readonly class Fallback {
+    /**
+     * @param ?string $preset Of the style offered; another than asked when that one is not on the console
+     * @param list<SettingDifference> $differences expected = wanted, observed = what the style plays
+     */
+    public function __construct(public string $title, public ?string $preset, public array $differences) {}
+}
+
+interface ModeEditor {
+    public function central(string $code): ?GameMode;
+    public function fork(string $code): ?ModeFork;
+    public function saveFork(ModeFork $fork): void;
+    public function saveLayout(PodLayout $layout): void;
+}
+
+interface ConsoleStyleSet {
+    /** @return list<array{title: string, code: string, preset: ?string, settings: array<string, string>}> Every style the console should hold, plain and working */
+    public function wanted(System $system): array;
+    /** @return array{add: list<string>, change: list<string>, remove: list<string>} Against what LAC last wrote; `remove` holds only titles LAC wrote */
+    public function changes(System $system): array;
+    /** @return list<array{title: string, remove: bool, kept: bool}> The first cleaning: every style of the console; `kept` (tournament styles) cannot be removed */
+    public function cleaning(System $system): array;
+    /** @param list<string> $removed */
+    public function written(System $system, array $removed): void;
+}
+
+interface SystemModes {
+    public function releaseStyles(System $system): bool;
+    /** Null = automatic can be used; else why not: `evo5`, `off`, `ownStyles`, `noProgram`, `noWriter`, `legacyTables` */
+    public function automaticUnavailable(System $system): ?string;
+}
+```
+
+A setting of a style is `ResolvedMode::styleSettings()` of the mode or named mode; a working style holds the base mode's.
+A named mode an arena saves gets a `title` of its own so that it has a plain style: printable ASCII, at most 40
+characters, without `{ } # , " [ ]`, not beginning with `LAC-`, unique without regard to case.
+`fallback()` offers the plain style of the named mode, or of the base mode when that named mode is not on the console.
+
+## Setting a console up (screens and load parts)
+
+1. Read the styles (`styles` command) and keep them in `console_style_backups`; the program copies the database before
+   it changes anything.
+2. The first time only, the **cleaning list** (`cleaning()`): every style the console holds, each marked to be deleted,
+   except the tournament styles (titles with `TURNAJ`), which are listed as kept and cannot be ticked. A person approves
+   the list; nothing not ticked is deleted.
+3. With no game loaded or running, a person confirms and LAC stops the console through the program.
+4. `sync` with `styles` = `ConsoleStyleSet::wanted()` and `remove` = the approved titles; the console is started again.
+5. `written()`; the system's `console_styles` becomes `release`.
+
+Later changes of definitions (an update, a named mode saved): when only values change, `sync` while the console is ready;
+when styles are added or removed, steps 3 and 4 with `remove` holding only titles LAC wrote before. A style somebody made
+by hand is never in it. The console page shows what waits (`changes()`); LAC never stops the console by itself.
+
+**The way back** is the database backup (console closed) with `console_styles` back to `arena`, or with the previous LAC.
+Style changes made after the backup are lost, as are the high scores the console shows per style.
+
+## The load (load part)
+
+- `release` and automatic: `ModeResolver::resolve(mode, system, preset, adjustments, layout)`; the console command gets
+  `mode` = `workingStyle()`, `settings` = `styleSettings()`. Beside `0000.game` the loader writes `0000.settings.json`,
+  `{"style": "LAC-TDM", "settings": {…}}`; any other load deletes it. The gateway sends `settings` only when `style`
+  equals the title it loads.
+- `release`, not automatic (or automatic unavailable): `mode` = `plainStyle()`, no settings; variations are refused.
+- The tournament module's load names a style made by hand: sent as it is, no settings, on either setting.
+- Meta of the game (it comes back in the result file): `meta.mode` stays the title sent (the hash is made of it);
+  `release` loads add `meta.setup`:
+
+```json
+{"v": 1, "modeId": 1, "code": "tdm", "preset": "13min-bm", "presetName": "13 minutes, without mines",
+ "adjust": {"lives": 5}, "notRanked": true, "reasons": ["lives"]}
+```
+
+`modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `reasons` =
+`ResolvedMode::$unrankedBy`; `notRanked` = `! isRankable()`.
+- `LoadSnapshotRecorder` records `ResolvedMode::snapshot()` under the load id (`hash`-`loadTime`).
+- Commands `prepare`, `styles`, `sync`; timeouts: 50 s for `load`/`loadStart` with settings and `prepare`, 15 s for
+  `styles`, 65 s for `sync`; `AgentReply` keeps `settings` and `export`. LAC sends `prepare` between games, when the next
+  game is chosen and the console stands by.
+
+### With the page (load ↔ page)
+
+- `NewGame::modes()` adds to a mode of a `release` system:
+  `setup: {rankable, podSwitch, named: [{preset: string|null, name, description, settings, pods, rankable, public,
+  audience, audienceReason, plain: bool}], adjustable: [{key, label, type, min, max, rankNeutral, rankMin, rankMax}]}`
+  (`adjustable` empty and `podSwitch` false when not automatic). A mode for `groups` is marked "Jen pro kroužky a
+  tábory" on the staff's page and never offered in self-service.
+- The load form adds `preset: string|null` and `adjust: {<key>: value}` (`mines: true|false` among them).
+- `/api/game/load/{system}` answers, besides today's values,
+  `setup: {automatic: bool, why: string|null, notRanked: bool, reasons: []}`.
+- A failed automatic load answers `fallback: {settings: "notWritten"|"unconfirmed"|"written", message, title,
+  preset: string|null, differences: [{key, label, wanted, got}]}`. The page never loads it by itself; accepting it is a
+  load of the plain style (`settings: "written"` also offers a retry that writes nothing).
+- `POST /control/prepare/{system}`, the body of a load; answers `{prepared: bool}`.
+- "Save as a named mode" posts the current choice; the screens part's endpoint stores it in the fork.
+
+## Results and ranks (results part)
+
+- Mode, named mode and mark of a `release` game come from `meta.setup` and the load's snapshot, never from the title.
+  Code that reads a title (`LiveModeNames`, `LiveRules::isColourGame()`, `Game::COLOUR_CHANGING_TITLE`, the base sides
+  of Zakladny) reads `meta.setup` first.
+- At import `ObservedSettings` and the file's `MINESTYLE` lines (`ObservedPod::fromResultArguments()` with the file's
+  firmware) are compared with the snapshot as `ModeAssigner` does: a difference that does not keep the rank marks the
+  game. A hand start gives `ModeAssigner` the arena's pods.
+- A hand start on the console of a plain style: `ofStyle()` gives mode and named mode; marked when its definition is not
+  rankable.
+- A tournament style, or any other made by hand: as today, the mode from the words of its title, not marked.
+- A hand start of a `LAC-` style without load data: matched by its settings (`ModeMatcher`, which compares again without
+  the points when nothing matches with them, so an arena's or a hand-changed point value takes nothing out) and by the
+  arena's pods (other pods than the mode's: the game keeps the mode and is marked; a mine switched where the mode may
+  switch its mines is not "other"). No match: no mode, staff choose, marked (a working style holds whatever the last
+  load left in it).
+- Results of games from before keep their stored mode. A result file with an old style's title is recognised as today
+  (words of `game_modes-names` in the title), whether the style still exists or not.
+- `Game::$notRanked` is decided when a game is first stored (`meta.setup.notRanked`, the comparison, or an unrankable
+  definition of its base mode) and kept by a repeated import.
+- **The rule** is `Lsr\LgDomain\Game\RankingRule`: counts = mode ranked and game not marked. Readers that ask only the
+  mode's flag today: `Game/Infrastructure/GameFilterSql`, `DibiRegressionData`, `LegacyRegressionModels`,
+  `SwitchedRegressionStatCalculator`, `GameModels/Tools/Lasermaxx/RegressionStatCalculator`, `Gate/Widgets/WithGameIds`,
+  `Gate/Screens/MonthStats/*`, `Game/Application/View/ModeView`. A marked game is used to fit no model; its skill is
+  still computed and shown.
+
+## For LaserLiga
+
+LaserLiga takes games by `POST /api/games` (`src/Controllers/Api/GamesImport.php`,
+`src/Models/DataObjects/Import/GameImportDto.php`). LAC sends in the game object:
+
+| Field | Type | |
+|---|---|---|
+| `notRanked` | bool, sent only as `true` | the game does not count; LAC sends it every time the game is sent while it holds |
+| `metaData.setup` | object as above | named mode and variations, for the game page |
+
+LaserLiga stores `notRanked` with the game, in `not_ranked` of the unified and of the legacy tables, clears it when a
+game arrives without it, and asks `RankingRule` wherever only the mode's flag decides. It must also take the mode of a game
+with `metaData.setup` from `mode.name`: today the title wins there, and the release's titles name no mode. **An arena may not make a marked game
+before the LaserLiga it sends to does this**: today's LaserLiga ignores the field and counts the game.

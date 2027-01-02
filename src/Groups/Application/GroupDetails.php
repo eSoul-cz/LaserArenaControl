@@ -18,7 +18,6 @@ use App\Groups\Application\View\QueuedGame;
 use App\Groups\Application\View\Side;
 use App\Groups\Application\View\Suggested;
 use App\Groups\Application\View\Team;
-use App\Groups\Domain\NameKey;
 use App\Groups\Domain\NextPair;
 use App\Groups\Domain\NextPairTeam;
 use App\Groups\Domain\Owed;
@@ -336,7 +335,7 @@ final readonly class GroupDetails
         // Two who played one game, stand in one team or in one prepared game are certainly two
         $together = [...$turns, ...array_values($teamPeople)];
         $similar = [];
-        foreach (SimilarNames::among($names, $distinct, self::namesakes($members)) as $id => $others) {
+        foreach (SimilarNames::among($names, $distinct) as $id => $others) {
             $others = array_values(array_filter(
                 $others,
                 static fn (int $other): bool => array_find(
@@ -455,30 +454,6 @@ final readonly class GroupDetails
         }
 
         return $last;
-    }
-
-    /**
-     * Who came by phone under a name the group had already: two children, or the same one twice.
-     *
-     * @param array<int,MemberRow> $members
-     *
-     * @return list<array{int,int}>
-     */
-    private static function namesakes(array $members): array {
-        $pairs = [];
-        foreach ($members as $id => $member) {
-            if ($member->addedBy !== 'phone' || ! ctype_digit((string) $member->label)) {
-                continue;
-            }
-            $name = NameKey::of($member->name);
-            foreach ($members as $other => $namesake) {
-                if ($other !== $id && NameKey::of($namesake->name) === $name) {
-                    $pairs[] = [$id, $other];
-                }
-            }
-        }
-
-        return $pairs;
     }
 
     /**

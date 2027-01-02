@@ -11,7 +11,6 @@ use App\GameModels\Game\Player;
 use App\GameModels\Game\PlayerTrophy;
 use App\Helpers\Gender;
 use App\Services\GenderService;
-use App\Services\NameInflectionService;
 use Lsr\Logging\Exceptions\DirectoryCreationException;
 use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
@@ -104,7 +103,7 @@ class TrophyHighlight extends GameHighlight
                     domain: 'highlights',
                 ),
                 '@' . $name . '@',
-                '@' . $name2 . '@<' . NameInflectionService::accusative($name2) . '>',
+                '@' . $name2 . '@',
             );
         }
         if ($this->value === 'favouriteTargetOf') {
@@ -122,7 +121,7 @@ class TrophyHighlight extends GameHighlight
                     domain: 'highlights',
                 ),
                 '@' . $name . '@',
-                '@' . $name2 . '@<' . NameInflectionService::genitive($name2) . '>',
+                '@' . $name2 . '@',
             );
         }
         return sprintf(

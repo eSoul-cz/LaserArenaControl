@@ -87,6 +87,22 @@ final class SessionGroupTabletTest extends TestCase
     }
 
     #[Test]
+    public function accounts_of_one_name_are_told_apart_by_a_part_of_their_e_mail(): void {
+        DB::insert(Player::TABLE, ['code' => '1-TWIN1', 'nickname' => 'Dvojník', 'email' => 'jan.novak@example.invalid']);
+        DB::insert(Player::TABLE, ['code' => '1-TWIN2', 'nickname' => 'dvojnik', 'email' => 'jan@example.invalid']);
+        DB::insert(Player::TABLE, ['code' => '1-TWIN3', 'nickname' => 'Dvojice', 'email' => 'dva@example.invalid']);
+        $token = $this->send(SessionGroupWorld::birthday(games: 0), $this->register('Herna'));
+
+        $found = $this->tablet('GET', '/public/tablet/group/players?search=Dvoj', $token);
+
+        self::assertEqualsCanonicalizing(
+            ['ja…k@example.invalid', 'j…@example.invalid', null],
+            array_column($found, 'email'),
+        );
+        self::assertSame(null, array_column($found, 'email', 'nickname')['Dvojice']);
+    }
+
+    #[Test]
     public function the_tablet_finds_players_by_name_without_their_accounts_and_adds_them_by_a_reference(): void {
         DB::insert(Player::TABLE, [
             'code' => '1-TABL1', 'nickname' => 'Hledaná', 'email' => 'tajna@example.invalid', 'birthday' => '2015-05-05',
@@ -107,7 +123,9 @@ final class SessionGroupTabletTest extends TestCase
             $this->refused(401, 'GET', '/public/tablet/group/players?search=Hled', token: 'nothing');
             $found = $this->tablet('GET', '/public/tablet/group/players?search=Hled', $token);
             self::assertSame(['Hledaná', 'Hledač'], array_column($found, 'nickname'));
-            self::assertSame(['nickname', 'account'], array_keys($found[0]));
+            // Two accounts of different names: nothing of either account is shown
+            self::assertSame(['nickname', 'account', 'email'], array_keys($found[0]));
+            self::assertSame([null, null], array_column($found, 'email'));
             self::assertStringNotContainsString('TABL', implode(' ', array_column($found, 'account')));
             self::assertSame([], $this->tablet('GET', '/public/tablet/group/players?search=Hl', $token));
             self::assertSame([], $this->tablet('GET', '/public/tablet/group/players?search=tajna@', $token));

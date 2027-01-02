@@ -158,20 +158,46 @@ final readonly class PhoneJoin
         }
     }
 
-    /** @return array{name:string,teams:list<array{id:int,name:string}>,vests:list<int>} */
+    /**
+     * What phones are shown of the group, and what a typed name is checked against: names and teams, and nothing of money,
+     * stars or notes. The account code and the entry that made a person are for the check; no phone is shown them.
+     *
+     * @return array{name:string,teams:list<array{id:int,name:string}>,people:list<array{name:string,team:int|null,code:string|null,entry:int|null}>,vests:list<int>}
+     */
     private function group(GroupRow $group): array {
         $teams = [];
+        $teamOf = [];
+        $teamPeople = $this->repository->teamPeople($group->id);
         foreach ($this->repository->teams($group->id) as $team) {
             if ($team->retired_at === null) {
                 $teams[] = ['id' => (int) $team->id, 'name' => (string) $team->name];
+                foreach ($teamPeople[(int) $team->id] ?? [] as $personId) {
+                    $teamOf[$personId] = (int) $team->id;
+                }
             }
+        }
+        $entryOf = [];
+        foreach ($this->links->entries($group->id) as $entry => $row) {
+            if ($row->owned && $row->member_id !== null) {
+                $entryOf[(int) $row->member_id] = $entry;
+            }
+        }
+        $people = [];
+        foreach ($this->repository->members([$group->id]) as $member) {
+            $people[] = [
+                'name'  => $member->displayName(),
+                'team'  => $teamOf[$member->id] ?? null,
+                'code'  => $member->code,
+                'entry' => $entryOf[$member->id] ?? null,
+            ];
         }
         $system = System::getDefault();
 
         return [
-            'name'  => $group->name,
-            'teams' => $teams,
-            'vests' => $system === null
+            'name'   => $group->name,
+            'teams'  => $teams,
+            'people' => $people,
+            'vests'  => $system === null
                 ? []
                 : array_values(array_map(static fn (Vest $vest): int => (int) $vest->vestNum, Vest::getForSystem($system))),
         ];
@@ -185,7 +211,7 @@ final readonly class PhoneJoin
      * @throws JsonException
      */
     private function send(string $method, string $path, ?array $body = null): array {
-        // Names, account codes and the address of the code go to and fro every few seconds: none of it into a log
+        // Every few seconds: not listed in the log of calls
         $response = $this->api->unloggedClient()->request(
             $method,
             $path,
@@ -197,7 +223,7 @@ final readonly class PhoneJoin
     }
 
     private function log(GuzzleException | JsonException $e): void {
-        // Not the exception itself: its message holds the request
+        // Only what failed: this repeats as long as LaserLiga is out of reach
         Telemetry::logger(LOG_DIR, 'groups')->warning(
             'Joining by phone: LaserLiga cannot be reached (' . $e::class . ', ' . $e->getCode() . ').',
         );

@@ -34,6 +34,7 @@ live:
 	incomplete: 'Neúplné údaje od %{since}'
 	unscored: 'U této hry se body živě nepočítají'
 	approx: 'Živé údaje jsou orientační, ne všechny zásahy dorazí. Platí výsledky po hře.'
+	noLiveHits: 'Tato konzole během hry neposílá zásahy ani body. Výsledky uvidíte po hře.'
 	hitCount: 'Zásahy v přenosu'
 	lost: 'Ztracené události'
 	dropped: 'Zahozené události'

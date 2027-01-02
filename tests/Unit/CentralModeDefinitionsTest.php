@@ -122,6 +122,26 @@ final class CentralModeDefinitionsTest extends TestCase
     }
 
     #[Test]
+    public function only_captures_extra_guns_are_no_players(): void {
+        self::assertSame(['capture' => [3, 5]], CentralDefinitions::fromFile(ROOT . 'config/modes/central.json')->noPlayerColors);
+    }
+
+    #[Test]
+    public function a_row_named_as_older_arenas_name_it_stands_for_its_mode(): void {
+        $codes = CentralDefinitions::fromFile(ROOT . 'config/modes/central.json')->codesOfRows([
+            ['id' => 1, 'name' => 'Team Survival', 'type' => 'TEAM'],
+            ['id' => 2, 'name' => 'Týmový survival', 'type' => 'TEAM'],
+            ['id' => 3, 'name' => 'Zakladny', 'type' => 'TEAM'],
+            ['id' => 4, 'name' => '100 naboju', 'type' => 'SOLO'],
+            // A name of one mode is that mode, whatever type the old row has
+            ['id' => 5, 'name' => 'Barvičky', 'type' => 'SOLO'],
+        ]);
+
+        self::assertSame(['survival-team', 'survival-team', 'zakladny', 'dm', 'barvicky'], array_column($codes->codes, 'code'));
+        self::assertSame([], $codes->unknown);
+    }
+
+    #[Test]
     public function a_mode_that_is_not_ready_is_kept_but_not_offered(): void {
         $data = json_decode((string) file_get_contents(ROOT . 'config/modes/central.json'), true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($data);

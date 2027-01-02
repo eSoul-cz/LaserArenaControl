@@ -51,6 +51,9 @@ final class CatalogueSeeder implements InstallInterface
             foreach ($codes->ambiguous as $id => $name) {
                 self::printWarning('The game mode row ' . $id . ' "' . $name . '" could stand for several modes of the release; it stands for none.', $output);
             }
+            foreach ($codes->unknown as $id => $name) {
+                self::printInfo('The game mode row ' . $id . ' "' . $name . '" is no mode of the release; it keeps working as it is.', $output);
+            }
         } catch (Throwable $e) {
             self::printException($e, $output);
             return false;

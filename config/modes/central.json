@@ -14,6 +14,8 @@
 		"Barvičky": {"code":"barvicky","preset":null},
 		"Apokalypsa": {"code":"apokalypsa","preset":null},
 		"Survival": [{"code":"survival-team","preset":null},{"code":"survival-solo","preset":null}],
+		"Team Survival": {"code":"survival-team","preset":null},
+		"Týmový survival": {"code":"survival-team","preset":null},
 		"Kámen, Nůžky, Papír": {"code":"knp","preset":null},
 		"Capture": {"code":"capture","preset":null},
 		"Gladiátor": {"code":"gladiator","preset":null}
@@ -1096,7 +1098,8 @@
 			"rules": [],
 			"advanced": {
 				"evo6": {"ArmedColor":15,"StartColor":15,"PlayColor":15,"HitColor":15,"GameoverColor":15,"ReactionOn":true,"FlashStrobe":true,"Anonym":false,"DisplayLight":true,"AckHits":true,"DimmedLeds":true,"GreenTeamLaser":false,"GunSensor":true,"FrontSensor":true,"BackSensor":true,"ShoulderSensor":true,"EffectOnArmed":false,"EffectOnPlay":false,"EffectOnGameOver":false,"EffectOnStart":false,"EffectOnStartEnd":false,"EffectOnPlayEnd":false,"EffectArmed":" ","EffectPlay":" ","EffectGameOver":" ","EffectStart":" ","EffectStartEnd":" ","EffectPlayEnd":" ","MusicOnArm":false,"MusicOnPlay":false,"MusicOnGameover":false,"Mp3Arm":" ","Mp3Play":" ","Mp3Gameover":" ","DimmedArmed":false,"SwatLaserOn":false,"ForceLasersOff":false,"MusicOnStart":false,"Locked":false,"VipFlash":9,"AssistIgnoreFrontTrigger":false,"AssistHitTime":3,"AssistIgnoreTeamHitScores":true,"AssistHitTimeOn":false,"ActivityActiveLeds":0,"ShowdownLeds":0,"SampleTable":255,"TerminateCompound":0,"SpecialPacksBlinkArmed":true,"VipTerminate":1,"AssistMakeTenfoldHits":false,"AssistMakeBazookaHits":false,"VipMakeDoubleHits":false,"VipMakeTenfoldHits":false,"SpecialShotSound":0,"VipMessageSilent":true,"VampireRainbow":false,"VipMessageHitDuration":2,"VipMessageKillDuration":0}
-			}
+			},
+			"noPlayerColors": [3,5]
 		},
 		{
 			"code": "gladiator",

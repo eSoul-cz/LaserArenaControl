@@ -18,7 +18,6 @@ use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\ModeResolver;
 use Lsr\LgDomain\Mode\Pod\PodLayout;
 use Lsr\LgDomain\Mode\Pod\PodRole;
-use Lsr\LgDomain\Mode\Pod\PodUse;
 use Lsr\LgDomain\Mode\ResolvedMode;
 use Lsr\LgDomain\Mode\Setting\SettingType;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
@@ -30,9 +29,6 @@ use stdClass;
  */
 final readonly class LoadSetup
 {
-    /** The catalogue's pod type of a capture base (docs/automatic-modes.md) */
-    private const int CAPTURE_POD = 8;
-
     private ModeResolver $resolver;
 
     public function __construct(
@@ -76,13 +72,8 @@ final readonly class LoadSetup
             throw new InvalidArgumentException('The mode ' . $mode->code . ' has no named mode ' . $preset . '.');
         }
         $why = $this->systems->automaticUnavailable($system);
-        $layout = $this->modes->layout();
-        // A console holds no style of a Capture mode while the arena has no number for its capture pods, and the
-        // catalogue's number must never be written into it instead
-        if (array_any($mode->pods, static fn (PodUse $use): bool => $use->type === self::CAPTURE_POD)
-            && ReleaseStyles::of([$mode], $layout)['styles'] === []) {
-            throw $this->notOnConsole($mode);
-        }
+        // A pod preset the arena has not numbered must never be written with the catalogue's number instead
+        $layout = ReleaseStyles::numbered($this->modes->layout());
         try {
             // Accepting the offered plain style: no variations, and the named mode the offer named
             if (filter_var($data['plain'] ?? false, FILTER_VALIDATE_BOOL)) {
@@ -98,6 +89,10 @@ final readonly class LoadSetup
             $wanted = $adjust === [] ? $unchanged : $this->resolve($mode, $preset, $adjust, $layout);
             $changed = $this->changed($unchanged, $adjust);
             if ($why === null) {
+                if (ReleaseStyles::lacksPodNumber($wanted)) {
+                    // The console holds no style of such a game either
+                    throw new InvalidArgumentException('The arena has not said the number of a pod preset the game needs. Set the pods in the settings.');
+                }
                 return $this->setup($modeId, $mode, $preset, $changed, $wanted, $this->modes->workingStyle($mode), $wanted->styleSettings(), $why);
             }
             $title = $this->modes->plainStyle($system, $mode, $preset);

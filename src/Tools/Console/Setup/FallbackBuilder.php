@@ -6,6 +6,7 @@ namespace App\Tools\Console\Setup;
 
 use App\Models\System;
 use App\Modes\ArenaModes;
+use App\Modes\ReleaseStyles;
 use App\Modes\SettingLabels;
 use Lsr\LgDomain\Exception\InvalidModeSettings;
 use Lsr\LgDomain\Game\System as GameSystem;
@@ -41,7 +42,7 @@ final readonly class FallbackBuilder
         try {
             $preset = is_string($preset) ? $preset : null;
             $wanted = new ModeResolver(StandardSettings::schema())
-                ->resolve($mode, GameSystem::Evo6, $preset, $adjust, $this->modes->layout());
+                ->resolve($mode, GameSystem::Evo6, $preset, $adjust, ReleaseStyles::numbered($this->modes->layout()));
             $fallback = $this->modes->fallback($system, $mode, $preset, $wanted);
         } catch (InvalidModeSettings) {
             // The modes changed since the load: nothing to compare with, only a retry is left

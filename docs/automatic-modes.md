@@ -86,12 +86,16 @@ Exactly `GameMode::toArray()`. The file must pass `ModeResolver::problems()` (a 
 has a `title`, titles are unique across the file, and `advanced` holds every console column no setting names, so that a
 style can be built from the definition alone.
 
-- **`legacy`**: which `game_modes` row (by its name) stands for which base and named mode. The rows stay: pages, filters,
+- **`legacy`**: which `game_modes` row (by its name, case aside) stands for which base and named mode. A name that
+  several modes have (a team and a solo row both called "Survival") gets a list `[{code, preset}, …]`, and the row's type
+  decides; a row that stays ambiguous stands for no mode, and the install says so. The rows stay: pages, filters,
   history, the mode's own rules and screens (100 nábojů) and LaserLiga keep naming them. A named mode without a row of
   its own is stored under its base's row.
 - **Pod types** are the catalogue's numbers: 0 off, 1 mine, 4 base (8 capture base). Each arena's `podpresets.lmx`
   numbers them its own way (`PodSlot::$types`; for example `{0: 1, 1: 2}` or `{0: 0, 1: 1}`), set per arena, never in
   this file. "BM" in the old titles means without mines.
+- **Pod roles:** a slot has one role. The two bases of an arena are two of its mine pods: give them `base-top` and
+  `base-bottom`, and a mode that names no base has its mines there too. A slot the mode uses is set also when it is off.
 - **Defaults:** the deathmatch family is 15 minutes without mines (mine pods at type 0, `podSwitch` true); an arena may
   change its own default.
 - **`audience`**: `public`, or `groups` (booked clubs and camps only, with `audienceReason` for the staff). A named mode
@@ -142,6 +146,10 @@ New, in `config/migrations/modes.neon`:
 The working style of a base mode is titled `LAC-` and its code in capitals. A console holds the plain styles (one per
 named mode), the working styles and the styles people make by hand (tournaments), at most 98 together. LAC's own set
 leaves at least 10 places free; a set that would not is refused. No title of LAC's may equal a hand-made one.
+
+`bin/console modes:import <export>` compares an export of a console's styles with the modes and proposes the pods;
+it saves only with `--approve`. `modes:cleaning` lists the first cleaning, `modes:styles` what the console should hold
+and what waits. None of them touches the console.
 
 ### Interfaces
 

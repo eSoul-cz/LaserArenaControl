@@ -4,7 +4,7 @@
     "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
     "This file is @generated automatically"
   ],
-  "content-hash": "f970797174a211d735db3ef4e44293e9",
+  "content-hash": "d57811553252230ab2f179b75797aa6f",
   "packages": [
     {
       "name": "ayesh/php-timer",
@@ -2148,16 +2148,16 @@
     },
     {
       "name": "lsr/lg-domain",
-      "version": "v0.1.0-alpha.7",
+      "version": "v0.1.0-alpha.8",
       "source": {
         "type": "git",
         "url": "git@github.com:eSoul-cz/LaserGameDomain.git",
-        "reference": "3c3197686610351a3f59a60b9073ac4fb2c327a1"
+        "reference": "8a6cd6bd8641ae0fbe213bb4678215b9c0f2d0b2"
       },
       "dist": {
         "type": "tar",
-        "url": "https://packages.esoul.cz/dist/lsr/lg-domain/lsr-lg-domain-v0.1.0-alpha.7-6ddd67.tar",
-        "reference": "3c3197686610351a3f59a60b9073ac4fb2c327a1"
+        "url": "https://packages.esoul.cz/dist/lsr/lg-domain/lsr-lg-domain-v0.1.0-alpha.8-85cbe3.tar",
+        "reference": "8a6cd6bd8641ae0fbe213bb4678215b9c0f2d0b2"
       },
       "require": {
         "php": ">=8.4"
@@ -2215,8 +2215,8 @@
         }
       ],
       "description": "Shared laser game domain: Game aggregate, systems, modes, scoring and the unified game schema.",
-      "time": "2026-12-31T11:52:29+00:00",
-      "published-time": "2027-01-01T10:40:37+00:00"
+      "time": "2027-01-02T15:59:16+00:00",
+      "published-time": "2027-01-02T16:23:11+00:00"
     },
     {
       "name": "lsr/lg-result-parsing",

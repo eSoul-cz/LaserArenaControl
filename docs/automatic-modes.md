@@ -264,9 +264,13 @@ Style changes made after the backup are lost, as are the high scores the console
 
 - `release` and automatic: `ModeResolver::resolve(mode, system, preset, adjustments, layout)`; the console command gets
   `mode` = `workingStyle()`, `settings` = `styleSettings()`. Beside `0000.game` the loader writes `0000.settings.json`,
-  `{"style": "LAC-TDM", "settings": {…}}`; any other load deletes it. The gateway sends `settings` only when `style`
-  equals the title it loads.
-- `release`, not automatic (or automatic unavailable): `mode` = `plainStyle()`, no settings; variations are refused.
+  `{"style": "LAC-TDM", "settings": {…}, "setup": {…}}` (`setup` as below, for the fallback); any other load deletes
+  it. The gateway sends `settings` only when `style` equals the title it loads.
+- `release`, not automatic (or automatic unavailable): `mode` = `plainStyle()`, no settings. A game with variations,
+  or a named mode that is not on the console, is refused with a fallback and nothing is written: they are never dropped
+  by themselves. The variation styles of `game_modes_variations` are refused on a `release` console. `adjust` fields at
+  the named mode's own value are no variations.
+- A game whose pods the arena has no console number for is refused: the catalogue's number is never written instead.
 - The tournament module's load names a style made by hand: sent as it is, no settings, on either setting.
 - Meta of the game (it comes back in the result file): `meta.mode` stays the title sent (the hash is made of it);
   `release` loads add `meta.setup`:
@@ -276,13 +280,33 @@ Style changes made after the backup are lost, as are the high scores the console
  "adjust": {"lives": 5}, "notRanked": true, "reasons": ["lives"]}
 ```
 
-`modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `reasons` =
-`ResolvedMode::$unrankedBy`; `notRanked` = `! isRankable()`.
+`modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `adjust` holds only the
+variations that change something (`{}` when none); `reasons` = `ResolvedMode::$unrankedBy`; `notRanked` =
+`! isRankable()`. The row of `modeId` also decides what shapes the load (solo teams, a mode's own load rules).
 - `LoadSnapshotRecorder` records `ResolvedMode::snapshot()` under the load id (`hash`-`loadTime`). The load of a legacy
   mode (`LAC_MODE_SNAPSHOT`) is recorded only for a style LAC wrote: what a hand-made one plays is not known.
 - Commands `prepare`, `styles`, `sync`; timeouts: 50 s for `load`/`loadStart` with settings and `prepare`, 15 s for
   `styles`, 65 s for `sync`; `AgentReply` keeps `settings` and `export`. LAC sends `prepare` between games, when the next
   game is chosen and the console stands by.
+
+### Writes nobody waits for
+
+No request waits for a write that may take longer than one of today's loads (30 s). A load with settings, a load behind
+another write, a `prepare` and a `sync` are **runs** (`App\Tools\Console\Setup\ConsoleSetups`): the command is queued,
+the request answers at once, and the program's reply is taken by the request that brings it. The run is kept in Redis,
+so the page finds it after a reload and LAC after a restart; a held request would lose the outcome in both, and would
+hold one of the few web workers (`.rr.yaml` ends one after 60 s, which a load behind a `prepare` would pass). No web
+server or PHP limit had to change.
+
+- One write per system: a load waits while a `prepare` or a `sync` is unanswered (`waiting`, sent when that ends; after
+  60 s it is dropped, never sent late); `prepare` and `sync` are refused while any command is unanswered. A later load
+  replaces the run of an earlier one.
+- No reply within the command's time is `unconfirmed`. It is noticed when the run is next read (the page polls), so a
+  load that waits behind a lost `prepare` needs the page open.
+- States: `waiting`, `writing`, `done`, `failed`. Every change is the live event `console-setup`:
+  `{system, id, kind: load|loadStart|prepare|sync, state, title, settings, message, detail, fallback, startedAt,
+  deadline}`. `message` is for the staff, `detail` is the program's own text.
+- Stopping the game drops a load that waits.
 
 ### With the page (load ↔ page)
 
@@ -294,10 +318,18 @@ Style changes made after the backup are lost, as are the high scores the console
 - The load form adds `preset: string|null` and `adjust: {<key>: value}` (`mines: true|false` among them).
 - `/api/game/load/{system}` answers, besides today's values,
   `setup: {automatic: bool, why: string|null, notRanked: bool, reasons: []}`.
-- A failed automatic load answers `fallback: {settings: "notWritten"|"unconfirmed"|"written", message, title,
-  preset: string|null, differences: [{key, label, wanted, got}]}`. The page never loads it by itself; accepting it is a
-  load of the plain style (`settings: "written"` also offers a retry that writes nothing).
-- `POST /control/prepare/{system}`, the body of a load; answers `{prepared: bool}`.
+- The control endpoints (`load`, `loadSafe`, `startSafe`) answer a run with 202 and `values.console` (the run as above),
+  and with 409, `values.console` and `values.fallback` when it cannot even be sent. Loads of today's way answer as
+  today. `GET /control/setup/{system}` answers `values.console`: the system's last run, or null.
+- A failed automatic load carries `fallback: {settings: "notWritten"|"unconfirmed"|"written", message, title:
+  string|null, preset: string|null, differences: [{key, label, wanted, got}]}`: in the run, and in `values.fallback` of
+  a 409 (also of `/api/game/load` when it refuses variations). `title` is null when no plain style is on the console:
+  only a retry is left. `label`, `wanted` and `got` are texts for the staff. The page never loads it by itself;
+  accepting it is the same load with `plain: true` (the plain style, variations dropped). `settings: "written"` also
+  offers a retry that writes nothing: the same control call again.
+- `POST /control/prepare/{system}`, the body of a load; answers `{prepared: bool, why: string|null, console}`.
+  `prepared` means the program was asked; the run says how it ended. `why` is a reason of `automaticUnavailable()`, or
+  `notModeGame`, `notReady`, `busy`, `notWritten`.
 - "Save as a named mode" posts the current choice; the screens part's endpoint stores it in the fork.
 
 ## Results and ranks (results part)

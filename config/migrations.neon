@@ -13,6 +13,7 @@ includes:
 	- config/migrations/tables.neon
 	- config/migrations/competition.neon
 	- config/migrations/unifiedGames.neon
+	- config/migrations/modes.neon
 	- config/migrations/sessionGroups.neon
 tables:
 	page_info:

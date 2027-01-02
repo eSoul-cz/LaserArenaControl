@@ -29,4 +29,5 @@ includes:
 	- configs/tables.neon
 	- configs/competition.neon
 	- configs/game.neon
+	- configs/modes.neon
 	- configs/groups.neon

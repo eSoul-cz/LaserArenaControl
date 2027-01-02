@@ -1,0 +1,68 @@
+# LAC's own tables of the game modes set up by LAC (docs/automatic-modes.md); the catalogue itself is lsr/lg-domain's.
+tables:
+	# Which base and named mode a `game_modes` row stands for (`legacy` of config/modes/central.json)
+	game_mode_codes:
+		order: 80
+		definition: '''
+		(
+			`id_mode` int(11) unsigned NOT NULL,
+			`code` varchar(64) NOT NULL,
+			`preset` varchar(64) NULL,
+			PRIMARY KEY (`id_mode`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: code_preset
+				columns: [code, preset]
+		foreignKeys:
+			-
+				column: id_mode
+				refTable: App\GameModels\Game\GameModes\AbstractMode
+				refColumn: id_mode
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# The styles LAC last wrote to a console: it changes and deletes only these (and what the first cleaning listed)
+	console_release_styles:
+		order: 80
+		definition: '''
+		(
+			`id_system` int(11) unsigned NOT NULL,
+			`title` varchar(40) NOT NULL,
+			`code` varchar(64) NOT NULL,
+			`preset` varchar(64) NULL,
+			`hash` char(64) NOT NULL,
+			`synced_at` datetime NOT NULL,
+			PRIMARY KEY (`id_system`, `title`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		foreignKeys:
+			-
+				column: id_system
+				refTable: App\Models\System
+				refColumn: id_system
+				onDelete: CASCADE
+				onUpdate: CASCADE
+	# The console's styles as read before a change
+	console_style_backups:
+		order: 80
+		definition: '''
+		(
+			`id` int unsigned NOT NULL AUTO_INCREMENT,
+			`id_system` int(11) unsigned NOT NULL,
+			`taken_at` datetime NOT NULL,
+			`export` longtext NOT NULL,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+		'''
+		indexes:
+			-
+				name: system_taken
+				columns: [id_system, taken_at]
+		foreignKeys:
+			-
+				column: id_system
+				refTable: App\Models\System
+				refColumn: id_system
+				onDelete: CASCADE
+				onUpdate: CASCADE

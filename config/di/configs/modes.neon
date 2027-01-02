@@ -1,0 +1,7 @@
+# Game modes set up by LAC (docs/automatic-modes.md): the catalogue and the console's styles
+services:
+	modes.definitions: App\Modes\CentralDefinitions::fromFile(%constants.appDir%config/modes/central.json)
+	modes.styleStore: App\Modes\ConsoleStyleStore
+	modes.catalogue: App\Modes\ModeCatalogue
+	modes.styles: App\Modes\ConsoleStyles
+	modes.import: App\Modes\Import\StyleImport

@@ -21,6 +21,7 @@ use Lsr\LgDomain\Mode\SettingDifference;
 use Lsr\LgDomain\Mode\SettingsSnapshot;
 use Lsr\Logging\Logger;
 use Lsr\Scheduler\SchedulerJobContext;
+use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Spiral\RoadRunner\Metrics\Metrics;
@@ -37,6 +38,12 @@ final class ModeSnapshotTest extends TestCase
     private const array META = ['mode' => '3-team-csgo-bm', 'loadTime' => 1766000000, 'hash' => 'd41d8cd98f00b204e9800998ecf8427e'];
 
     private string $mappingFile = '';
+
+    /** The release's modes an install puts into the catalogue are not what these tests are about */
+    #[Before(-1)]
+    protected function emptyCatalogue(): void {
+        $this->db->delete('mode_catalogue', ['1=1']);
+    }
 
     protected function tearDown(): void {
         if ($this->mappingFile !== '') {

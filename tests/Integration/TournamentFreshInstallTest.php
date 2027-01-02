@@ -9,18 +9,26 @@ use App\Competition\Models\Player;
 use App\Competition\Models\Team;
 use App\Competition\Models\Tournament;
 use App\Core\App;
+use App\CQRS\CommandHandlers\ImportResultFileCommandHandler;
 use App\CQRS\Commands\ImportResultFileCommand;
 use App\DataObjects\Import\ResultFileImportStatus;
+use App\Game\Application\UnifiedGamesSwitch;
 use App\GameModels\Vest;
+use App\Services\ImportService;
+use App\Services\ResultFileImporter;
+use App\Services\ResultFileImportFinalizer;
+use App\Services\ResultFileRewriteCheck;
 use App\Services\ResultPrintService;
 use App\Services\ResultsDirectoryScanner;
 use App\Services\ResultsPrecacheService;
+use App\Tasks\GameHighlightsTask;
 use Lsr\Caching\Cache;
 use Lsr\CQRS\CommandBus;
 use Lsr\Db\DB;
 use Lsr\Orm\ModelRepository;
 use Lsr\Roadrunner\Tasks\TaskProducer;
 use Nette\Caching\Cache as NetteCache;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
@@ -39,6 +47,20 @@ final class TournamentFreshInstallTest extends TestCase
     /** Two packs (vests 10 and 18) of the teams 3 and 2; the latter loses. */
     private const string RESULT = __DIR__ . '/../Golden/games/evo6-0602022-fs-0126-01-t-dm-13-bm.game';
 
+    /** The services that hold the switch to the unified game tables, made again when it is turned. */
+    private const array SWITCHED = [
+        UnifiedGamesSwitch::class,
+        ImportResultFileCommandHandler::class,
+        ResultFileImporter::class,
+        ResultFileImportFinalizer::class,
+        ResultFileRewriteCheck::class,
+        ImportService::class,
+        CommandBus::class,
+        ResultPrintService::class,
+        GameHighlightsTask::class,
+    ];
+
+    private bool $switched = false;
     private string $loadDir = LMX_DIR . 'games/';
     private bool $madeLoadDir = false;
     /** @var list<string> */
@@ -65,6 +87,9 @@ final class TournamentFreshInstallTest extends TestCase
             App::getContainer()->addService('resultPrecache', $this->precache);
         }
         DB::getConnection()->rollback();
+        if ($this->switched) {
+            $this->unified(false);
+        }
         ModelRepository::clearInstances();
         $cache = App::getService('cache');
         assert($cache instanceof Cache);
@@ -78,8 +103,19 @@ final class TournamentFreshInstallTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function tables(): iterable {
+        yield 'per-system game tables' => [false];
+        yield 'unified game tables' => [true];
+    }
+
     #[Test]
-    public function a_team_tournament_is_drawn_and_its_first_round_is_played(): void {
+    #[DataProvider('tables')]
+    public function a_team_tournament_is_drawn_its_first_round_is_won_and_the_finals_follow(bool $unified): void {
+        if ($unified) {
+            $this->switched = true;
+            $this->unified(true);
+        }
         // The page of a match offers each player a pack of the Evo5 console; the installer adds none
         DB::delete(Vest::TABLE, ['1 = 1']);
         $console = DB::select('systems', '[id_system]')->where('[type] = %s', 'evo5')->fetchSingle(false);
@@ -119,26 +155,43 @@ final class TournamentFreshInstallTest extends TestCase
             $this->play($tournament, (int) $match, $i);
         }
 
+        $winners = $losers = [];
         foreach ($matches as $match) {
             $code = DB::select('tournament_games', '[code]')->where('[id_game] = %i', $match)->fetchSingle(false);
             self::assertNotEmpty($code, 'The match has its game');
-            // Not the points: a two-team match is scored as a draw on this path whatever the schema
-            $results = DB::select('tournament_game_teams', '[position], [score]')
+            $results = DB::select('tournament_game_teams', '[id_team], [position], [score], [points]')
                 ->where('[id_game] = %i', $match)
                 ->orderBy('position')
                 ->fetchAll(cache: false);
+            // The higher score wins the match: 3 points, the other team none
             self::assertSame(
-                [[1, 200], [2, -100]],
-                array_map(static fn ($row) => [(int) $row->position, (int) $row->score], $results),
+                [[1, 200, 3], [2, -100, 0]],
+                array_map(static fn ($row) => [(int) $row->position, (int) $row->score, (int) $row->points], $results),
             );
+            $winners[] = (int) $results[0]->id_team;
+            $losers[] = (int) $results[1]->id_team;
+        }
+        $standings = DB::select(Team::TABLE, '[id_team], [points]')
+            ->where('[id_tournament] = %i', $tournament)
+            ->fetchPairs(cache: false);
+        foreach ([3 => $winners, 0 => $losers] as $points => $ranked) {
+            foreach ($ranked as $team) {
+                self::assertSame($points, (int) $standings[$team]);
+            }
         }
 
         $this->post("/tournament/{$tournament}/progress", []);
-        $finalists = DB::select(['tournament_game_teams', 'gt'], '[gt].[id_team]')
-            ->join('tournament_games', 'g')->on('[g].[id_game] = [gt].[id_game]')
-            ->where('[g].[id_group] IN %in AND [gt].[id_team] IS NOT NULL', $finals)
-            ->fetchPairs(cache: false);
-        self::assertCount(4, array_unique($finalists), 'All four teams moved on to a final');
+        // The winners meet in the first final, the others in the second
+        foreach ([$winners, $losers] as $i => $expected) {
+            $finalists = array_map(
+                intval(...),
+                array_values(DB::select(['tournament_game_teams', 'gt'], '[gt].[id_team]')
+                    ->join('tournament_games', 'g')->on('[g].[id_game] = [gt].[id_game]')
+                    ->where('[g].[id_group] = %i', $finals[$i])
+                    ->fetchPairs(cache: false)),
+            );
+            self::assertEqualsCanonicalizing($expected, $finalists);
+        }
 
         foreach (['', '/rozlos', '/results', '/play'] as $page) {
             self::assertSame(200, $this->get("/tournament/{$tournament}{$page}")->getStatusCode(), $page);
@@ -171,6 +224,20 @@ final class TournamentFreshInstallTest extends TestCase
 
         self::assertSame(0, DB::select(Group::TABLE, '*')->where('[id_tournament] = %i', $tournament)->count(cache: false));
         self::assertSame(0, DB::select(Team::TABLE, '*')->where('[id_tournament] = %i', $tournament)->count(cache: false));
+    }
+
+    private function unified(bool $on): void {
+        $container = App::getContainer();
+        foreach (self::SWITCHED as $type) {
+            foreach ($container->findByType($type) as $name) {
+                $container->removeService($name);
+            }
+        }
+        $container->addService('game.unifiedSwitch', new UnifiedGamesSwitch($on));
+        $cache = App::getService('cache');
+        assert($cache instanceof Cache);
+        $cache->clean([NetteCache::All => true]);
+        ModelRepository::clearInstances();
     }
 
     private function createTournament(string $format): int {

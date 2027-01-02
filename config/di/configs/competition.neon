@@ -30,6 +30,7 @@ services:
 	tournament.matchGames: App\Competition\Services\MatchGames
 	tournament.apiData: App\Competition\Services\TournamentApiData
 	tournament.storedMatchResults: App\Competition\Services\StoredMatchResults
+	tournament.matchRecount: App\Competition\Services\MatchRecount
 	tournament.entrantNumbers: App\Competition\Services\EntrantNumbers
 	randomTeamNames: App\Competition\Services\RandomTeamNames
 

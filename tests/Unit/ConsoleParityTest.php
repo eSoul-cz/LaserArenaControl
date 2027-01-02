@@ -65,7 +65,8 @@ final class ConsoleParityTest extends TestCase
      * `di:parameters` did) and the scheduler diagnostics. `scheduler:run` kept its name, but it is now the long-lived
      * scheduler process (RoadRunner supervises it), not a single pass. `games:migrate` is new with the unified schema
      * (LAC-36), `games:cutover` and `games:way-back` move an arena to it and back, `groups:migrate` takes the old
-     * groups over into session groups. `modes:*` compare, clean and list the styles of a console set up by LAC.
+     * groups over into session groups, `tournament:recount` repairs matches stored as a draw, and `modes:*` compare,
+     * clean and list the styles of a console set up by LAC.
      */
     private const array ADDED_COMMANDS = [
         'config:cache:clean',
@@ -81,6 +82,7 @@ final class ConsoleParityTest extends TestCase
         'modes:import',
         'modes:styles',
         'scheduler:run',
+        'tournament:recount',
     ];
 
     /** The scheduled job ids and the services behind them. */

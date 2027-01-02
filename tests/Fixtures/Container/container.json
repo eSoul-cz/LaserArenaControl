@@ -303,6 +303,10 @@
             "type": "App\\Cli\\Commands\\Theme\\GenerateThemeCommand",
             "tags": []
         },
+        "#App\\Cli\\Commands\\Tournament\\RecountCommand": {
+            "type": "App\\Cli\\Commands\\Tournament\\RecountCommand",
+            "tags": []
+        },
         "#App\\Cli\\Commands\\Translation\\CompileTranslationsCommand": {
             "type": "App\\Cli\\Commands\\Translation\\CompileTranslationsCommand",
             "tags": []
@@ -918,6 +922,10 @@
             "tags": []
         },
         "#console.lazy:theme:generate": {
+            "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
+            "tags": []
+        },
+        "#console.lazy:tournament:recount": {
             "type": "Symfony\\Component\\Console\\Command\\LazyCommand",
             "tags": []
         },
@@ -2630,6 +2638,10 @@
             "type": "App\\Competition\\Services\\MatchGames",
             "tags": []
         },
+        "tournament.matchRecount": {
+            "type": "App\\Competition\\Services\\MatchRecount",
+            "tags": []
+        },
         "tournament.menuExtension": {
             "type": "App\\Competition\\Services\\MenuExtension",
             "tags": {
@@ -3139,6 +3151,11 @@
                 "#App\\Cli\\Commands\\Theme\\GenerateThemeCommand"
             ]
         ],
+        "App\\Cli\\Commands\\Tournament\\RecountCommand": [
+            [
+                "#App\\Cli\\Commands\\Tournament\\RecountCommand"
+            ]
+        ],
         "App\\Cli\\Commands\\Translation\\CompileTranslationsCommand": [
             [
                 "#App\\Cli\\Commands\\Translation\\CompileTranslationsCommand"
@@ -3224,6 +3241,11 @@
         "App\\Competition\\Services\\MatchGames": [
             [
                 "tournament.matchGames"
+            ]
+        ],
+        "App\\Competition\\Services\\MatchRecount": [
+            [
+                "tournament.matchRecount"
             ]
         ],
         "App\\Competition\\Services\\MenuExtension": [
@@ -5943,6 +5965,7 @@
                 "#App\\Cli\\Commands\\SimulateGameCommand",
                 "#App\\Cli\\Commands\\SmokeTestCommand",
                 "#App\\Cli\\Commands\\Theme\\GenerateThemeCommand",
+                "#App\\Cli\\Commands\\Tournament\\RecountCommand",
                 "#App\\Cli\\Commands\\Translation\\CompileTranslationsCommand",
                 "#App\\Cli\\Commands\\Translation\\RemoveCommentsCommand",
                 "#App\\Cli\\Commands\\Translation\\RemoveTranslationsDuplicatesCommand",
@@ -5979,6 +6002,7 @@
                 "#console.lazy:regression:skills",
                 "#console.lazy:regression:update",
                 "#console.lazy:theme:generate",
+                "#console.lazy:tournament:recount",
                 "#console.lazy:translations:compile",
                 "#console.lazy:translations:remove-comments",
                 "#console.lazy:translations:removeDuplicates",
@@ -6035,6 +6059,7 @@
                 "#console.lazy:regression:skills",
                 "#console.lazy:regression:update",
                 "#console.lazy:theme:generate",
+                "#console.lazy:tournament:recount",
                 "#console.lazy:translations:compile",
                 "#console.lazy:translations:remove-comments",
                 "#console.lazy:translations:removeDuplicates",
@@ -6083,6 +6108,7 @@
                 "#App\\Cli\\Commands\\SimulateGameCommand",
                 "#App\\Cli\\Commands\\SmokeTestCommand",
                 "#App\\Cli\\Commands\\Theme\\GenerateThemeCommand",
+                "#App\\Cli\\Commands\\Tournament\\RecountCommand",
                 "#App\\Cli\\Commands\\Translation\\CompileTranslationsCommand",
                 "#App\\Cli\\Commands\\Translation\\RemoveCommentsCommand",
                 "#App\\Cli\\Commands\\Translation\\RemoveTranslationsDuplicatesCommand",
@@ -6119,6 +6145,7 @@
                 "#console.lazy:regression:skills",
                 "#console.lazy:regression:update",
                 "#console.lazy:theme:generate",
+                "#console.lazy:tournament:recount",
                 "#console.lazy:translations:compile",
                 "#console.lazy:translations:remove-comments",
                 "#console.lazy:translations:removeDuplicates",

@@ -13,7 +13,7 @@ use DateTimeImmutable;
  *
  * @phpstan-type ConsoleState array{
  *     at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string,
- *     bus?: string, queue?: array{pending?: int, rejected?: int}, armedSince?: int
+ *     bus?: string, queue?: array{pending?: int, rejected?: int}, armedSince?: int, program?: array{console: string}
  * }
  * @phpstan-type ResultState array{at?: string, file: string, hash: string, status: string, error?: string}
  */

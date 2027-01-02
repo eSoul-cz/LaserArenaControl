@@ -135,7 +135,7 @@ readonly class RedisAgentCommandQueue implements AgentCommandQueue
         }
         $params = [];
         foreach ($message as $name => $value) {
-            if ($name !== 'type' && $name !== 'id' && is_string($name) && is_string($value)) {
+            if ($name !== 'type' && $name !== 'id' && is_string($name)) {
                 $params[$name] = $value;
             }
         }

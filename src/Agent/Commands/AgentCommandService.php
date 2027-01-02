@@ -29,11 +29,35 @@ readonly class AgentCommandService
     }
 
     /**
-     * @param array<string, string> $params Fields of the message besides `type` and `id`
+     * @param array<string, mixed> $params Fields of the message besides `type` and `id`
      * @throws AgentUnavailableException No agent for the system, or it is offline
      * @throws ConnectionTimeoutException The agent did not answer in time
      */
     public function send(int $systemId, AgentCommandType $type, array $params = [], ?int $timeoutSeconds = null): AgentReply {
+        $timeout = $timeoutSeconds ?? $type->timeoutSeconds(isset($params['settings']));
+        $id = $this->post($systemId, $type, $params, $timeout);
+
+        $reply = $this->queue->awaitReply($id, $timeout);
+        if ($reply === null) {
+            throw new ConnectionTimeoutException(
+                sprintf('The LaserMaxx PC agent did not answer the %s command in %d s.', $type->value, $timeout),
+                0,
+                $timeout,
+            );
+        }
+        return $reply;
+    }
+
+    /**
+     * Queue a command and return without waiting: whoever handles the agent's messages gets its reply
+     * ({@see AgentReplyListener}).
+     *
+     * @param array<string, mixed> $params
+     * @param int|null $validSeconds How long the agent may still take it
+     * @return string Id of the command, which its reply carries
+     * @throws AgentUnavailableException No agent for the system, or it is offline
+     */
+    public function post(int $systemId, AgentCommandType $type, array $params = [], ?int $validSeconds = null): string {
         $device = $this->registry->agentForSystem($systemId);
         if ($device === null) {
             throw new AgentUnavailableException('No LaserMaxx PC agent is registered for this system.');
@@ -43,19 +67,15 @@ readonly class AgentCommandService
             throw new AgentUnavailableException('The LaserMaxx PC agent of this system is offline.');
         }
 
-        $timeout = $timeoutSeconds ?? $type->timeoutSeconds();
         $command = new AgentCommand('c-' . bin2hex(random_bytes(8)), $type, $params);
         // To the session the agent is in now: a poll left over from an earlier session cannot take it.
-        $this->queue->push($device->id, $status->connection->session, $command, $timeout);
+        $this->queue->push(
+            $device->id,
+            $status->connection->session,
+            $command,
+            $validSeconds ?? $type->timeoutSeconds(isset($params['settings'])),
+        );
 
-        $reply = $this->queue->awaitReply($command->id, $timeout);
-        if ($reply === null) {
-            throw new ConnectionTimeoutException(
-                sprintf('The LaserMaxx PC agent did not answer the %s command in %d s.', $type->value, $timeout),
-                0,
-                $timeout,
-            );
-        }
-        return $reply;
+        return $command->id;
     }
 }

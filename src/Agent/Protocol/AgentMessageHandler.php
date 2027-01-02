@@ -7,6 +7,7 @@ namespace App\Agent\Protocol;
 use App\Agent\AgentSystems;
 use App\Agent\Commands\AgentCommandQueue;
 use App\Agent\Commands\AgentReply;
+use App\Agent\Commands\AgentReplyListener;
 use App\Agent\Live\LiveEvent;
 use App\Agent\Live\LiveEventIntake;
 use App\Agent\State\AgentConnection;
@@ -61,6 +62,7 @@ readonly class AgentMessageHandler
         private ?PackIntake     $packs = null,
         private ?GameLinks      $groups = null,
         private ?LoggerInterface $logger = null,
+        private ?AgentReplyListener $replies = null,
     ) {
     }
 
@@ -293,10 +295,16 @@ readonly class AgentMessageHandler
                 );
                 return [];
             case 'reply':
-                // The caller of the command waits for it.
+                // The caller of the command waits for it, or nobody does and the listener takes it.
                 $reply = AgentReply::fromMessage($message);
                 if ($reply !== null) {
                     $this->commands->saveReply($reply);
+                    try {
+                        $this->replies?->reply((int) $device->systemId, $reply);
+                    } catch (Throwable $e) {
+                        // The rest of the agent's batch must not be lost with it.
+                        ($this->logger ?? Telemetry::logger(LOG_DIR, 'agent'))->error('Failed to take a reply.', ['exception' => $e]);
+                    }
                 }
                 $this->store->saveConnection($device->id, $connection->withSeen($now));
                 return [];
@@ -407,7 +415,7 @@ readonly class AgentMessageHandler
 
     /**
      * @param array<string, mixed> $message
-     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, bus?: string, queue?: array{pending?: int, rejected?: int}}
+     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, bus?: string, queue?: array{pending?: int, rejected?: int}, program?: array{console: string}}
      */
     private function state(array $message): array {
         $console = is_string($message['console'] ?? null) ? $message['console'] : 'UNKNOWN';
@@ -423,6 +431,11 @@ readonly class AgentMessageHandler
         }
         if (in_array($message['download'] ?? null, ['running', 'question'], true)) {
             $state['download'] = $message['download'];
+        }
+        // Whether the console program runs: styles are added and deleted only while it does not
+        $program = $message['program'] ?? null;
+        if (is_array($program) && in_array($program['console'] ?? null, ['running', 'stopped'], true)) {
+            $state['program'] = ['console' => $program['console']];
         }
         foreach (['game', 'source', 'consoleVersion'] as $field) {
             if (($value = $this->text($message[$field] ?? null)) !== null) {

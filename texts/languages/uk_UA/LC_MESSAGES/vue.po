@@ -746,6 +746,11 @@ msgid "Snímky nahrazené novějším před odesláním (neškodné)"
 msgstr "Знімки, замінені новішим перед надсиланням (безпечно)"
 
 #: texts/catalog/live.neon
+msgctxt "live.noLiveHits"
+msgid "Tato konzole během hry neposílá zásahy ani body. Výsledky uvidíte po hře."
+msgstr "Ця консоль під час гри не передає ні влучань, ні очок. Результати побачите після гри."
+
+#: texts/catalog/live.neon
 msgctxt "live.noRanking"
 msgid "Pořadí zatím není k dispozici"
 msgstr "Рейтинг поки що недоступний"

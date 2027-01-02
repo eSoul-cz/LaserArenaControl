@@ -46,17 +46,19 @@ readonly class ConsolePairing
      *
      * @param string $lacUrl  The address of LAC as the console PC reaches it
      * @param bool   $control Whether the program can drive this system's console
+     * @param bool   $hits    Whether the console tells hits and powers during a game
      *
      * @throws PairingException
      * @throws DeviceRegistryException
      */
-    public function pair(int $systemId, string $name, string $lacUrl, bool $control): PairingDownload {
+    public function pair(int $systemId, string $name, string $lacUrl, bool $control, bool $hits): PairingDownload {
         // Everything that can be refused is refused before a token is issued: issuing one ends the old one.
         [$url, $secure] = $this->checkUrl($lacUrl);
         $ca = $secure ? $this->caCertificate() : '';
         if ($this->programFile !== '' && $this->programFile() === null) {
             throw new PairingException(lang('Soubor programu z nastavení LAC_AGENT_PROGRAM se nepodařilo přečíst.', context: 'errors'));
         }
+        $lists = $control && $hits;
         $file = fn (string $token): PairingDownload => $this->download([
             'pairing'           => 1,
             'lac'               => $url,
@@ -66,7 +68,7 @@ readonly class ConsolePairing
             'caCertificate'     => $ca,
             // The powers, mines and missing vests of the live screen come from the console's lists, which the program
             // only reads, and only when it is told to.
-            'options'           => ['control' => $control, 'powers' => $control, 'noShots' => $control],
+            'options'           => ['control' => $control, 'powers' => $lists, 'noShots' => $lists],
         ]);
 
         $agent = $this->registry->agentForSystem($systemId);

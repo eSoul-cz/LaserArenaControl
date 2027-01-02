@@ -16,7 +16,6 @@ use App\Helpers\Gender;
 use App\Services\GameHighlight\GameHighlightChecker;
 use App\Services\GameHighlight\PlayerHighlightChecker;
 use App\Services\GenderService;
-use App\Services\NameInflectionService;
 use Lsr\ObjectValidation\Exceptions\ValidationException;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 
@@ -255,7 +254,7 @@ class HitsHighlightChecker implements GameHighlightChecker, PlayerHighlightCheck
                                     domain: 'highlights',
                                 ),
                                 '@' . $name1 . '@',
-                                '@' . $name2 . '@<' . NameInflectionService::accusative($name2) . '>',
+                                '@' . $name2 . '@',
                                 $player->getHitsPlayer($player->favouriteTarget),
                             ),
                             GameHighlight::VERY_HIGH_RARITY + 20,
@@ -275,9 +274,7 @@ class HitsHighlightChecker implements GameHighlightChecker, PlayerHighlightCheck
                 continue;
             }
             $hitCounts[$hit->count] ??= [];
-            $hitCounts[$hit->count][] = '@' . $hit->playerTarget->name . '@<' . NameInflectionService::accusative(
-                $hit->playerTarget->name,
-            ) . '>';
+            $hitCounts[$hit->count][] = '@' . $hit->playerTarget->name . '@';
         }
         foreach ($hitCounts as $count => $hits) {
             $hitCounts = count($hits);

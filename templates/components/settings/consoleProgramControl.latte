@@ -1,0 +1,102 @@
+{varType App\Models\System $system}
+{varType App\Agent\AgentStatus $agentStatus}
+
+{var $online = $agentStatus->state === App\Agent\AgentStatus::ONLINE}
+{var $drives = $agentStatus->drivesConsole()}
+{var $controllable = $system->type->controllableByProgram()}
+{var $program = $agentStatus->program()}
+{var $last = $agentStatus->connection?->state['program'] ?? null}
+{var $task = $program['task'] ?? null}
+{var $busy = $task !== null && $task['running']}
+{* Who drives and the console program, as the program on the console PC says it; `data-pending` while a task runs. Its
+   buttons submit the forms after the settings form (`form="..."`), so the autosave does not see them. *}
+<div class="console-program-control-state" n:attr="data-pending: $busy ? '1' : null">
+	{if $program !== null && $program['control'] === 'givenBack'}
+		<div class="alert alert-warning" role="alert">{_'Na počítači konzole někdo vrátil ovládání starému LMXControl (LMXControl.exe restore-old), LMXControl teď nic neovládá. Přepněte na dosavadní ovládání, a až budete chtít, znovu na LMXControl.', context: 'settings'}</div>
+	{elseif $drives && $program !== null && $program['old'] === 'running'}
+		<div class="alert alert-danger" role="alert">{_'Na počítači konzole běží i starý LMXControl, a dokud běží, nový nic neovládá. Přepněte na dosavadní ovládání a potom znovu na LMXControl.', context: 'settings'}</div>
+	{elseif !$drives && ($last['control'] ?? null) === 'driving'}
+		<div class="alert alert-warning" role="alert">{_'Starý LMXControl se na počítači konzole ještě nevrátil. Vrátí se, až se LMXControl připojí; nebo na tom počítači spusťte LMXControl.exe restore-old.', context: 'settings'}</div>
+	{/if}
+
+	<div class="console-program-control">
+		<strong class="d-block mb-1" id="console-control-{$system->id}">{_'Ovládání konzole', context: 'settings'}</strong>
+		<div class="btn-group flex-wrap" role="group" aria-labelledby="console-control-{$system->id}">
+			<button type="submit" form="program-control-{$system->id}" name="control" value="0"
+					class="btn {if $drives}btn-outline-primary{else}btn-primary{/if}"
+					aria-pressed="{if $drives}false{else}true{/if}">
+				{_'Dosavadní ovládání', context: 'settings'}
+			</button>
+			<button type="submit" form="program-control-{$system->id}" name="control" value="1"
+					class="btn {if $drives}btn-primary{else}btn-outline-primary{/if}"
+					aria-pressed="{if $drives}true{else}false{/if}" n:attr="disabled: !$drives && (!$online || !$controllable)">
+				{_'LMXControl', context: 'settings'}
+			</button>
+		</div>
+		<div class="form-text">
+			{_'Dosavadní ovládání: konzoli řídí starý LMXControl na počítači konzole, nový jen poslouchá. Přepnutím na LMXControl se starý zastaví, vyřadí ze spouštění a zůstane tam jako LMXControl-old.exe; přepnutím zpět se vrátí.', context: 'settings'}
+			{_'Přepnutí platí hned. Živý přenos a výsledky fungují při obou volbách.', context: 'settings'}
+			{if !$controllable}
+				<strong class="d-block">{_'Konzoli tohoto typu LMXControl ovládat neumí, ovládá se dosavadním způsobem. LMXControl na ní může dál naslouchat.', context: 'errors'}</strong>
+			{elseif !$drives && !$online}
+				<span class="d-block">{_'Na LMXControl lze přepnout, až bude připojený.', context: 'errors'}</span>
+			{elseif !$drives && $program !== null && $program['old'] === 'none'}
+				<strong class="d-block">{_'Starý LMXControl na počítači konzole neběží: s dosavadním ovládáním se odsud hra nahrát nedá.', context: 'settings'}</strong>
+			{/if}
+		</div>
+	</div>
+
+	{if $program !== null && $controllable && isset($program['console'])}
+		{var $running = $program['console'] === 'running'}
+		<div class="mt-3 console-program-console">
+			<strong class="d-block mb-1" id="console-app-{$system->id}">
+				{_'Program konzole', context: 'settings'}:
+				<span class="fw-normal">{if $running}{_'běží', context: 'settings'}{else}{_'neběží', context: 'settings'}{/if}</span>
+			</strong>
+			<div class="d-flex flex-wrap gap-2" role="group" aria-labelledby="console-app-{$system->id}">
+				<button type="submit" form="program-console-{$system->id}" name="action" value="stop" class="btn btn-outline-danger btn-sm"
+						data-confirm="{_'Opravdu ukončit program konzole? Dokud ho znovu nespustíte, nepůjde nahrát ani spustit hru.', context: 'settings'}"
+						n:attr="disabled: $busy || !$running">{_'Ukončit konzoli', context: 'settings'}</button>
+				<button type="submit" form="program-console-{$system->id}" name="action" value="start" class="btn btn-outline-primary btn-sm"
+						data-confirm="{_'Spustit program konzole?', context: 'settings'}"
+						n:attr="disabled: $busy || $running">{_'Spustit konzoli', context: 'settings'}</button>
+				<button type="submit" form="program-console-{$system->id}" name="action" value="restart" class="btn btn-outline-danger btn-sm"
+						data-confirm="{_'Opravdu restartovat program konzole? Potrvá to asi dvě minuty.', context: 'settings'}"
+						n:attr="disabled: $busy || !$running">{_'Restartovat konzoli', context: 'settings'}</button>
+			</div>
+			<div class="form-text">{_'LMXControl to udělá, jen když se nehraje a výsledky jsou stažené.', context: 'settings'}</div>
+
+			{if $system->type === App\Models\SystemType::EVO6}
+				{if $program['modes'] === 'linked'}
+					<p class="small mb-0 mt-2">{_'Automatické nastavování módů je připravené.', context: 'settings'}</p>
+				{else}
+					<button type="submit" form="program-console-{$system->id}" name="action" value="modes" class="btn btn-outline-primary btn-sm mt-2"
+							data-confirm="{_'LMXControl konzoli ukončí, zálohuje její databázi, připraví ji, konzoli znovu spustí a zkontroluje. Když se to nepovede, vrátí vše zpět. Několik minut se nebude dát hrát. Pokračovat?', context: 'settings'}"
+							n:attr="disabled: $busy || !$running">{_'Připravit automatické nastavování módů', context: 'settings'}</button>
+				{/if}
+			{/if}
+		</div>
+	{/if}
+
+	{if $task !== null}
+		<div class="small mt-2 console-program-task" role="status">
+			{switch $task['name']}
+				{case 'consoleStop'}{_'Ukončení konzole', context: 'settings'}
+				{case 'consoleStart'}{_'Spuštění konzole', context: 'settings'}
+				{case 'consoleRestart'}{_'Restart konzole', context: 'settings'}
+				{case 'prepareModes'}{_'Příprava automatických módů', context: 'settings'}
+				{default}{$task['name']}
+			{/switch}:
+			{if $busy}
+				<strong>{_'probíhá…', context: 'settings'}</strong>
+			{elseif ($task['outcome'] ?? null) === 'done'}
+				<strong class="text-success">{_'hotovo', context: 'settings'}</strong>
+			{elseif ($task['outcome'] ?? null) === 'refused'}
+				<strong class="text-danger">{_'neprovedeno', context: 'settings'}</strong>
+			{else}
+				<strong class="text-danger">{_'nepotvrzeno, podívejte se na obrazovku konzole', context: 'settings'}</strong>
+			{/if}
+			<span class="text-muted d-block" n:if="!$busy && isset($task['message'])">{$task['message']}</span>
+		</div>
+	{/if}
+</div>

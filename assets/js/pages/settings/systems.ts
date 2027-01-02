@@ -49,7 +49,7 @@ export default function initSystemsSettings() {
 	}
 }
 
-/** The program on the console PC: which control it is, its pairing file and disconnecting it. */
+/** LMXControl on the console PC: which control it is, the console program, its pairing file and disconnecting it. */
 function initConsolePrograms(): void {
 	// The address the page is open at is the usual one for the console PC too; "localhost" never is.
 	if (!['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
@@ -59,11 +59,13 @@ function initConsolePrograms(): void {
 	}
 
 	document.querySelectorAll<HTMLElement>('[data-console-version]').forEach(watchConsoleVersion);
+	document.querySelectorAll<HTMLElement>('[data-console-program]').forEach(watchConsoleProgram);
 
 	document.querySelectorAll<HTMLFormElement>('.console-program-form').forEach(form => {
 		form.addEventListener('submit', async e => {
 			e.preventDefault();
-			if (form.dataset.confirm && !confirm(form.dataset.confirm)) {
+			const question = (e.submitter as HTMLElement | null)?.dataset.confirm ?? form.dataset.confirm;
+			if (question && !confirm(question)) {
 				return;
 			}
 			const data = new FormData(form, e.submitter);
@@ -83,6 +85,23 @@ function initConsolePrograms(): void {
 			}
 		});
 	});
+}
+
+/** While the console program is being stopped, started or prepared, the card asks how far it is. */
+function watchConsoleProgram(box: HTMLElement): void {
+	window.setInterval(async () => {
+		if (document.hidden || !box.querySelector('[data-pending]')) {
+			return;
+		}
+		try {
+			const response = await fetch(box.dataset.consoleProgram, {headers: {Accept: 'text/html'}});
+			if (response.ok) {
+				box.innerHTML = await response.text();
+			}
+		} catch {
+			// LAC is away for a moment, the next round asks again
+		}
+	}, 3000);
 }
 
 /** While the program is on its way to LAC's version, the card asks how far it is, without reloading the page. */
@@ -119,7 +138,7 @@ async function download(action: string, data: FormData): Promise<void> {
 	}
 	const link = document.createElement('a');
 	link.href = URL.createObjectURL(await response.blob());
-	link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'lac-agent-pairing.json';
+	link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'LMXControl-pairing.json';
 	link.click();
 	// The browser takes the content before the page is loaded again.
 	await new Promise(resolve => setTimeout(resolve, 500));

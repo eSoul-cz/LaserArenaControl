@@ -77,6 +77,7 @@ GET     /settings/music -> App\Http\Controllers\Settings\Music::show [] name=set
 GET     /settings/packs -> App\Http\Controllers\Settings\Packs::show [App\Http\Inertia\VuePageMiddleware] name=settings-packs
 GET     /settings/print -> App\Http\Controllers\Settings\PrintSettings::show [] name=settings-print
 GET     /settings/systems -> App\Http\Controllers\Settings\SystemsSettings::show [] name=settings-systems
+GET     /settings/systems/{id}/program/state -> App\Http\Controllers\Settings\ConsoleProgramSettings::state [] name=
 GET     /settings/systems/{id}/program/version -> App\Http\Controllers\Settings\ConsoleProgramSettings::version [] name=
 GET     /settings/tables -> App\Arena\Tables\Controllers\SettingsController::tables [] name=settings-tables
 GET     /settings/tips -> App\Http\Controllers\Settings\TipsSettings::show [] name=settings-tips
@@ -192,6 +193,7 @@ POST    /settings/print -> App\Http\Controllers\Settings\PrintSettings::save [] 
 POST    /settings/systems -> App\Http\Controllers\Settings\SystemsSettings::save [] name=
 POST    /settings/systems/create -> App\Http\Controllers\Settings\SystemsSettings::create [] name=
 POST    /settings/systems/{id}/add-vests -> App\Http\Controllers\Settings\SystemsSettings::addVests [] name=
+POST    /settings/systems/{id}/program/console -> App\Http\Controllers\Settings\ConsoleProgramSettings::console [] name=
 POST    /settings/systems/{id}/program/control -> App\Http\Controllers\Settings\ConsoleProgramSettings::control [] name=
 POST    /settings/systems/{id}/program/pairing -> App\Http\Controllers\Settings\ConsoleProgramSettings::pairing [] name=
 POST    /settings/systems/{id}/program/retry -> App\Http\Controllers\Settings\ConsoleProgramSettings::retry [] name=

@@ -45,6 +45,16 @@ final readonly class AgentStatus
     }
 
     /**
+     * Who drives the console and what the console program is doing, as the program last said; null from an older one
+     * and while it is not connected.
+     *
+     * @return array{control: string, old: string, console?: string, modes: string, task?: array{name: string, running: bool, outcome?: string, message?: string, at?: string}}|null
+     */
+    public function program(): ?array {
+        return $this->isOnline() ? ($this->connection?->state['program'] ?? null) : null;
+    }
+
+    /**
      * How many seconds the clock of the console PC is behind LAC's (ahead: negative), as its last `state` showed it;
      * null within the tolerance, and when the agent is not connected.
      */
@@ -74,7 +84,7 @@ final readonly class AgentStatus
             'state'          => $this->state,
             'device'         => $this->device === null ? null : ['id' => $this->device->id, 'name' => $this->device->name],
             'lastSeenAt'     => $this->lastSeenAt?->format(DATE_ATOM),
-            'agent'          => $this->connection?->agent,
+            'agent'          => $this->connection?->programName(),
             'machine'        => $this->connection?->machine,
             'consoleBuild'   => $this->connection?->console,
             'console'        => $console['console'] ?? null,
@@ -84,6 +94,7 @@ final readonly class AgentStatus
             'lastResult'     => $this->connection?->lastResult,
             'control'        => $this->drivesConsole(),
             'clockSkew'      => $this->clockSkew(),
+            'program'        => $this->program(),
             'conflict'       => $this->conflict,
         ];
     }

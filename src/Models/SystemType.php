@@ -21,7 +21,7 @@ enum SystemType: string
     }
 
     /**
-     * Whether the program on the console PC (`lac-agent`) can drive a console of this type; it can listen to others.
+     * Whether LMXControl on the console PC (`lac-agent`) can drive a console of this type; it can listen to others.
      */
     public function controllableByProgram(): bool {
         return $this === self::EVO5 || $this === self::EVO6;

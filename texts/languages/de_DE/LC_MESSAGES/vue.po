@@ -625,8 +625,8 @@ msgstr "Live-Daten sind nicht verfügbar"
 
 #: texts/catalog/live.neon
 msgctxt "live.agent.none"
-msgid "Bez agenta"
-msgstr "Kein Agent"
+msgid "Bez LMXControl"
+msgstr "Ohne LMXControl"
 
 #: texts/catalog/live.neon
 msgctxt "live.agent.offline"
@@ -645,8 +645,8 @@ msgstr "Live-Daten sind Näherungen, nicht jeder Treffer kommt an. Es gelten die
 
 #: texts/catalog/live.neon
 msgctxt "live.busLost"
-msgid "Přenos přerušen, agent nemá spojení s konzolí"
-msgstr "Übertragung unterbrochen, der Agent hat keine Verbindung zur Konsole"
+msgid "Přenos přerušen, LMXControl nemá spojení s konzolí"
+msgstr "Übertragung unterbrochen, LMXControl hat keine Verbindung zur Konsole"
 
 #: texts/catalog/live.neon
 msgctxt "live.control.clock"
@@ -665,13 +665,13 @@ msgstr "LAC hört nur auf das Programm auf dem Computer %{machine}. Beenden Sie 
 
 #: texts/catalog/live.neon
 msgctxt "live.control.lost"
-msgid "Nový program na PC konzole není připojený"
-msgstr "Das neue Programm auf dem Konsolen-PC ist nicht verbunden"
+msgid "LMXControl není připojený"
+msgstr "LMXControl ist nicht verbunden"
 
 #: texts/catalog/live.neon
 msgctxt "live.control.lostHint"
-msgid "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání."
-msgstr "Ein Spiel kann jetzt nicht aus LAC geladen oder gestartet werden. Prüfen Sie, ob der Konsolen-PC eingeschaltet ist und das Programm läuft, oder wechseln Sie zur bisherigen Steuerung zurück."
+msgid "Hru teď z LAC nahrát ani spustit nejde. Zkontrolujte, že je počítač konzole zapnutý a LMXControl běží (ikona vesty u hodin), nebo přepněte na dosavadní ovládání."
+msgstr "Aus LAC kann jetzt kein Spiel geladen oder gestartet werden. Prüfen Sie, ob der Konsolen-PC an ist und LMXControl läuft (Westensymbol bei der Uhr), oder schalten Sie auf die bisherige Steuerung."
 
 #: texts/catalog/live.neon
 msgctxt "live.control.settings"
@@ -690,8 +690,8 @@ msgstr "Verworfene Ereignisse"
 
 #: texts/catalog/live.neon
 msgctxt "live.droppedHint"
-msgid "Události, které agent zahodil neodeslané (zásahy ztracené jen tímto způsobem)"
-msgstr "Ereignisse, die der Agent unversendet verworfen hat (nur so gehen Treffer verloren)"
+msgid "Události, které LMXControl zahodil neodeslané (zásahy ztracené jen tímto způsobem)"
+msgstr "Ereignisse, die LMXControl ungesendet verworfen hat (nur so gehen Treffer verloren)"
 
 #: texts/catalog/live.neon
 msgctxt "live.hitCount"
@@ -710,8 +710,8 @@ msgstr "Unvollständige Daten seit %{since}"
 
 #: texts/catalog/live.neon
 msgctxt "live.interrupted"
-msgid "Přenos přerušen, agent neodpovídá"
-msgstr "Übertragung unterbrochen, der Agent antwortet nicht"
+msgid "Přenos přerušen, LMXControl neodpovídá"
+msgstr "Übertragung unterbrochen, LMXControl antwortet nicht"
 
 #: texts/catalog/live.neon
 msgctxt "live.lost"
@@ -720,8 +720,8 @@ msgstr "Verlorene Ereignisse"
 
 #: texts/catalog/live.neon
 msgctxt "live.lostHint"
-msgid "Události, které agent očísloval, ale nedorazily"
-msgstr "Ereignisse, die der Agent nummeriert hat, die aber nie angekommen sind"
+msgid "Události, které LMXControl očísloval, ale nedorazily"
+msgstr "Ereignisse, die LMXControl nummeriert hat, die aber nicht ankamen"
 
 #: texts/catalog/live.neon
 msgctxt "live.merged"

@@ -48,10 +48,12 @@
 				  action="{link ['settings', 'systems', $system->id, 'program', 'control']}"></form>
 			<form id="program-pairing-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'pairing']}" data-download
-				  n:attr="data-confirm: $registered ? lang('Připojený program přestane fungovat, dokud na počítači konzole nebude nový soubor. Ovládání se vrátí na dosavadní. Pokračovat?', context: 'settings') : null"></form>
+				  n:attr="data-confirm: $registered ? lang('Připojený LMXControl přestane fungovat, dokud na počítači konzole nebude nový soubor. Ovládání se vrátí na dosavadní. Pokračovat?', context: 'settings') : null"></form>
 			<form id="program-revoke-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'revoke']}"
-				  data-confirm="{_'Opravdu odpojit program? Pro nové připojení bude potřeba nový párovací soubor.', context: 'settings'}"></form>
+				  data-confirm="{_'Opravdu odpojit LMXControl? Pro nové připojení bude potřeba nový párovací soubor.', context: 'settings'}"></form>
+			<form id="program-console-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
+				  action="{link ['settings', 'systems', $system->id, 'program', 'console']}"></form>
 			<form id="program-retry-{$system->id}" class="console-program-form" method="post" data-system="{$system->id}"
 				  action="{link ['settings', 'systems', $system->id, 'program', 'retry']}"></form>
 		{/foreach}
@@ -307,10 +309,10 @@
 	<section class="card text-start mb-4 console-program" data-agent-state="{$agentStatus->state}"
 			 aria-labelledby="console-program-{$system->id}">
 		<div class="card-body">
-			<h4 class="card-title h5" id="console-program-{$system->id}">{_'Program na PC konzole', context: 'settings'}</h4>
+			<h4 class="card-title h5" id="console-program-{$system->id}">{_'LMXControl na počítači konzole', context: 'settings'}</h4>
 			<div class="alert alert-danger" role="alert" n:if="$drives && !$online">
-				<strong>{_'Konzole se ovládá novým programem, ale ten není připojený.', context: 'settings'}</strong>
-				{_'Zkontrolujte, že je počítač konzole zapnutý a program běží, nebo přepněte na dosavadní ovládání.', context: 'settings'}
+				<strong>{_'LMXControl není připojený.', context: 'settings'}</strong>
+				{_'Konzole se ovládá přes něj. Zkontrolujte, že je počítač konzole zapnutý a LMXControl běží (ikona vesty u hodin), nebo přepněte na dosavadní ovládání.', context: 'settings'}
 			</div>
 			<div class="alert alert-warning" role="alert" n:if="$skew !== null">
 				{_'Hodiny počítače konzole se od LAC liší o %d s. Časy v živém přenosu mohou být posunuté. Nastavte na obou počítačích čas podle internetu.', context: 'settings', format: [abs($skew)]}
@@ -320,7 +322,7 @@
 					<span class="badge text-bg-success">{_'připojen', context: 'settings'}</span>
 					{if $connection !== null}
 						<span class="text-muted">
-							<span class="console-program-agent">{$connection->agent}</span>{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {switch $connection->state['console']}
+							<span class="console-program-agent">{$connection->programName()}</span>{if isset($connection->state['console'])}, {_'konzole', context: 'settings'} {switch $connection->state['console']}
 								{case 'STANDBY'}{_'volná', context: 'consoleState'}
 								{case 'ARMED'}{_'nachystaná', context: 'consoleState'}
 								{case 'PLAYING'}{_'hraje', context: 'consoleState'}
@@ -373,28 +375,8 @@
 			</p>
 
 			{if $registered}
-				<div class="console-program-control">
-					<strong class="d-block mb-1" id="console-control-{$system->id}">{_'Ovládání konzole', context: 'settings'}</strong>
-					<div class="btn-group flex-wrap" role="group" aria-labelledby="console-control-{$system->id}">
-						<button type="submit" form="program-control-{$system->id}" name="control" value="0"
-								class="btn {if $drives}btn-outline-primary{else}btn-primary{/if}"
-								aria-pressed="{if $drives}false{else}true{/if}">
-							{_'Dosavadní ovládání', context: 'settings'}
-						</button>
-						<button type="submit" form="program-control-{$system->id}" name="control" value="1"
-								class="btn {if $drives}btn-primary{else}btn-outline-primary{/if}"
-								aria-pressed="{if $drives}true{else}false{/if}" n:attr="disabled: !$drives && (!$online || !$controllable)">
-							{_'Nový program', context: 'settings'}
-						</button>
-					</div>
-					<div class="form-text">
-						{_'Přepnutí platí hned. Živý přenos a výsledky z programu fungují při obou volbách.', context: 'settings'}
-						{if !$controllable}
-							<strong class="d-block">{_'Konzoli tohoto typu nový program ovládat neumí, ovládá se dosavadním způsobem. Program na ní může dál naslouchat.', context: 'errors'}</strong>
-						{elseif !$drives && !$online}
-							<span>{_'Na nový program lze přepnout, až bude připojený.', context: 'errors'}</span>
-						{/if}
-					</div>
+				<div class="console-program-state" data-console-program="{link ['settings', 'systems', $system->id, 'program', 'state']}">
+					{include '../../components/settings/consoleProgramControl.latte', system: $system, agentStatus: $agentStatus}
 				</div>
 			{/if}
 
@@ -418,18 +400,18 @@
 				</div>
 				<ol class="mt-3 mb-2">
 					{if $programAvailable}
-						<li>{_'Stažený archiv rozbalte na počítači konzole do vlastní složky, například C:\lac-agent.', context: 'settings'}</li>
+						<li>{_'Stažený archiv rozbalte na počítači konzole do vlastní složky, například C:\LMXControl.', context: 'settings'}</li>
 					{else}
-						<li>{_'Na počítači konzole uložte program lac-agent.exe do vlastní složky, například C:\lac-agent, a stažený soubor vložte k němu.', context: 'settings'}</li>
+						<li>{_'Na počítači konzole uložte program LMXControl.exe do vlastní složky, například C:\LMXControl, a stažený soubor vložte k němu.', context: 'settings'}</li>
 					{/if}
-					<li>{_'Přihlaste se do Windows uživatelem, pod kterým běží ovládání konzole, a spusťte lac-agent.exe. Okno napíše OK, nebo co je špatně.', context: 'settings'}</li>
-					<li>{_'Obnovte tuto stránku. Program má být připojený.', context: 'settings'}</li>
+					<li>{_'Přihlaste se do Windows uživatelem, pod kterým běží ovládání konzole, a spusťte LMXControl.exe. Okno napíše OK, nebo co je špatně.', context: 'settings'}</li>
+					<li>{_'Obnovte tuto stránku. LMXControl má být připojený.', context: 'settings'}</li>
 				</ol>
-				<p class="form-text">{_'Stažený soubor obsahuje přístupový klíč k LAC. Program si ho po nastavení smaže. Nikam ho neposílejte a kopie smažte.', context: 'settings'}</p>
+				<p class="form-text">{_'Stažený soubor obsahuje přístupový klíč k LAC. LMXControl si ho po nastavení smaže. Nikam ho neposílejte a kopie smažte.', context: 'settings'}</p>
 			</details>
 
 			<button type="submit" form="program-revoke-{$system->id}" class="btn btn-outline-danger btn-sm mt-3" n:if="$registered">
-				{_'Odpojit program', context: 'settings'}
+				{_'Odpojit LMXControl', context: 'settings'}
 			</button>
 		</div>
 	</section>

@@ -38,6 +38,10 @@ readonly class AgentMessageHandler
     public const int PROTOCOL_VERSION = 0;
     /** The format of the answer to the agent's self-test. */
     private const int CHECK_FORMAT = 1;
+
+    private const array PROGRAM_CONTROL = ['listening', 'driving', 'givenBack'];
+    private const array PROGRAM_OLD = ['none', 'running', 'kept'];
+    private const array PROGRAM_MODES = ['variations', 'linked'];
     /** An agent that was not heard from for this many heartbeats is considered offline. */
     public const int OFFLINE_AFTER_HEARTBEATS = 2;
     public const int MAX_LINE_BYTES = 1048576;
@@ -156,7 +160,7 @@ readonly class AgentMessageHandler
      * is taken and the connection is not marked as heard.
      *
      * @param string $system What the agent sends as `hello.system`
-     * @return array{check: int, v: int, time: string, systemMatches: bool, connected: bool}
+     * @return array{check: int, v: int, time: string, systemMatches: bool, connected: bool, drive: bool}
      */
     public function check(Device $device, string $system): array {
         $connection = $device->systemId === null ? null : $this->store->connection($device->id);
@@ -171,6 +175,8 @@ readonly class AgentMessageHandler
                 && $connection->tokenRotatedAt === $device->rotatedAt?->getTimestamp()
                 && $now->getTimestamp() - $connection->lastSeenAt->getTimestamp()
                 <= self::OFFLINE_AFTER_HEARTBEATS * $this->heartbeatSeconds,
+            // The switch in the settings: setup replaces the old LMXControl at once when it is on.
+            'drive'         => $device->consoleControl,
         ];
     }
 
@@ -430,12 +436,14 @@ readonly class AgentMessageHandler
             'v'                => self::PROTOCOL_VERSION,
             'time'             => $this->time($now),
             'heartbeatSeconds' => $this->heartbeatSeconds,
+            // Who drives: the program replaces the old LMXControl, or puts it back, to match the switch.
+            'drive'            => $device->consoleControl,
         ];
     }
 
     /**
      * @param array<string, mixed> $message
-     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, bus?: string, queue?: array{pending?: int, rejected?: int}}
+     * @return array{at?: string, console: string, download?: string, phase?: string, game?: string, source?: string, consoleVersion?: string, bus?: string, queue?: array{pending?: int, rejected?: int}, program?: array{control: string, old: string, console?: string, modes: string, task?: array{name: string, running: bool, outcome?: string, message?: string, at?: string}}}
      */
     private function state(array $message): array {
         $console = is_string($message['console'] ?? null) ? $message['console'] : 'UNKNOWN';
@@ -457,6 +465,9 @@ readonly class AgentMessageHandler
                 $state[$field] = $value;
             }
         }
+        if (($program = $this->program($message['program'] ?? null)) !== null) {
+            $state['program'] = $program;
+        }
         if (is_array($message['queue'] ?? null)) {
             $queue = [];
             foreach (['pending', 'rejected'] as $field) {
@@ -467,6 +478,34 @@ readonly class AgentMessageHandler
             $state['queue'] = $queue;
         }
         return $state;
+    }
+
+    /**
+     * @return array{control: string, old: string, console?: string, modes: string, task?: array{name: string, running: bool, outcome?: string, message?: string, at?: string}}|null
+     */
+    private function program(mixed $value): ?array {
+        if (
+            ! is_array($value)
+            || ! in_array($value['control'] ?? null, self::PROGRAM_CONTROL, true)
+            || ! in_array($value['old'] ?? null, self::PROGRAM_OLD, true)
+            || ! in_array($value['modes'] ?? null, self::PROGRAM_MODES, true)
+        ) {
+            return null;
+        }
+        $program = ['control' => $value['control'], 'old' => $value['old'], 'modes' => $value['modes']];
+        if (in_array($value['console'] ?? null, ['running', 'stopped'], true)) {
+            $program['console'] = $value['console'];
+        }
+        $task = $value['task'] ?? null;
+        if (is_array($task) && ($name = $this->text($task['name'] ?? null)) !== null) {
+            $program['task'] = ['name' => $name, 'running' => ($task['running'] ?? null) === true];
+            foreach (['outcome', 'message', 'at'] as $field) {
+                if (($text = $this->text($task[$field] ?? null)) !== null) {
+                    $program['task'][$field] = $text;
+                }
+            }
+        }
+        return $program;
     }
 
     /**

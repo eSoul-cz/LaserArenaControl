@@ -112,6 +112,10 @@ $control->post('retry', [GameControl::class, 'retryDownload'])->name('retryDownl
 $control->post('retry/{id}', [GameControl::class, 'retryDownload']);
 $control->post('cancel', [GameControl::class, 'cancelDownload'])->name('cancelDownload');
 $control->post('cancel/{id}', [GameControl::class, 'cancelDownload']);
+$control->get('setup', [GameControl::class, 'setup'])->name('getConsoleSetup');
+$control->get('setup/{id}', [GameControl::class, 'setup']);
+$control->post('prepare', [GameControl::class, 'prepare'])->name('prepareGame');
+$control->post('prepare/{id}', [GameControl::class, 'prepare']);
 
 $roadrunner = $this->group('roadrunner');
 $roadrunner->get('reset', [Roadrunner::class, 'reset'])->name('resetRoadrunnerGet');

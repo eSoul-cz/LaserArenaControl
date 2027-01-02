@@ -20,12 +20,14 @@ lsr:
 		domains:
 			- 'results'
 			- 'gate'
+			- 'gameLoad'
 			- 'highlights'
 			- 'gameModes'
 			- 'music'
 			- 'titles'
 			- 'achievements'
 			- 'tournament'
+			- 'modes'
 			- 'highlights'
 services:
 	lsr.app: App\Core\App

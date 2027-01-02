@@ -1,7 +1,7 @@
 # Game modes set up by LAC
 
 LAC becomes the source of game modes. A console is set up with LAC's styles only, and a load can put every setting of a
-game into the console by itself. This document is the contract between the parts that build it. **Not built yet.**
+game into the console by itself. This document is the contract between the parts that build it.
 
 The messages to the program on the console PC (`lac-agent`) are in its `docs/protocol.md` ("Automatic game modes"); the
 catalogue model is `lsr/lg-domain` (`docs/modes.md`), version 0.1.0-alpha.8.
@@ -92,6 +92,8 @@ style can be built from the definition alone.
   name stands for no mode, and the install says so. The rows stay: pages, filters,
   history, the mode's own rules and screens (100 nábojů) and LaserLiga keep naming them. A named mode without a row of
   its own is stored under its base's row.
+- **`noPlayerColors`** (beside the mode's own keys): console team colours (0 red to 5 ocean) that are no players, such
+  as Capture's pink and ocean extra guns. Results drop their packs.
 - **`notReady`**: codes of modes whose rules are not known yet (none now). The definition is kept; the mode is not offered
   and gets no console style.
 - **Pod types** are the catalogue's numbers: 0 off, 1 mine, 4 base (8 capture base). Each arena's `podpresets.lmx`
@@ -291,7 +293,10 @@ and compares the wanted game with what was written into that style, not with the
 
 **Every write** is: read the styles (`styles` command); `plan()` with that reading (it keeps it first and takes from it
 what arrived of an unconfirmed write; the program copies the database before it changes anything); `sending()`; `sync`
-with the plan's `styles` and `remove`; `written()` once the console confirmed it. LAC stops the console only when
+with the plan's `styles` and `remove`; `written()` once the console confirmed it.
+`ConsoleStyleCommands::sync($system, $plan)` does `sending()` as it queues the command, and the request that brings a
+`written` reply does `written()`, so neither waits for a page.
+LAC stops the console only when
 `needsClosedConsole()`; values alone are written while it stands ready.
 
 **The first time:**
@@ -323,9 +328,13 @@ export shortens cannot be restored from a reading, which is why LAC neither dele
 
 - `release` and automatic: `ModeResolver::resolve(mode, system, preset, adjustments, layout)`; the console command gets
   `mode` = `workingStyle()`, `settings` = `styleSettings()`. Beside `0000.game` the loader writes `0000.settings.json`,
-  `{"style": "LAC-TDM", "settings": {…}}`; any other load deletes it. The gateway sends `settings` only when `style`
-  equals the title it loads.
-- `release`, not automatic (or automatic unavailable): `mode` = `plainStyle()`, no settings; variations are refused.
+  `{"style": "LAC-TDM", "settings": {…}, "setup": {…}}` (`setup` as below, for the fallback); any other load deletes
+  it. The gateway sends `settings` only when `style` equals the title it loads.
+- `release`, not automatic (or automatic unavailable): `mode` = `plainStyle()`, no settings. A game with variations,
+  or a named mode that is not on the console, is refused with a fallback and nothing is written: they are never dropped
+  by themselves. The variation styles of `game_modes_variations` are refused on a `release` console. `adjust` fields at
+  the named mode's own value are no variations.
+- A game whose pods the arena has no console number for is refused: the catalogue's number is never written instead.
 - The tournament module's load names a style made by hand: sent as it is, no settings, on either setting.
 - Meta of the game (it comes back in the result file): `meta.mode` stays the title sent (the hash is made of it);
   `release` loads add `meta.setup`:
@@ -335,13 +344,70 @@ export shortens cannot be restored from a reading, which is why LAC neither dele
  "adjust": {"lives": 5}, "notRanked": true, "reasons": ["lives"]}
 ```
 
-`modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `reasons` =
-`ResolvedMode::$unrankedBy`; `notRanked` = `! isRankable()`.
+`modeId` = `rowOf(code, preset)`; `presetName` = the named mode's name (left out without one); `adjust` holds only the
+variations that change something (`{}` when none); `reasons` = `ResolvedMode::$unrankedBy`; `notRanked` =
+`! isRankable()`. The row of `modeId` also decides what shapes the load (solo teams, a mode's own load rules).
 - `LoadSnapshotRecorder` records `ResolvedMode::snapshot()` under the load id (`hash`-`loadTime`). The load of a legacy
   mode (`LAC_MODE_SNAPSHOT`) is recorded only for a style LAC wrote: what a hand-made one plays is not known.
 - Commands `prepare`, `styles`, `sync`; timeouts: 50 s for `load`/`loadStart` with settings and `prepare`, 15 s for
   `styles`, 65 s for `sync`; `AgentReply` keeps `settings` and `export`. LAC sends `prepare` between games, when the next
   game is chosen and the console stands by.
+
+### Writes nobody waits for
+
+No request waits for a write that may take longer than one of today's loads (30 s). A load with settings, a `prepare`,
+a `sync` and any load behind an unanswered write are **runs** (`App\Tools\Console\Setup\ConsoleSetups`): the command is
+queued, the request answers at once, and the program's reply is taken by the request that brings it. The run is kept in
+Redis, so the page finds it after a reload and LAC after a restart; a held request would lose the outcome in both, and
+would hold one of the few web workers (`.rr.yaml` ends one after 60 s, which a load behind a `prepare` would pass). No
+web server or PHP limit had to change.
+
+- Commands go to whoever drives the console (what LMXControl itself says, the switch in the settings only while it does
+  not say). While LMXControl does not drive, automatic modes are unavailable (`noProgram`), no write is sent, also one
+  that already waited, and the styles are not written, the console not stopped or started.
+- States of a run: `waiting`, `writing`, `done`, `failed`. Every change is the live event `console-setup`:
+  `{system, id, kind: load|loadStart|prepare|sync, state, title, settings, message, detail, fallback, startedAt,
+  deadline}`. `message` is for the staff, `detail` is the program's own text. `deadline` is 0 while it waits.
+
+### One write at a time
+
+The program answers one command at a time, in the order they came, so LAC gives a system's console one write at a time
+(`ConsoleSetups`, one slot in Redis per system). A write is **unanswered** from the moment it is sent until its reply or
+until its time passes; only then does the time of the next one start. A slot is idle, or holds an unanswered `load`,
+`prepare` or `sync`, and behind it at most one **waiting load**.
+
+An ordinary or tournament load on an idle slot is sent by its own request, which waits for the program as it always
+did; the slot holds it (no run for the page) until that request ends. Every other load that cannot go at once waits.
+
+| Event | idle | `load` unanswered | `prepare` or `sync` unanswered | and a load already waits |
+|---|---|---|---|---|
+| load with settings | sent (202) | waits (202) | waits (202) | the newest waits; the older fails `replaced` |
+| ordinary or tournament load | sent by its request, as today | waits (202) | waits (202) | the newest waits; the older fails `replaced` |
+| load that is refused (409) | its run is the last one | the write under way is untouched | the same | the waiting one fails `replaced`, the write under way is untouched |
+| `prepare` | sent | `busy` | `busy` | `busy` |
+| `sync` | sent | refused | refused | refused |
+| stop | `end` | `end`: the load was sent before it, so the program loads and then stops | `end` | the waiting one fails `cancelled` **first**, then `end` (below) |
+| reply `written` (`ok`) | ignored | `done` | `done`; a `sync` is recorded and finished | the same, and the waiting one is sent |
+| reply `notWritten` | ignored | `failed`, with a fallback | `failed`; a `sync` is not recorded | the same, and the waiting one is sent |
+| reply `unconfirmed` | ignored | `failed`, with a fallback | `failed`; a `sync` is not recorded | the same, and the waiting one is sent |
+| its time passes | — | `unconfirmed` | `unconfirmed` | the same, and the waiting one is sent, or fails `waited` after 60 s in the queue |
+| restart of LAC | nothing | nothing: the slot is in Redis | the same | the same |
+| program gone | a new write fails `offline` | nothing until the time passes | the same | the waiting one fails `offline` when its turn comes |
+
+- **Stop wins.** The waiting load is dropped under the slot's lock before anything may run out or be sent, and before
+  `end` goes out, so no order of replies, no lost connection and no passed time can send it. It is dropped also when the
+  stop itself fails.
+- A console with nothing loaded or running refuses `end`, and one busy writing may answer it too late. Where dropping
+  the waiting load was all there was to stop (it waited behind a `prepare` or a `sync`, and the console says `STANDBY`,
+  or `UNKNOWN` while it is closed), the stop still succeeds and says "Čekající hra se nenahraje.". Otherwise the
+  refusal is the answer, as before.
+- A reply after the time, or to a command the slot no longer holds, changes nothing.
+- Time passes when the slot is next read or written (a page polls it), so a load waiting behind a write that is never
+  answered needs the page open.
+- A load sent by its own request that gets no answer in 30 s frees the slot when the request gives up: a waiting load
+  is then sent behind it.
+- The way of control without the program (TCP) is never queued: it loads as today.
+- A replaced or cancelled load offers no fallback: nothing was tried.
 
 ### With the page (load ↔ page)
 
@@ -353,10 +419,19 @@ export shortens cannot be restored from a reading, which is why LAC neither dele
 - The load form adds `preset: string|null` and `adjust: {<key>: value}` (`mines: true|false` among them).
 - `/api/game/load/{system}` answers, besides today's values,
   `setup: {automatic: bool, why: string|null, notRanked: bool, reasons: []}`.
-- A failed automatic load answers `fallback: {settings: "notWritten"|"unconfirmed"|"written", message, title,
-  preset: string|null, differences: [{key, label, wanted, got}]}`. The page never loads it by itself; accepting it is a
-  load of the plain style (`settings: "written"` also offers a retry that writes nothing).
-- `POST /control/prepare/{system}`, the body of a load; answers `{prepared: bool}`.
+- The control endpoints (`load`, `loadSafe`, `startSafe`) answer a run with 202 and `values.console` (the run as above),
+  and with 409, `values.console` and `values.fallback` when it cannot even be sent. Loads of today's way answer as
+  today, unless a write is unanswered: then they wait and answer 202 like any run. `GET /control/setup/{system}`
+  answers `values.console`: the system's waiting or last run, or null.
+- A failed automatic load carries `fallback: {settings: "notWritten"|"unconfirmed"|"written", message, title:
+  string|null, preset: string|null, differences: [{key, label, wanted, got}]}`: in the run, and in `values.fallback` of
+  a 409 (also of `/api/game/load` when it refuses variations). `title` is null when no plain style is on the console:
+  only a retry is left. `label`, `wanted` and `got` are texts for the staff. The page never loads it by itself;
+  accepting it is the same load with `plain: true` (the plain style, variations dropped). `settings: "written"` also
+  offers a retry that writes nothing: the same control call again.
+- `POST /control/prepare/{system}`, the body of a load; answers `{prepared: bool, why: string|null, console}`.
+  `prepared` means the program was asked; the run says how it ended. `why` is a reason of `automaticUnavailable()`, or
+  `notModeGame`, `notReady`, `busy`, `notWritten`.
 - "Save as a named mode" posts the current choice; the screens part's endpoint stores it in the fork.
 
 ## Results and ranks (results part)

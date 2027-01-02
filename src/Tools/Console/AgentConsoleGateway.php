@@ -14,9 +14,9 @@ use App\Tools\LMXController;
 /**
  * The control path through the PC agent (LAC-34): the generic commands of `docs/protocol.md`.
  *
- * A load carries what the console needs for now: the profile name (`mode`) and the content of the game file LAC wrote for
- * it (`0000.game`, base64 in `game`), so the agent need not reach LAC's share. The profile writing and the new loading
- * flow (LAC-40) come later.
+ * A load carries the profile name (`mode`), the content of the game file LAC wrote for it (`0000.game`, base64 in
+ * `game`), so the agent need not reach LAC's share, and the `settings` of an automatic load ({@see StyleSettingsFile}).
+ * A load with settings is not waited for here: {@see Setup\ConsoleSetups} sends it.
  */
 readonly class AgentConsoleGateway implements ConsoleGateway
 {
@@ -64,7 +64,7 @@ readonly class AgentConsoleGateway implements ConsoleGateway
     }
 
     /**
-     * @param array<string, string> $params
+     * @param array<string, mixed> $params
      */
     private function send(AgentCommandType $type, array $params = []): AgentReply {
         return $this->commands->send((int) $this->system->id, $type, $params);
@@ -75,14 +75,20 @@ readonly class AgentConsoleGateway implements ConsoleGateway
     }
 
     /**
-     * @return array<string, string>
+     * The fields of a load: the style, the load file and, when the last load wrote them for this style, its `settings`.
+     *
+     * @return array<string, mixed>
      */
-    private function loadParams(string $mode): array {
+    public function loadParams(string $mode): array {
         $params = ['mode' => $mode];
         $content = $this->loadFile->read($this->system);
         if ($content !== null) {
             $params['gameFile'] = '0000.game';
             $params['game'] = base64_encode($content);
+        }
+        $settings = StyleSettingsFile::read($this->system, $mode);
+        if ($settings !== null) {
+            $params['settings'] = $settings['settings'];
         }
         return $params;
     }

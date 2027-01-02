@@ -12,17 +12,19 @@ use App\Modes\ConsoleStyleStore;
 use Lsr\LgDomain\Game\System;
 use Lsr\LgDomain\Migration\LegacyModeMapping;
 use Lsr\LgDomain\Mode\ModeResolver;
+use Lsr\LgDomain\Mode\ResolvedMode;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
 use Lsr\Logging\Logger;
 use Throwable;
 
 /**
- * Keeps the settings of a loaded game (D-119, D-120), when switched on (`LAC_MODE_SNAPSHOT`, off by default).
+ * Keeps the settings of a loaded game.
  *
- * The legacy load names a legacy mode. Only a mode the approved mapping file names, and the catalogue holds, gets a
- * snapshot: the settings of that catalogue mode and preset. And only for a style LAC wrote to the console that is loaded: what a style
- * somebody made by hand plays is not what the catalogue says. Nothing here ever stops or changes a load: a failure is
- * logged.
+ * On a console LAC set up, the settings of every game are kept ({@see self::recordResolved()}). The legacy load names a
+ * legacy mode: there it is kept only when switched on (`LAC_MODE_SNAPSHOT`, off by default), only for a style LAC wrote
+ * to the console that is loaded (what a style somebody made by hand plays is not what the catalogue says), and only a mode the approved
+ * mapping file names, and the catalogue holds, gets a snapshot: the settings of that catalogue mode and preset. Nothing
+ * here ever stops or changes a load: a failure is logged.
  */
 final class LoadSnapshotRecorder
 {
@@ -36,6 +38,22 @@ final class LoadSnapshotRecorder
         private readonly bool              $enabled = false,
         private readonly string            $mappingFile = '',
     ) {
+    }
+
+    /**
+     * A console set up by LAC: the settings of the game are known as they are, whatever the switch says.
+     *
+     * @param array<string, mixed> $meta The meta data of the load file
+     */
+    public function recordResolved(array $meta, ResolvedMode $resolved): void {
+        try {
+            $loadId = DibiLoadSnapshots::loadId($meta);
+            if ($loadId !== null) {
+                $this->loads->record($loadId, $resolved->snapshot());
+            }
+        } catch (Throwable $e) {
+            $this->logger->warning('The snapshot of a load was not stored.', ['exception' => $e]);
+        }
     }
 
     /**

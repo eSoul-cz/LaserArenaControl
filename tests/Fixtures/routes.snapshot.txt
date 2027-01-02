@@ -31,6 +31,8 @@ GET     /api/results-hiding -> App\Http\Controllers\Api\ResultsHidingController:
 GET     /api/results/last -> App\Http\Controllers\Api\Results::getLastGameFile [] name=
 GET     /api/tournament -> App\Competition\Controllers\Api\Tournaments::getAll [] name=
 GET     /api/tournament/{id} -> App\Competition\Controllers\Api\Tournaments::get [] name=
+GET     /control/setup -> App\Http\Controllers\GameControl::setup [] name=getConsoleSetup
+GET     /control/setup/{id} -> App\Http\Controllers\GameControl::setup [] name=
 GET     /control/status -> App\Http\Controllers\GameControl::status [] name=getGameStatus
 GET     /control/status/{id} -> App\Http\Controllers\GameControl::status [] name=
 GET     /gameGroups -> App\Http\Controllers\GameGroups::listGroups [] name=
@@ -149,6 +151,8 @@ POST    /control/load -> App\Http\Controllers\GameControl::load [] name=loadGame
 POST    /control/load/{id} -> App\Http\Controllers\GameControl::load [] name=
 POST    /control/loadSafe -> App\Http\Controllers\GameControl::loadSafe [] name=loadGameSafe
 POST    /control/loadSafe/{id} -> App\Http\Controllers\GameControl::loadSafe [] name=
+POST    /control/prepare -> App\Http\Controllers\GameControl::prepare [] name=prepareGame
+POST    /control/prepare/{id} -> App\Http\Controllers\GameControl::prepare [] name=
 POST    /control/retry -> App\Http\Controllers\GameControl::retryDownload [] name=retryDownload
 POST    /control/retry/{id} -> App\Http\Controllers\GameControl::retryDownload [] name=
 POST    /control/start -> App\Http\Controllers\GameControl::start [] name=startGame

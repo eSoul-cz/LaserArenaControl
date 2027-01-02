@@ -9,6 +9,7 @@ use App\Agent\Commands\AgentCommand;
 use App\Agent\Commands\AgentCommandQueue;
 use App\Agent\Commands\AgentCommandType;
 use App\Agent\Commands\AgentReply;
+use App\Agent\Commands\AgentReplyListener;
 use App\Agent\Live\LiveEvent;
 use App\Agent\Live\LiveEventIntake;
 use App\Agent\State\AgentConnection;
@@ -72,6 +73,7 @@ readonly class AgentMessageHandler
         private ?GameLinks      $groups = null,
         private ?LoggerInterface $logger = null,
         private ?ProgramUpdates $programs = null,
+        private ?AgentReplyListener $replies = null,
     ) {
     }
 
@@ -309,11 +311,17 @@ readonly class AgentMessageHandler
                 );
                 return [];
             case 'reply':
-                // The caller of the command waits for it.
+                // The caller of the command waits for it, or nobody does and the listener takes it.
                 $reply = AgentReply::fromMessage($message);
                 if ($reply !== null) {
                     $this->commands->saveReply($reply);
                     $this->programUpdates($device, fn (ProgramUpdates $programs) => $programs->replied($device, $reply));
+                    try {
+                        $this->replies?->reply((int) $device->systemId, $reply);
+                    } catch (Throwable $e) {
+                        // The rest of the agent's batch must not be lost with it.
+                        ($this->logger ?? Telemetry::logger(LOG_DIR, 'agent'))->error('Failed to take a reply.', ['exception' => $e]);
+                    }
                 }
                 $this->store->saveConnection($device->id, $connection->withSeen($now));
                 return [];

@@ -8,6 +8,7 @@ use App\Agent\AgentStatusReader;
 use App\Models\System;
 use App\Modes\SystemModes;
 use App\Tools\GameLoading\Setup\LoadSetup;
+use App\Tools\GameLoading\Setup\SetupRefused;
 
 /**
  * `prepare`: writes the next game's working style while the console stands by, so that its load finds nothing to write.
@@ -33,7 +34,12 @@ final readonly class ConsolePreparer
     public function prepare(System $system, array $data): array {
         $why = $this->modes->automaticUnavailable($system);
         if ($why === null) {
-            $setup = $this->setup->forLoad($system, $data);
+            try {
+                $setup = $this->setup->forLoad($system, $data);
+            } catch (SetupRefused) {
+                // The program went away since it was asked above
+                return ['prepared' => false, 'why' => $this->modes->automaticUnavailable($system), 'console' => null];
+            }
             if ($setup?->settings === null) {
                 $why = 'notModeGame';
             } elseif ($this->status->freshConsoleState((int) $system->id) !== 'STANDBY') {

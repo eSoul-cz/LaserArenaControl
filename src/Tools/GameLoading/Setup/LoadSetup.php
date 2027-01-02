@@ -8,6 +8,7 @@ use App\Models\System;
 use App\Models\SystemType;
 use App\Modes\ArenaModes;
 use App\Modes\CentralDefinitions;
+use App\Modes\ReleaseStyles;
 use App\Modes\SystemModes;
 use App\Tools\Console\Setup\FallbackBuilder;
 use InvalidArgumentException;
@@ -17,6 +18,7 @@ use Lsr\LgDomain\Mode\GameMode;
 use Lsr\LgDomain\Mode\ModeResolver;
 use Lsr\LgDomain\Mode\Pod\PodLayout;
 use Lsr\LgDomain\Mode\Pod\PodRole;
+use Lsr\LgDomain\Mode\Pod\PodUse;
 use Lsr\LgDomain\Mode\ResolvedMode;
 use Lsr\LgDomain\Mode\Setting\SettingType;
 use Lsr\LgDomain\Mode\Setting\StandardSettings;
@@ -28,6 +30,9 @@ use stdClass;
  */
 final readonly class LoadSetup
 {
+    /** The catalogue's pod type of a capture base (docs/automatic-modes.md) */
+    private const int CAPTURE_POD = 8;
+
     private ModeResolver $resolver;
 
     public function __construct(
@@ -72,6 +77,12 @@ final readonly class LoadSetup
         }
         $why = $this->systems->automaticUnavailable($system);
         $layout = $this->modes->layout();
+        // A console holds no style of a Capture mode while the arena has no number for its capture pods, and the
+        // catalogue's number must never be written into it instead
+        if (array_any($mode->pods, static fn (PodUse $use): bool => $use->type === self::CAPTURE_POD)
+            && ReleaseStyles::of([$mode], $layout)['styles'] === []) {
+            throw $this->notOnConsole($mode);
+        }
         try {
             // Accepting the offered plain style: no variations, and the named mode the offer named
             if (filter_var($data['plain'] ?? false, FILTER_VALIDATE_BOOL)) {

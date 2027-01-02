@@ -12,6 +12,7 @@ use App\Agent\Commands\AgentReply;
 use App\Agent\Protocol\AgentMessageHandler;
 use App\Agent\State\AgentConnection;
 use App\Agent\State\AgentStateStore;
+use App\Core\Telemetry\Telemetry;
 use App\Devices\Device;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -282,7 +283,7 @@ readonly class ProgramUpdates
 
     private function failed(Device $device, ProgramUpdate $record, string $failure, ?string $detail = null): void {
         $record->fail($failure, $detail);
-        $this->logger?->warning(
+        ($this->logger ?? Telemetry::logger(LOG_DIR, 'agent'))->warning(
             'The console program did not take the version of this LAC.',
             ['system' => $device->systemId, 'version' => $record->version, 'reason' => $failure, 'detail' => $detail],
         );

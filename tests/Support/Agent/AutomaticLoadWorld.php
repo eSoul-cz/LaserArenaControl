@@ -23,9 +23,11 @@ use App\Modes\ConsoleStyleStore;
 use App\Modes\DeviceSystemModes;
 use App\Modes\ModeEditor;
 use App\Modes\StylePlan;
+use App\Services\EventService;
+use App\Services\Mercure\MercureHub;
 use App\Tools\Console\ConsoleStyleCommands;
 use App\Tools\Console\Setup\ConsoleSetups;
-use App\Tools\Console\Setup\SetupEvents;
+use App\Tools\Console\Setup\PublishedSetupEvents;
 use App\Tools\Console\Setup\SetupRun;
 use Closure;
 use Lsr\Caching\Cache;
@@ -47,7 +49,7 @@ final class AutomaticLoadWorld
 {
     /** Services that keep what the test replaces */
     private const array REBUILT = [
-        'agent.commands', 'agent.messages', 'console.gateways', 'console.loadSetup', 'console.setups', 'console.preparer',
+        'agent.commands', 'agent.messages', 'console.gateways', 'console.loadSetup', 'console.setups', 'console.setupEvents', 'console.preparer',
         'console.styleCommands', 'gamesLoad',
     ];
 
@@ -98,12 +100,17 @@ final class AutomaticLoadWorld
                 return $this->answers->silent ? null : parent::awaitReply($commandId, $timeoutSeconds);
             }
         });
-        $this->replace('console.setupEvents', new readonly class ($this) implements SetupEvents {
-            public function __construct(private AutomaticLoadWorld $world) {
+        $this->replace('events', new class ($this->service(MercureHub::class), $this) extends EventService {
+            public function __construct(MercureHub $hub, private readonly AutomaticLoadWorld $world) {
+                parent::__construct($hub);
             }
 
-            public function changed(int $systemId, SetupRun $run): void {
-                $this->world->told[] = [$run->id, $run->state, $run->message];
+            public function trigger(string $type, string|array $message): bool {
+                if ($type === PublishedSetupEvents::TYPE && is_array($message)) {
+                    $this->world->told[] = [$message['id'], $message['state'], $message['message']];
+                }
+
+                return true;
             }
         });
         $this->replace('modes.systems', new DeviceSystemModes(

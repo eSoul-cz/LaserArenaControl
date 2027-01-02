@@ -5,3 +5,4 @@ services:
 	modes.catalogue: App\Modes\ModeCatalogue
 	modes.styles: App\Modes\ConsoleStyles
 	modes.import: App\Modes\Import\StyleImport
+	modes.systems: App\Modes\DeviceSystemModes

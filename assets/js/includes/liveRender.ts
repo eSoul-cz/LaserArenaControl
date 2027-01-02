@@ -311,7 +311,9 @@ function fillRow(
 	const team = player.team === null ? null : `team-${view.systemType}-${player.team}`;
 	// The staff panel shows the team in the box of the position; the gate colours the name, as its results do.
 	setClass(position, gate || team === null ? 'live-rank-position' : `live-rank-position text-bg-${team}`);
-	setText(position, `${player.position ?? index + 1}${gate ? '.' : ''}`);
+	// A console without hits tells no order either: a number by the place in the list would be one.
+	const silent = noLiveHits(view);
+	setText(position, silent ? '–' : `${player.position ?? index + 1}${gate ? '.' : ''}`);
 	const name = cell('name');
 	setClass(name, gate && team !== null ? `live-rank-name text-${team}` : 'live-rank-name');
 	const shown = playerName(player);
@@ -330,12 +332,11 @@ function fillRow(
 	setClass(streakCell, `live-rank-streak live-streak-${tier}`);
 	setText(cell('streak-count'), streak > 0 ? String(streak) : '');
 
-	const silent = noLiveHits(view);
 	setValue(row.element, 'hits', silent ? '–' : String(player.hits));
 	setValue(row.element, 'deaths', silent ? '–' : String(player.deaths));
 	setValue(row.element, 'score', scoreText(player.score));
 	const score = cell('score');
-	const medal = ['text-gold', 'text-dark-silver', 'text-bronze'][index];
+	const medal = silent ? undefined : ['text-gold', 'text-dark-silver', 'text-bronze'][index];
 	setClass(score, `live-rank-score${gate && medal ? ` ${medal}` : ''}${(player.score ?? 0) < 0 ? ' text-danger' : ''}`);
 	score.classList.toggle('live-no-score', player.score === null);
 

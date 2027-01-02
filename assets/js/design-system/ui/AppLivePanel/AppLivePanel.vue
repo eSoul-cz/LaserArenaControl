@@ -206,7 +206,7 @@ const count = (value: number | null | undefined) => value ?? '–';
                     :aria-label="langText('live.ranking')"
                 >
                     <li v-for="(player, at) in players" :key="player.vest" class="app-live-panel__row" :data-lit="lit.get(player.vest)">
-                        <span class="app-live-panel__position" :style="teamStyle(player.team)">{{ player.position ?? at + 1 }}</span>
+                        <span class="app-live-panel__position" :style="teamStyle(player.team)">{{ silent ? '–' : (player.position ?? at + 1) }}</span>
                         <span class="app-live-panel__name">{{ playerName(player) }}</span>
                         <template v-if="!silent">
                             <span

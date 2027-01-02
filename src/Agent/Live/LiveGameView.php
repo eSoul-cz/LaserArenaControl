@@ -268,7 +268,9 @@ final readonly class LiveGameView
         }
         // A stray number of the radio is nobody: not in the counts, not among the players.
         $matrix = $rules === null ? $state->hitMatrix : LiveScores::ofTheGame($rules, $state->hitMatrix) ?? $state->hitMatrix;
-        $scores = $rules === null
+        // A console without hits gives no scores either: counted from the empty matrix, everybody would be first with 0.
+        $console = SystemType::tryFrom($systemType)?->sendsLiveHits() === false;
+        $scores = $console || $rules === null
             ? null
             : LiveScores::scores($rules, $matrix, array_map(static fn (array $power): int => $power['count'], $state->powers));
         // Nobody is out once the game is not being played, or its end is not known to be still ahead.
@@ -326,7 +328,7 @@ final readonly class LiveGameView
             $teams,
             $state->lostEvents,
             $state->updatedAt,
-            SystemType::tryFrom($systemType)?->sendsLiveHits() === false
+            $console
                 ? self::CONSOLE
                 : ($scores !== null ? null : ($rules->unsupported ?? 'rules')),
             $incompleteSince?->setTimezone($zone)->format('H:i'),

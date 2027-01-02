@@ -127,6 +127,13 @@ describe('a console that sends no hits', () => {
         ]);
     });
 
+    it('draws no order of the players and no medal', () => {
+        const list = document.createElement('ol');
+        renderRanking(list, silent, labels, { gate: true });
+        expect([...list.querySelectorAll('.live-rank-position')].map((cell) => cell.textContent)).toEqual(['–', '–']);
+        expect(list.querySelectorAll('.text-gold, .text-dark-silver')).toHaveLength(0);
+    });
+
     it('says it instead of a ranking or hits that are yet to come', () => {
         const ranking = document.createElement('ol');
         const hits = document.createElement('ul');

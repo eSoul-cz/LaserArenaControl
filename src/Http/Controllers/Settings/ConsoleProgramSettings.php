@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
+use App\Agent\Update\ProgramUpdates;
 use App\Devices\ConsolePairing;
 use App\Devices\DeviceRegistry;
 use App\Devices\DeviceRegistryException;
@@ -18,8 +19,8 @@ use Lsr\Core\Requests\Request;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * The program on a system's console PC (`lac-agent`) in the settings: which control drives the console, the pairing
- * file for a console PC and disconnecting it.
+ * The program on a system's console PC (`lac-agent`) in the settings: which control drives the console, the version
+ * it runs, the pairing file for a console PC and disconnecting it.
  */
 class ConsoleProgramSettings extends Controller
 {
@@ -27,6 +28,7 @@ class ConsoleProgramSettings extends Controller
         private readonly DeviceRegistry    $registry,
         private readonly AgentStatusReader $status,
         private readonly ConsolePairing    $pairing,
+        private readonly ProgramUpdates    $updates,
     ) {
     }
 
@@ -81,6 +83,28 @@ class ConsoleProgramSettings extends Controller
                 'Cache-Control'       => 'no-store',
             ],
         );
+    }
+
+    /**
+     * Another try at LAC's version after a failed update. The console PC gets it at its next quiet moment.
+     */
+    public function retry(System $system): ResponseInterface {
+        $agent = $this->registry->agentForSystem((int) $system->id);
+        if ($agent === null) {
+            return $this->refuse(lang('Nejdřív program připojte.', context: 'errors'), 409);
+        }
+        $this->updates->retry($agent);
+        return $this->respond(new SuccessResponse());
+    }
+
+    /**
+     * The card's part about the program's version, which the page asks for while it may change by itself.
+     */
+    public function version(System $system): ResponseInterface {
+        $status = $this->status->forSystem((int) $system->id);
+        $this->params['agentStatus'] = $status;
+        $this->params['update'] = $this->updates->view($status);
+        return $this->view('components/settings/consoleProgramVersion');
     }
 
     public function revoke(System $system): ResponseInterface {

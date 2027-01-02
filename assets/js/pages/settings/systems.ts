@@ -58,6 +58,8 @@ function initConsolePrograms(): void {
 		});
 	}
 
+	document.querySelectorAll<HTMLElement>('[data-console-version]').forEach(watchConsoleVersion);
+
 	document.querySelectorAll<HTMLFormElement>('.console-program-form').forEach(form => {
 		form.addEventListener('submit', async e => {
 			e.preventDefault();
@@ -81,6 +83,32 @@ function initConsolePrograms(): void {
 			}
 		});
 	});
+}
+
+/** While the program is on its way to LAC's version, the card asks how far it is, without reloading the page. */
+function watchConsoleVersion(box: HTMLElement): void {
+	window.setInterval(async () => {
+		if (!document.hidden && box.querySelector('[data-pending]')) {
+			await refreshConsoleVersion(box);
+		}
+	}, 5000);
+}
+
+async function refreshConsoleVersion(box: HTMLElement): Promise<void> {
+	try {
+		const response = await fetch(box.dataset.consoleVersion, {headers: {Accept: 'text/html'}});
+		if (!response.ok) {
+			return;
+		}
+		box.innerHTML = await response.text();
+	} catch {
+		return; // LAC is away for a moment, the next round asks again
+	}
+	const agent = box.closest('.console-program')?.querySelector('.console-program-agent');
+	const state = box.querySelector<HTMLElement>('.console-program-version-state');
+	if (agent && state?.dataset.agent) {
+		agent.textContent = state.dataset.agent;
+	}
 }
 
 /** Saves the file the form's action answers with. */

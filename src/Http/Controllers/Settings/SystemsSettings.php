@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Agent\AgentStatusReader;
-use App\Devices\ConsolePairing;
+use App\Agent\Update\AgentReleases;
+use App\Agent\Update\ProgramUpdates;
 use App\Devices\DeviceRegistry;
 use App\GameModels\Vest;
 use App\Http\Requests\Settings\CreateSystemData;
@@ -28,7 +29,8 @@ class SystemsSettings extends Controller
     public function __construct(
         private readonly Mapper $mapper,
         private readonly AgentStatusReader $agentStatus,
-        private readonly ConsolePairing $pairing,
+        private readonly AgentReleases $releases,
+        private readonly ProgramUpdates $programUpdates,
         private readonly DeviceRegistry $registry,
     ) {
     }
@@ -37,7 +39,7 @@ class SystemsSettings extends Controller
         $this->params = new SystemsSettingsParameters($this->params);
 
         $this->params->systems = System::getAll();
-        $this->params->programAvailable = $this->pairing->programFile() !== null;
+        $this->params->programAvailable = $this->releases->isPresent();
         // The tab a change of the console's program came from stays open (`?system=`).
         $open = (int) $request->getGet('system', 0);
         foreach ($this->params->systems as $system) {
@@ -47,7 +49,9 @@ class SystemsSettings extends Controller
             $this->params->vestsGrid[$systemId] = [];
             $this->params->columnCounts[$systemId] = $system->columnCount;
             $this->params->rowCounts[$systemId] = $system->rowCount;
-            $this->params->agentStatuses[$systemId] = $this->agentStatus->forSystem($systemId);
+            $status = $this->agentStatus->forSystem($systemId);
+            $this->params->agentStatuses[$systemId] = $status;
+            $this->params->programUpdates[$systemId] = $this->programUpdates->view($status);
             if ($this->params->activeSystem === null || $systemId === $open) {
                 $this->params->activeSystem = $systemId;
             }

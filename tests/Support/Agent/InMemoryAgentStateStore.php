@@ -6,6 +6,7 @@ namespace Tests\Support\Agent;
 
 use App\Agent\State\AgentConnection;
 use App\Agent\State\AgentStateStore;
+use App\Agent\Update\ProgramUpdate;
 use DateTimeImmutable;
 use RuntimeException;
 
@@ -15,6 +16,8 @@ final class InMemoryAgentStateStore implements AgentStateStore
     public array $connections = [];
     /** @var array<int, DateTimeImmutable> */
     public array $loads = [];
+    /** @var array<int, array<string, mixed>> */
+    public array $updates = [];
     /** The device whose state cannot be read */
     public ?int $failing = null;
 
@@ -35,5 +38,17 @@ final class InMemoryAgentStateStore implements AgentStateStore
 
     public function lastLoadAt(int $systemId): ?DateTimeImmutable {
         return $this->loads[$systemId] ?? null;
+    }
+
+    public function programUpdate(int $deviceId): ?ProgramUpdate {
+        return isset($this->updates[$deviceId]) ? ProgramUpdate::fromArray($this->updates[$deviceId]) : null;
+    }
+
+    public function saveProgramUpdate(int $deviceId, ProgramUpdate $update): void {
+        $this->updates[$deviceId] = $update->toArray();
+    }
+
+    public function forgetProgramUpdate(int $deviceId): void {
+        unset($this->updates[$deviceId]);
     }
 }

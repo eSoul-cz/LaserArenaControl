@@ -20,12 +20,15 @@ final class InMemoryAgentCommandQueue implements AgentCommandQueue
     public array $replies = [];
     /** @var list<AgentCommand> */
     public array $pushed = [];
+    /** @var list<int> The device of each pushed command */
+    public array $pushedTo = [];
     /** @var (callable(AgentCommand): ?AgentReply)|null */
     public $answer = null;
 
     public function push(int $deviceId, string $session, AgentCommand $command, int $validSeconds): void {
         $this->commands[$deviceId . '/' . $session][] = $command;
         $this->pushed[] = $command;
+        $this->pushedTo[] = $deviceId;
         if ($this->answer !== null && ($reply = ($this->answer)($command)) !== null) {
             $this->saveReply($reply);
         }

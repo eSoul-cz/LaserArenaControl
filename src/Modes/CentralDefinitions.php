@@ -18,10 +18,12 @@ final readonly class CentralDefinitions
     public const string FORMAT = 'lac-modes/1';
 
     /**
-     * @param array<string, GameMode>                                      $modes  By code
-     * @param array<string, list<array{code: string, preset: ?string}>>    $legacy By lower-case name of the row
+     * @param array<string, GameMode>                                      $modes    By code
+     * @param array<string, list<array{code: string, preset: ?string}>>    $legacy   By lower-case name of the row
+     * @param list<string>                                                 $notReady Codes of modes whose rules are not
+     *                                                                               known yet: kept, not offered
      */
-    private function __construct(public array $modes, private array $legacy) {
+    private function __construct(public array $modes, private array $legacy, public array $notReady) {
     }
 
     public static function fromFile(string $file): self {
@@ -37,6 +39,11 @@ final readonly class CentralDefinitions
         }
 
         return self::fromArray($data);
+    }
+
+    /** @return list<string> The codes of the modes an arena offers */
+    public function readyCodes(): array {
+        return array_values(array_diff(array_keys($this->modes), $this->notReady));
     }
 
     /**
@@ -94,7 +101,15 @@ final readonly class CentralDefinitions
             }
         }
 
-        return new self($modes, $legacy);
+        $notReady = [];
+        foreach ((array) ($data['notReady'] ?? []) as $code) {
+            if ( ! is_string($code) || ! isset($modes[$code])) {
+                throw new UnexpectedValueException('`notReady` names a mode that the file does not have.');
+            }
+            $notReady[] = $code;
+        }
+
+        return new self($modes, $legacy, $notReady);
     }
 
     /**

@@ -39,7 +39,8 @@ final class CatalogueSeeder implements InstallInterface
                 foreach ($definitions->modes as $mode) {
                     $catalogue->save($mode);
                 }
-                $catalogue->retireCentral(array_keys($definitions->modes));
+                // A mode that is not ready stays in the table, out of use like one the release no longer has
+                $catalogue->retireCentral($definitions->readyCodes());
                 $db->query('DELETE FROM [game_mode_codes]');
                 foreach ($codes->codes as $id => $code) {
                     $db->insert('game_mode_codes', ['id_mode' => $id, 'code' => $code['code'], 'preset' => $code['preset']]);

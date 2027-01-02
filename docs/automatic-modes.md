@@ -91,6 +91,8 @@ style can be built from the definition alone.
   decides; a row that stays ambiguous stands for no mode, and the install says so. The rows stay: pages, filters,
   history, the mode's own rules and screens (100 nábojů) and LaserLiga keep naming them. A named mode without a row of
   its own is stored under its base's row.
+- **`notReady`**: codes of modes whose rules are not known yet (Capture). The definition is kept; the mode is not offered
+  and gets no console style.
 - **Pod types** are the catalogue's numbers: 0 off, 1 mine, 4 base (8 capture base). Each arena's `podpresets.lmx`
   numbers them its own way (`PodSlot::$types`; for example `{0: 1, 1: 2}` or `{0: 0, 1: 1}`), set per arena, never in
   this file. "BM" in the old titles means without mines.

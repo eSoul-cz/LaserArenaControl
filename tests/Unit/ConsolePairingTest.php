@@ -58,8 +58,15 @@ final class ConsolePairingTest extends TestCase
     }
 
     #[Test]
+    public function a_console_without_live_hits_is_driven_without_reading_its_lists(): void {
+        $data = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true, false));
+
+        self::assertSame(['control' => true, 'powers' => false, 'noShots' => false], $data['options']);
+    }
+
+    #[Test]
     public function a_new_console_pc_gets_the_pairing_file_of_the_agreed_format(): void {
-        $download = $this->pairing()->pair(3, 'Sál', ' https://192.168.1.10/ ', true);
+        $download = $this->pairing()->pair(3, 'Sál', ' https://192.168.1.10/ ', true, true);
 
         self::assertSame('lac-agent-pairing.json', $download->fileName);
         $data = self::json($download);
@@ -82,10 +89,10 @@ final class ConsolePairingTest extends TestCase
     #[Test]
     public function a_second_file_ends_the_first_token_and_the_control(): void {
         $pairing = $this->pairing();
-        $first = self::json($pairing->pair(3, 'Sál', 'https://lac.arena', true))['token'];
+        $first = self::json($pairing->pair(3, 'Sál', 'https://lac.arena', true, true))['token'];
         $this->registry->setConsoleControl(3, true);
 
-        $second = self::json($pairing->pair(3, 'Sál', 'https://lac.arena', true))['token'];
+        $second = self::json($pairing->pair(3, 'Sál', 'https://lac.arena', true, true))['token'];
 
         self::assertIsString($first);
         self::assertIsString($second);
@@ -97,7 +104,7 @@ final class ConsolePairingTest extends TestCase
 
     #[Test]
     public function lac_over_http_is_allowed_to_the_program_in_so_many_words(): void {
-        $data = self::json($this->pairing(caFile: $this->file(self::CERTIFICATE))->pair(3, 'Sál', 'http://10.0.0.2:8080', true));
+        $data = self::json($this->pairing(caFile: $this->file(self::CERTIFICATE))->pair(3, 'Sál', 'http://10.0.0.2:8080', true, true));
 
         self::assertTrue($data['allowInsecureHTTP']);
         self::assertSame('', $data['caCertificate'], 'no certificate without TLS');
@@ -107,14 +114,14 @@ final class ConsolePairingTest extends TestCase
     public function only_the_certificates_of_the_configured_file_leave_lac(): void {
         $ca = $this->file("-----BEGIN PRIVATE KEY-----\nc2VjcmV0\n-----END PRIVATE KEY-----\r\n" . str_replace("\n", "\r\n", self::CERTIFICATE) . "\r\n");
 
-        $data = self::json($this->pairing(caFile: $ca)->pair(3, 'Sál', 'https://lac.arena', true));
+        $data = self::json($this->pairing(caFile: $ca)->pair(3, 'Sál', 'https://lac.arena', true, true));
 
         self::assertSame(self::CERTIFICATE . "\n", $data['caCertificate']);
     }
 
     #[Test]
     public function the_program_comes_in_one_archive_with_its_pairing_file(): void {
-        $download = $this->pairing(programFile: $this->file('MZ program'))->pair(3, 'Sál', 'https://lac.arena', true);
+        $download = $this->pairing(programFile: $this->file('MZ program'))->pair(3, 'Sál', 'https://lac.arena', true, true);
 
         self::assertSame('lac-agent.zip', $download->fileName);
         $zip = new ZipArchive();
@@ -142,11 +149,11 @@ final class ConsolePairingTest extends TestCase
     #[Test]
     #[DataProvider('refused')]
     public function a_refused_request_leaves_the_connected_program_as_it_is(string $url, string $ca, string $program): void {
-        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true))['token'];
+        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true, true))['token'];
         self::assertIsString($token);
 
         try {
-            $this->pairing($program, $ca)->pair(3, 'Sál', $url, true);
+            $this->pairing($program, $ca)->pair(3, 'Sál', $url, true, true);
             self::fail('refused');
         } catch (PairingException) {
             self::assertNotNull($this->registry->authenticate($token));
@@ -157,13 +164,13 @@ final class ConsolePairingTest extends TestCase
     public function a_console_the_program_cannot_drive_is_only_listened_to(): void {
         self::assertSame(
             ['control' => false, 'powers' => false, 'noShots' => false],
-            self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', false))['options'],
+            self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', false, true))['options'],
         );
     }
 
     #[Test]
     public function a_download_that_cannot_be_made_leaves_the_old_token(): void {
-        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true))['token'];
+        $token = self::json($this->pairing()->pair(3, 'Sál', 'https://lac.arena', true, true))['token'];
         self::assertIsString($token);
         $agent = $this->registry->agentForSystem(3);
         self::assertNotNull($agent);

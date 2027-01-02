@@ -26,6 +26,7 @@ lsr:
 			- 'titles'
 			- 'achievements'
 			- 'tournament'
+			- 'modes'
 			- 'highlights'
 services:
 	lsr.app: App\Core\App
